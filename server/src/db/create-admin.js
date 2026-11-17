@@ -2,6 +2,7 @@
 // Uso:  ADMIN_USERNAME=... ADMIN_FULL_NAME="..." ADMIN_PASSWORD=... npm run db:create-admin
 // La contraseña se lee de la variable de entorno para que no quede en el historial de comandos
 // de quien la digita; defínala en la sesión y bórrela después.
+import './use-admin.js';
 import bcrypt from 'bcryptjs';
 import { pool } from './pool.js';
 

@@ -55,11 +55,24 @@ if (!database) {
     CAPTCHA_MODE: 'required',
     CAPTCHA_TEST_PROVIDER: 'true',
   };
+  // Como en producción, la API de las pruebas se conecta con el rol de mínimo privilegio (salutis_app) y no
+  // como dueño. Con una TEST_DATABASE_URL externa solo se hace si TEST_APP_ROLE=true (crear roles exige permisos).
+  const useAppRole = !process.env.TEST_DATABASE_URL || process.env.TEST_APP_ROLE === 'true';
+  const appPassword = 'clave-de-pruebas-del-rol-app-0123456789';
   try {
     if (run(['src/db/migrate.js'], env) !== 0) {
       failed = true;
-    } else if (run(['--test', '--test-concurrency=1', 'test/integration/*.test.js'], env) !== 0) {
+    } else if (useAppRole && run(['src/db/app-role.js'], { ...env, APP_DB_PASSWORD: appPassword }) !== 0) {
       failed = true;
+    } else {
+      const appUrl = new URL(database.url);
+      appUrl.username = 'salutis_app';
+      appUrl.password = appPassword;
+      const testEnv = useAppRole
+        ? { ...env, DATABASE_URL: appUrl.toString(), TEST_OWNER_DATABASE_URL: database.url }
+        : { ...env, TEST_OWNER_DATABASE_URL: database.url };
+      console.log(useAppRole ? 'Conexión de la API: rol salutis_app (mínimo privilegio)' : 'Conexión de la API: la de TEST_DATABASE_URL');
+      if (run(['--test', '--test-concurrency=1', 'test/integration/*.test.js'], testEnv) !== 0) failed = true;
     }
   } finally {
     await database.stop();

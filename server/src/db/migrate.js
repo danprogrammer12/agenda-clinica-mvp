@@ -8,7 +8,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import './use-admin.js';
 import { pool } from './pool.js';
+import { applyAppRoleGrants } from './app-role.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
 
@@ -68,6 +70,8 @@ export async function runMigrations({ reset = false, log = console.log } = {}) {
       client.release();
     }
   }
+  // Tablas nuevas: el rol de la aplicación (si existe) recibe sus permisos y políticas RLS.
+  if (await applyAppRoleGrants(pool)) log('✔ Permisos y políticas del rol salutis_app actualizados.');
   log('Migraciones al día.');
 }
 

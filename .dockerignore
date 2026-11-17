@@ -1,0 +1,15 @@
+# Solo lo necesario para construir la imagen.
+.git
+.github
+.respaldos
+SALUTIS
+docs
+**/node_modules
+**/.env
+**/.env.*
+!**/.env.example
+server/.local-pg
+server/test
+web/e2e
+web/dist
+*.html

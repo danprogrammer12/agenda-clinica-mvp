@@ -13,6 +13,7 @@ export function readinessChecks() {
     { ok: Boolean(process.env.TRUST_PROXY), bloqueante: true, texto: 'TRUST_PROXY fijado al número de saltos de proxy del hosting (ver docs/DESPLIEGUE.md)' },
     { ok: /^https:\/\//.test(config.webOrigin), bloqueante: true, texto: 'WEB_ORIGIN con https://' },
     { ok: Boolean(process.env.DB_SSL_CA), bloqueante: true, texto: 'DB_SSL_CA (certificado de la base de datos)' },
+    { ok: dbUser().startsWith('salutis_app'), bloqueante: true, texto: 'DATABASE_URL con el rol salutis_app (no el dueño de las tablas)' },
     { ok: Boolean(process.env.DATA_ENCRYPTION_KEY), bloqueante: true, texto: 'DATA_ENCRYPTION_KEY propia (no derivada de JWT_SECRET)' },
     { ok: !config.demoMode && process.env.DEMO_MODE !== 'true', bloqueante: true, texto: 'DEMO_MODE desactivado' },
     { ok: config.mfaEnforce !== 'off', bloqueante: true, texto: 'MFA_ENFORCE=all (o admins) — doble factor del personal' },
@@ -22,6 +23,14 @@ export function readinessChecks() {
     { ok: !config.otpTestProvider && !config.captchaTestProvider, bloqueante: true, texto: 'Sin proveedores de prueba (OTP_TEST_PROVIDER / CAPTCHA_TEST_PROVIDER)' },
     { ok: (process.env.LOG_LEVEL ?? 'info') !== 'debug', bloqueante: false, texto: 'LOG_LEVEL distinto de debug' },
   ];
+}
+
+function dbUser() {
+  try {
+    return decodeURIComponent(new URL(config.databaseUrl).username);
+  } catch {
+    return '';
+  }
 }
 
 /** Avisos que se registran al arrancar en producción (no detienen el servidor). */

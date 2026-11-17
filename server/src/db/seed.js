@@ -3,6 +3,7 @@
 // Los nombres llevan la marca "(ejemplo)" o "Demo": NO son el catálogo real de la Clínica.
 // Los roles y permisos NO se tocan aquí: los define la migración 003.
 // Uso: npm run db:seed   (o npm run db:reset para recrear tablas + cargar)
+import './use-admin.js';
 import bcrypt from 'bcryptjs';
 import { pool } from './pool.js';
 import { addDays, isoWeekday, localDate, minutesToTime, timeToMinutes, toInstant } from '../lib/time.js';

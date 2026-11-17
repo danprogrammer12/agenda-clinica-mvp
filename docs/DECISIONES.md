@@ -89,6 +89,10 @@ Formato: decisión · motivo · consecuencia. Las más recientes arriba.
 **Decisión:** no se actualiza a React 19 ni a FullCalendar 7 en esta fase.
 **Motivo:** no tienen vulnerabilidades conocidas; FullCalendar 7 es un rediseño que obligaría a rehacer el calendario. Revisar en una tarea propia.
 
+### D22. La API usa un rol de base de datos de mínimo privilegio
+**Decisión:** la API se conecta como `salutis_app` (sin DDL, sin UPDATE/DELETE sobre auditoría, historial y autorizaciones, sin borrar pacientes, citas ni usuarios, solo lectura de la matriz de permisos). Las migraciones usan la credencial del dueño (`DATABASE_ADMIN_URL`). RLS queda activo en todas las tablas con una única política, para `salutis_app`.
+**Motivo:** si la API se viera comprometida, no podría alterar el esquema, saltarse RLS ni borrar el historial. Los triggers de la migración 004 siguen siendo una segunda capa, incluso frente al dueño.
+
 ### D15. Datos de demostración claramente marcados
 **Decisión:** `db:seed` crea servicios «(ejemplo)», «Profesional Demo» y «Sede de demostración»; no corre en producción; `DEMO_MODE=true` muestra un aviso en el portal.
 **Motivo:** permite demostrar los flujos sin hacer pasar datos ficticios por el catálogo real.

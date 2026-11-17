@@ -6,7 +6,8 @@ pg.types.setTypeParser(1082, (v) => v); // date
 pg.types.setTypeParser(1083, (v) => v); // time
 
 export const pool = new pg.Pool({
-  connectionString: config.databaseUrl,
+  // Los scripts administrativos (ver use-admin.js) usan la conexión del dueño si está definida.
+  connectionString: process.env.DB_ROLE === 'admin' && process.env.DATABASE_ADMIN_URL ? process.env.DATABASE_ADMIN_URL : config.databaseUrl,
   ssl: config.dbSsl,
   max: Number(process.env.DB_POOL_MAX || 5),
   idleTimeoutMillis: 30_000,

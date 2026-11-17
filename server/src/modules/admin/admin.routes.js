@@ -119,6 +119,23 @@ router.patch('/users/:id', requirePermission('users:manage'), asyncHandler(async
   res.json({ ok: true });
 }));
 
+/**
+ * Calibración de TRUST_PROXY en el hosting real (ver docs/DESPLIEGUE.md): muestra qué IP ve el servidor para
+ * ESTA petición y cuántas direcciones trae X-Forwarded-For. Con el valor correcto, `ip` es la IP pública de
+ * quien consulta (compárela con la que muestra cualquier servicio «cuál es mi IP»). No guarda nada.
+ */
+router.get('/diagnostics/request', requirePermission('users:manage'), (req, res) => {
+  const chain = (req.get('x-forwarded-for') || '').split(',').map((s) => s.trim()).filter(Boolean);
+  res.json({
+    ip: req.ip,
+    ips: req.ips,
+    forwardedForHops: chain.length,
+    trustProxy: process.env.TRUST_PROXY ?? null,
+    protocol: req.protocol,
+    secure: req.secure,
+  });
+});
+
 router.get('/audit-logs', requirePermission('audit:read'), asyncHandler(async (req, res) => {
   const f = parse(z.object({
     q: z.string().trim().max(60).optional(),

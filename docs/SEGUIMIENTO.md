@@ -301,6 +301,23 @@ locales), **configuración pendiente** (falta una cuenta o clave externa), **pro
 
 **Pruebas al cierre de la fase 0:** 26 unitarias, 49 de integración y 7 de interfaz (escritorio + móvil), todas en verde.
 
+## Plan maestro — Fase 1: infraestructura y entorno de pruebas (2026-11-17)
+
+| Entregable | Estado | Evidencia |
+|---|---|---|
+| Rol de BD de mínimo privilegio `salutis_app` (sin DDL, historial intocable, RLS con política propia, `statement_timeout`) | Implementado y **probado en PostgreSQL local** | `npm run db:app-role`; las pruebas de integración ya corren con ese rol; prueba 08 |
+| RLS efectivo aunque se filtren permisos a `anon` | Probado (simulación local del rol `anon`) | Prueba 08 |
+| Dos credenciales (dueño para migraciones, aplicación para la API) | Implementado | `DATABASE_ADMIN_URL` + `use-admin.js` |
+| Proyecto Supabase exclusivo | **Configuración pendiente** (Sistemas) · región **pendiente de aprobación jurídica** | Pasos en `docs/DESPLIEGUE.md` §2 |
+| Entornos (desarrollo, pruebas, staging, producción) | Documentado | `docs/DESPLIEGUE.md` §1 |
+| `TRUST_PROXY`: procedimiento de calibración y endpoint de diagnóstico | Implementado · valor **pendiente** del hosting definitivo | `GET /api/admin/diagnostics/request`; prueba 08 |
+| Hosting y dominio | **Pendiente de decisión** · `Dockerfile` escrito, **no construido** (sin Docker local) | `Dockerfile`, `.dockerignore` |
+| Monitoreo, registros y alertas | Documentado (registros JSON y `/api/health/ready` ya implementados) | `docs/DESPLIEGUE.md` §5 |
+| Copias de seguridad y simulacro de restauración | Documentado, **no ejecutado** (sin `pg_dump` local; se hará en staging) | `docs/DESPLIEGUE.md` §6 |
+| `check:prod` incluye «la API no usa la cuenta del dueño» | Implementado | Prueba 08 |
+
+**Pruebas al cierre de la fase 1:** 26 unitarias y 53 de integración en verde (la API de pruebas usa `salutis_app`).
+
 ## Próximos pasos (en orden)
 
 1. ~~Destrabar **B1** y ejecutar `npm test`~~ ✅ 2026-11-17 en PostgreSQL local (52/52). Repetir contra el proyecto Supabase de SALUTIS cuando exista.
