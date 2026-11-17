@@ -8,6 +8,7 @@ import {
 import { Alert, Field, Modal, Spinner, StatusBadge } from '../ui.jsx';
 import { useAuth } from './StaffApp.jsx';
 import { professionalsFor, useCatalog } from './useCatalog.js';
+import VerbalConsentModal from './VerbalConsentModal.jsx';
 
 // Nivel de verificación de la solicitud (migración 005). Verificar un teléfono no prueba la identidad del titular.
 const VERIFICATION = {
@@ -90,7 +91,7 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
   if (!a) return error ? <Alert>{error}</Alert> : <Spinner />;
 
   // Atender solo aplica a citas que ya ocurrieron (el backend también lo exige).
-  const has = (action) => a.allowedActions.includes(action) && (action !== 'ATENDER' || new Date(a.startAt) <= new Date());
+  const has = (action) => a.allowedActions.includes(action) && (!['ATENDER', 'MARCAR_NO_ASISTIO'].includes(action) || new Date(a.startAt) <= new Date());
   const manage = can('appointments:manage');
   const registered = a.status === 'REGISTRADA_EN_SALUDSYSTEM12';
   const unconfirmed = ['PENDIENTE', 'EN_GESTION', 'INFO_SOLICITADA'].includes(a.status);
@@ -119,6 +120,9 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
           Solicitud <strong>sin verificar</strong>: quien la envió no comprobó el teléfono con un código. No cuenta en el cupo del
           paciente y no hay autorización de tratamiento de datos registrada a su nombre. Antes de gestionarla, comuníquese con el
           paciente al teléfono registrado.
+          {can('consents:manage') && (
+            <> Si el paciente autoriza, <button type="button" className="btn-link" onClick={() => setModal('consent')}>registre la autorización verbal</button>.</>
+          )}
         </Alert>
       )}
       {a.verification === 'OTP_OTRO_TELEFONO' && (
@@ -154,6 +158,7 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
         <div className="action-bar">
           {has('CONFIRMAR') && <button type="button" className="btn btn-success" onClick={() => setModal('confirm')}>{a.status === 'REPROGRAMADA' ? 'Reconfirmar cita' : 'Aprobar y confirmar'}</button>}
           {has('ATENDER') && <button type="button" className="btn btn-success" onClick={() => setModal('attend')}>Marcar atendida</button>}
+          {has('MARCAR_NO_ASISTIO') && <button type="button" className="btn btn-ghost" onClick={() => setModal('noshow')}>No asistió</button>}
           {has('TOMAR') && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run('take', {}, 'Solicitud tomada: usted quedó como responsable.')}>Tomar para revisión</button>}
           {has('REPROGRAMAR') && <button type="button" className="btn btn-ghost" onClick={() => setModal('reschedule')}>Reprogramar</button>}
           {has('SOLICITAR_INFO') && <button type="button" className="btn btn-ghost" onClick={() => setModal('info')}>Solicitar información</button>}
@@ -267,6 +272,15 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
       {modal === 'attend' && <NoteModal title="Marcar como atendida" label="Nota (opcional)" confirmText="Marcar atendida" success
         busy={busy} error={error} onClose={() => setModal(null)} onSubmit={(note) => run('attend', { note }, 'Cita marcada como atendida.')} />}
 
+      {modal === 'consent' && (
+        <VerbalConsentModal patientId={a.patientId} appointmentId={a.id} onClose={() => setModal(null)}
+          onSaved={() => { setModal(null); setNotice('Autorización verbal registrada.'); load(); }} />
+      )}
+
+      {modal === 'noshow' && <NoteModal title="Registrar inasistencia" label="Nota (opcional)" confirmText="Registrar que no asistió"
+        hint="Use esta opción solo si el paciente no se presentó. Queda en el historial con su nombre."
+        busy={busy} error={error} onClose={() => setModal(null)} onSubmit={(note) => run('no-show', { note }, 'Se registró que el paciente no asistió.')} />}
+
       {modal === 'info' && <NoteModal title="Solicitar información al paciente" label="Mensaje para el paciente" required max={300}
         hint="El paciente verá este mensaje al consultar el estado de su solicitud. No incluya información clínica."
         confirmText="Solicitar información" busy={busy} error={error} onClose={() => setModal(null)}
@@ -313,7 +327,7 @@ function PatientLinkPanel({ appt, canManage, initialPath, onChanged }) {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const active = !['CANCELADA', 'RECHAZADA', 'ATENDIDA'].includes(appt.status) && new Date(appt.startAt) > new Date();
+  const active = !['CANCELADA', 'RECHAZADA', 'ATENDIDA', 'NO_ASISTIO'].includes(appt.status) && new Date(appt.startAt) > new Date();
   const info = appt.patientLink;
   const firstName = appt.patientName.split(' ')[0];
   const message = path && [

@@ -15,6 +15,7 @@ import Professionals from './Professionals.jsx';
 import Availability from './Availability.jsx';
 import AdminUsers from './AdminUsers.jsx';
 import AuditLog from './AuditLog.jsx';
+import AccountSecurity from './AccountSecurity.jsx';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
@@ -47,14 +48,34 @@ export default function StaffApp() {
   useEffect(() => {
     api('/auth/me').then((r) => setUser(r.user)).catch(() => setUser(null));
     const onExpired = () => setUser(null);
+    const onMfaRequired = () => api('/auth/me').then((r) => setUser(r.user)).catch(() => setUser(null));
     window.addEventListener('session-expired', onExpired);
-    return () => window.removeEventListener('session-expired', onExpired);
+    window.addEventListener('mfa-setup-required', onMfaRequired);
+    return () => {
+      window.removeEventListener('session-expired', onExpired);
+      window.removeEventListener('mfa-setup-required', onMfaRequired);
+    };
   }, []);
 
   const can = useCallback((perm) => Boolean(user?.permissions?.includes(perm)), [user]);
 
   if (user === undefined) return <Spinner />;
   if (!user) return <Login onLogin={setUser} />;
+
+  // La política exige verificación en dos pasos y aún no está activa: solo se puede configurar.
+  if (user.mfaSetupRequired) {
+    return (
+      <AuthContext.Provider value={{ user, setUser, can }}>
+        <div className="login-page">
+          <DemoBanner />
+          <AccountSecurity forced />
+          <p className="small center">
+            <button type="button" className="btn-link" onClick={() => api('/auth/logout', { method: 'POST' }).finally(() => setUser(null))}>Cerrar sesión</button>
+          </p>
+        </div>
+      </AuthContext.Provider>
+    );
+  }
 
   const guard = (perm, element) => (can(perm) ? element : <Navigate to={BASE} replace />);
 
@@ -74,6 +95,7 @@ export default function StaffApp() {
           <Route path="disponibilidad" element={guard('availability:manage', <Availability />)} />
           <Route path="usuarios" element={guard('users:manage', <AdminUsers />)} />
           <Route path="auditoria" element={guard('audit:read', <AuditLog />)} />
+          <Route path="cuenta" element={<AccountSecurity />} />
           <Route path="*" element={<Navigate to={BASE} replace />} />
         </Routes>
       </StaffLayout>
@@ -132,6 +154,7 @@ function StaffLayout({ children }) {
         <div className="sidebar-user">
           <strong>{user.full_name}</strong>
           <small>{user.username} · {user.role_name}</small>
+          <NavLink to={`${BASE}/cuenta`} className="small">Mi cuenta y seguridad</NavLink>
           <button type="button" className="btn btn-sm" onClick={logout}>Cerrar sesión</button>
         </div>
       </aside>

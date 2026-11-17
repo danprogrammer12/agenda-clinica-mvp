@@ -98,6 +98,9 @@ test('validación del formulario en el servidor', async () => {
     if (field) assert.ok(res.body.details?.some((d) => d.field === field), `debe señalar ${field}: ${JSON.stringify(res.body)}`);
   };
   await bad({ dataConsent: false }, 'dataConsent');
+  // Los mensajes se muestran al paciente: deben llegar en español (zod 4 ignora la opción antigua errorMap).
+  const consent = await request(fx, date, '08:00', { dataConsent: false });
+  assert.equal(consent.body.details.find((d) => d.field === 'dataConsent').message, 'Debe aceptar el tratamiento de datos personales');
   await bad({ firstNames: '<script>alert(1)</script>' }, 'firstNames');
   await bad({ lastNames: '' }, 'lastNames');
   await bad({ phone: 'no-es-telefono' }, 'phone');

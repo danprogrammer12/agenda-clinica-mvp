@@ -222,8 +222,8 @@ async function main() {
           `INSERT INTO appointment_status_history
              (appointment_id, action, from_status, to_status, changed_by, note, previous_start_at, new_start_at, created_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-          [appt.id, step.action, from, to, step.action === 'CREAR' ? null : responsible,
-            step.action === 'CREAR' ? 'Solicitud enviada por el paciente desde el portal' : (['RECHAZAR', 'CANCELAR'].includes(step.action) ? closeReason : null),
+          [appt.id, step.action, from, to, step.action === 'CREAR' && fromPortal ? null : responsible,
+            step.action === 'CREAR' ? (fromPortal ? 'Solicitud enviada por el paciente desde el portal' : 'Cita creada por el personal (llamada del paciente; dato ficticio)') : (['RECHAZAR', 'CANCELAR'].includes(step.action) ? closeReason : null),
             reprog ? new Date(slot.start.getTime() - 86_400_000) : null, reprog ? slot.start : null, step.at],
         );
         if (EVENT[step.action]) {

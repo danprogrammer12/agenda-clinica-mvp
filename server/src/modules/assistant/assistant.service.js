@@ -1,6 +1,7 @@
 import { config } from '../../config.js';
 import { query } from '../../db/pool.js';
 import { notificationChannelStatus } from '../integrations/notifications.service.js';
+import { FINAL_SQL } from '../appointments/status.js';
 
 /**
  * Agente de gestión de citas — apoyo al personal administrativo.
@@ -20,7 +21,7 @@ const FROM = `FROM appointments a
               JOIN specialties sp ON sp.id = a.specialty_id
               JOIN professionals pr ON pr.id = a.professional_id
               JOIN sites si ON si.id = a.site_id`;
-const OPEN = "a.status NOT IN ('CANCELADA','RECHAZADA','ATENDIDA')";
+const OPEN = `a.status NOT IN ${FINAL_SQL}`;
 const UNRESOLVED = "a.status IN ('PENDIENTE','EN_GESTION','INFO_SOLICITADA','REPROGRAMADA')";
 const BLOCKING = "('CONFIRMADA','REGISTRADA_EN_SALUDSYSTEM12','ATENDIDA')";
 
@@ -110,7 +111,7 @@ const RULES = [
     sql: `SELECT ${ITEM}, 'También tiene ' || b.code AS detail
             ${FROM}
             JOIN appointments b ON b.patient_id = a.patient_id AND b.specialty_id = a.specialty_id AND b.id < a.id
-                 AND b.status NOT IN ('CANCELADA','RECHAZADA','ATENDIDA') AND b.end_at > now()
+                 AND b.status NOT IN ${FINAL_SQL} AND b.end_at > now()
            WHERE ${OPEN} AND a.end_at > now()
            ORDER BY a.created_at LIMIT 50`,
   },

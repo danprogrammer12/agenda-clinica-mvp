@@ -41,7 +41,7 @@ export default function NewAppointment() {
       .then(setSlots)
       .catch((e) => { setSlots([]); setError(errorText(e)); });
   }
-  useEffect(loadSlots, [specialtyId, siteId, professionalId, date]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(loadSlots, [specialtyId, siteId, professionalId, date]);
 
   const set = (k) => (e) => setPatient((p) => ({ ...p, [k]: e.target.value }));
 

@@ -1,0 +1,78 @@
+# Integración continua de SALUTIS: en cada push y pull request ejecuta linter, pruebas unitarias,
+# pruebas de integración (PostgreSQL temporal), auditoría de dependencias, build y pruebas de interfaz.
+# NO despliega nada y NO usa secretos ni bases de datos reales.
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (lint, unitarias, integración)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - name: Pruebas (la integración es obligatoria en CI)
+        run: npm test
+        env:
+          REQUIRE_INTEGRATION: 'true'
+      - name: Dependencias sin vulnerabilidades altas
+        run: npm audit --omit=dev --audit-level=high
+
+  frontend:
+    name: Frontend (lint, build, interfaz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - run: npm ci
+        working-directory: web
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - run: npm run lint
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: web
+      - name: Pruebas de interfaz (Chrome del runner, base temporal con datos ficticios)
+        run: npx playwright test
+        working-directory: web
+        env:
+          E2E_BROWSER_CHANNEL: chrome
+      - name: Evidencias de fallos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-resultados
+          path: web/e2e/test-results
+          retention-days: 7

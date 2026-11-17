@@ -9,11 +9,9 @@
 //
 // Nunca se usa DATABASE_URL: las pruebas no deben escribir en la base de datos de trabajo.
 import { spawnSync } from 'node:child_process';
-import fs from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { embeddedDatabase } from './support/temp-db.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const node = process.execPath;
@@ -22,45 +20,12 @@ function run(args, env = {}) {
   return spawnSync(node, args, { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } }).status ?? 1;
 }
 
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.once('error', reject);
-    srv.listen(0, '127.0.0.1', () => {
-      const { port } = srv.address();
-      srv.close(() => resolve(port));
-    });
-  });
-}
-
-async function embeddedDatabase() {
-  let EmbeddedPostgres;
-  try {
-    ({ default: EmbeddedPostgres } = await import('embedded-postgres'));
-  } catch {
-    return null;
-  }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'salutis-pg-'));
-  const port = await freePort();
-  const pg = new EmbeddedPostgres({ databaseDir: dir, user: 'postgres', password: 'postgres', port, persistent: false, initdbFlags: ['--encoding=UTF8', '--locale=C'], onLog: () => {} });
-  await pg.initialise();
-  await pg.start();
-  await pg.createDatabase('salutis_test');
-  return {
-    url: `postgresql://postgres:postgres@127.0.0.1:${port}/salutis_test`,
-    ssl: 'disable',
-    stop: async () => {
-      await pg.stop();
-      fs.rmSync(dir, { recursive: true, force: true });
-    },
-  };
-}
 
 console.log('\n── Pruebas unitarias ─────────────────────────────────────────');
 let failed = run(['--test', 'test/unit/*.test.js']) !== 0;
 
 console.log('\n── Pruebas de integración ────────────────────────────────────');
-let database = null;
+let database;
 if (process.env.TEST_DATABASE_URL) {
   database = { url: process.env.TEST_DATABASE_URL, ssl: process.env.TEST_DB_SSL || 'require', stop: async () => {} };
   console.log('Base de datos: TEST_DATABASE_URL');
@@ -86,6 +51,9 @@ if (!database) {
     // Canal OTP en memoria (solo NODE_ENV=test): el código nunca sale del proceso de pruebas.
     OTP_TEST_PROVIDER: 'true',
     PORTAL_VERIFICATION: 'optional',
+    // CAPTCHA exigido como en producción, con un validador en memoria (fichas de un solo uso).
+    CAPTCHA_MODE: 'required',
+    CAPTCHA_TEST_PROVIDER: 'true',
   };
   try {
     if (run(['src/db/migrate.js'], env) !== 0) {

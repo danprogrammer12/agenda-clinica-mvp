@@ -18,14 +18,14 @@ test('una solicitud pendiente NO está confirmada y solo el personal puede confi
 
 test('acciones disponibles por estado', () => {
   assert.deepEqual(allowedActions(Status.PENDIENTE).sort(), ['CANCELAR', 'CONFIRMAR', 'RECHAZAR', 'REPROGRAMAR', 'SOLICITAR_INFO', 'TOMAR']);
-  assert.deepEqual(allowedActions(Status.CONFIRMADA).sort(), ['ATENDER', 'CANCELAR', 'REGISTRAR_SALUDSYSTEM12', 'REPROGRAMAR']);
+  assert.deepEqual(allowedActions(Status.CONFIRMADA).sort(), ['ATENDER', 'CANCELAR', 'MARCAR_NO_ASISTIO', 'REGISTRAR_SALUDSYSTEM12', 'REPROGRAMAR']);
   assert.deepEqual(allowedActions(Status.REPROGRAMADA).sort(), ['CANCELAR', 'CONFIRMAR', 'REPROGRAMAR']);
   assert.deepEqual(allowedActions(Status.INFO_SOLICITADA).sort(), ['CANCELAR', 'CONFIRMAR', 'RECHAZAR', 'REPROGRAMAR', 'TOMAR']);
 });
 
 test('los estados finales no admiten ninguna acción', () => {
   for (const s of FINAL_STATUSES) assert.deepEqual(allowedActions(s), []);
-  assert.deepEqual([...FINAL_STATUSES].sort(), ['ATENDIDA', 'CANCELADA', 'RECHAZADA']);
+  assert.deepEqual([...FINAL_STATUSES].sort(), ['ATENDIDA', 'CANCELADA', 'NO_ASISTIO', 'RECHAZADA']);
 });
 
 test('una cita confirmada no se puede rechazar: se cancela', () => {
@@ -36,6 +36,8 @@ test('una cita confirmada no se puede rechazar: se cancela', () => {
 test('solo se atiende una cita confirmada', () => {
   assert.deepEqual(TRANSITIONS.ATENDER.from, [Status.CONFIRMADA, Status.REGISTRADA_EN_SALUDSYSTEM12]);
   assert.equal(ACTION_PERMISSION.ATENDER, 'appointments:attend');
+  assert.deepEqual(TRANSITIONS.MARCAR_NO_ASISTIO.from, [Status.CONFIRMADA, Status.REGISTRADA_EN_SALUDSYSTEM12]);
+  assert.equal(ACTION_PERMISSION.MARCAR_NO_ASISTIO, 'appointments:attend');
 });
 
 test('toda transición parte de estados activos, llega a un estado válido y tiene permiso', () => {

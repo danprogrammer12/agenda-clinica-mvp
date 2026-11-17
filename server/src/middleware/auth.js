@@ -12,8 +12,9 @@ const JWT_ALGORITHM = 'HS256';
  * La sesión lleva la versión de sesión del usuario (`sv`). Al cerrar sesión o cambiar la contraseña
  * la versión aumenta y todas las sesiones emitidas antes dejan de ser válidas.
  */
-export function issueSession(res, user) {
-  const token = jwt.sign({ sub: user.id, sv: user.session_version }, config.jwtSecret, {
+export function issueSession(res, user, amr = ['pwd']) {
+  // amr: factores comprobados en este inicio de sesión (pwd = contraseña, otp = aplicación, recovery = código de recuperación).
+  const token = jwt.sign({ sub: user.id, sv: user.session_version, amr }, config.jwtSecret, {
     algorithm: JWT_ALGORITHM, expiresIn: `${config.sessionHours}h`,
   });
   res.cookie(SESSION_COOKIE, token, {
@@ -36,6 +37,7 @@ export function clearSession(res) {
 export async function loadUser(userId) {
   const { rows } = await query(
     `SELECT u.id, u.username, u.full_name, u.active, u.professional_id, u.session_version, r.code AS role, r.name AS role_name,
+            (u.mfa_enabled_at IS NOT NULL) AS "mfaEnabled",
             COALESCE(array_agg(p.code) FILTER (WHERE p.code IS NOT NULL), '{}') AS permissions
        FROM users u
        JOIN roles r ON r.id = u.role_id
@@ -45,10 +47,27 @@ export async function loadUser(userId) {
       GROUP BY u.id, r.code, r.name`,
     [userId],
   );
-  return rows[0];
+  const user = rows[0];
+  if (user) {
+    user.mfaRequired = mfaRequiredFor(user.role);
+    user.mfaSetupRequired = user.mfaRequired && !user.mfaEnabled;
+  }
+  return user;
 }
 
-export async function requireAuth(req, _res, next) {
+/** Política de doble factor (MFA_ENFORCE): off · admins (Administrador y Coordinador) · all. */
+export function mfaRequiredFor(role) {
+  if (config.mfaEnforce === 'all') return true;
+  if (config.mfaEnforce === 'admins') return ['ADMINISTRADOR', 'COORDINADOR'].includes(role);
+  return false;
+}
+
+export const requireAuth = authenticate({ allowMfaSetup: false });
+/** Para las rutas de la propia cuenta: permite entrar a activar el doble factor cuando es obligatorio. */
+export const requireAuthAllowingSetup = authenticate({ allowMfaSetup: true });
+
+function authenticate({ allowMfaSetup }) {
+  return async (req, _res, next) => {
   try {
     const token = req.cookies?.[SESSION_COOKIE];
     if (!token) throw new HttpError(401, 'Sesión requerida');
@@ -61,12 +80,22 @@ export async function requireAuth(req, _res, next) {
     const user = await loadUser(payload.sub);
     if (!user || !user.active) throw new HttpError(401, 'Usuario inactivo o inexistente');
     if (payload.sv !== user.session_version) throw new HttpError(401, 'La sesión fue cerrada. Ingrese de nuevo.');
+    // Con doble factor activo, la sesión debe haberse abierto con el segundo factor.
+    if (user.mfaEnabled && !payload.amr?.some((f) => f === 'otp' || f === 'recovery')) {
+      throw new HttpError(401, 'Ingrese de nuevo para confirmar la verificación en dos pasos.');
+    }
+    if (user.mfaSetupRequired && !allowMfaSetup) {
+      const err = new HttpError(403, 'Debe activar la verificación en dos pasos para continuar.');
+      err.code = 'MFA_SETUP_REQUIRED';
+      throw err;
+    }
     req.user = user;
     req.accessContext = accessContext(user);
     next();
   } catch (err) {
     next(err);
   }
+  };
 }
 
 /**

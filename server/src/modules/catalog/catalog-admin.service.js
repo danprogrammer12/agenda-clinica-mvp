@@ -3,6 +3,7 @@ import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { timeToMinutes } from '../../lib/time.js';
 import { audit } from '../audit/audit.service.js';
 import { overlapsAny } from './slots.js';
+import { FINAL_SQL } from '../appointments/status.js';
 
 // Administración del catálogo (servicios, sedes, profesionales) y de las reglas de disponibilidad.
 // Ningún dato institucional está escrito en el código: todo se registra desde el panel.
@@ -283,7 +284,7 @@ export async function listExceptions({ from, to }) {
             e.professional_id AS "professionalId", p.full_name AS "professionalName",
             e.start_at AS "startAt", e.end_at AS "endAt", e.reason, u.username AS "createdBy", e.created_at AS "createdAt",
             (SELECT count(*)::int FROM appointments a
-              WHERE e.kind <> 'APERTURA_EXTRA' AND a.status NOT IN ('CANCELADA','RECHAZADA','ATENDIDA')
+              WHERE e.kind <> 'APERTURA_EXTRA' AND a.status NOT IN ${FINAL_SQL}
                 AND a.start_at < e.end_at AND a.end_at > e.start_at
                 AND (e.site_id IS NULL OR a.site_id = e.site_id)
                 AND (e.professional_id IS NULL OR a.professional_id = e.professional_id)) AS "affectedAppointments"
@@ -332,7 +333,7 @@ export async function createException(req, body) {
       );
       const { rows: affected } = await db.query(
         `SELECT count(*)::int AS n FROM appointments a
-          WHERE $1 <> 'APERTURA_EXTRA' AND a.status NOT IN ('CANCELADA','RECHAZADA','ATENDIDA')
+          WHERE $1 <> 'APERTURA_EXTRA' AND a.status NOT IN ${FINAL_SQL}
             AND a.start_at < $3 AND a.end_at > $2
             AND ($4::int IS NULL OR a.site_id = $4) AND ($5::int IS NULL OR a.professional_id = $5)`,
         [body.kind, body.startAt, body.endAt, body.siteId ?? null, body.professionalId ?? null],

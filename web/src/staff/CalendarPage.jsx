@@ -97,7 +97,7 @@ export default function CalendarPage() {
             plugins={[dayGridPlugin, timeGridPlugin, luxonPlugin]}
             locale={esLocale}
             timeZone={TZ}
-            initialView={params.get('view') || 'timeGridWeek'}
+            initialView={params.get('view') || (window.matchMedia('(max-width: 640px)').matches ? 'timeGridDay' : 'timeGridWeek')}
             headerToolbar={{ left: 'prev,next today', center: 'title', right: 'timeGridDay,timeGridWeek,dayGridMonth' }}
             buttonText={{ today: 'Hoy', day: 'Día', week: 'Semana', month: 'Mes' }}
             slotMinTime="06:00:00"

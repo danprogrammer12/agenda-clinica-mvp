@@ -6,3 +6,5 @@ dist/
 *.bak
 .respaldos/
 web/.impeccable/hook.cache.json
+web/e2e/test-results/
+playwright-report/

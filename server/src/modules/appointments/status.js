@@ -12,6 +12,7 @@ export const Status = Object.freeze({
   REPROGRAMADA: 'REPROGRAMADA',           // Cambió de fecha/hora; debe reconfirmarse
   REGISTRADA_EN_SALUDSYSTEM12: 'REGISTRADA_EN_SALUDSYSTEM12', // Confirmada y digitada en SaludSystem12
   ATENDIDA: 'ATENDIDA',
+  NO_ASISTIO: 'NO_ASISTIO',               // El paciente no se presentó a una cita confirmada
   RECHAZADA: 'RECHAZADA',
   CANCELADA: 'CANCELADA',
 });
@@ -30,7 +31,8 @@ export const BLOCKING_STATUSES = ['CONFIRMADA', 'REGISTRADA_EN_SALUDSYSTEM12', '
 export const BLOCKING_SQL = "('CONFIRMADA','REGISTRADA_EN_SALUDSYSTEM12','ATENDIDA')";
 
 /** Estados finales: no admiten más cambios. */
-export const FINAL_STATUSES = [Status.CANCELADA, Status.RECHAZADA, Status.ATENDIDA];
+export const FINAL_STATUSES = [Status.CANCELADA, Status.RECHAZADA, Status.ATENDIDA, Status.NO_ASISTIO];
+export const FINAL_SQL = "('CANCELADA','RECHAZADA','ATENDIDA','NO_ASISTIO')";
 
 /** Estados vigentes: cuentan como solicitud activa del paciente y admiten acciones. */
 export const ACTIVE_STATUSES = Object.values(Status).filter((s) => !FINAL_STATUSES.includes(s));
@@ -54,6 +56,7 @@ export const TRANSITIONS = Object.freeze({
   CANCELAR: { from: ACTIVE_STATUSES, to: Status.CANCELADA },
   REGISTRAR_SALUDSYSTEM12: { from: [Status.CONFIRMADA], to: Status.REGISTRADA_EN_SALUDSYSTEM12 },
   ATENDER: { from: CONFIRMED_STATUSES, to: Status.ATENDIDA },
+  MARCAR_NO_ASISTIO: { from: CONFIRMED_STATUSES, to: Status.NO_ASISTIO },
 });
 
 /** Permiso que exige cada acción. */
@@ -66,6 +69,7 @@ export const ACTION_PERMISSION = Object.freeze({
   CANCELAR: 'appointments:manage',
   REGISTRAR_SALUDSYSTEM12: 'appointments:manage',
   ATENDER: 'appointments:attend',
+  MARCAR_NO_ASISTIO: 'appointments:attend',
 });
 
 export function allowedActions(status) {

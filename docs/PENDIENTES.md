@@ -59,8 +59,8 @@ comportamiento **configurable** o **vacío**, y aquí se registra qué falta y q
    - **Sin proveedor configurado** el portal no ofrece verificar: todas las solicitudes en línea quedan «sin verificar», con un tope de 2 activas por documento.
    - Falta en el panel una acción para registrar la **autorización verbal** del paciente al gestionar una solicitud sin verificar.
    - Las autorizaciones del portal anteriores a la 005 se conservan marcadas «sin evidencia de verificación».
-3. **Abuso del portal**: hay límites por IP (cortos y diarios), por documento y por teléfono, campo trampa contra robots y detección de duplicados, pero **no hay CAPTCHA** (se recomienda Cloudflare Turnstile u otro servicio que respete la privacidad).
-4. **Sin doble factor** para el personal ni bloqueo de cuenta por intentos fallidos (solo límite por IP).
+3. **Abuso del portal**: límites por IP persistidos en la BD (cortos y diarios), por documento y por teléfono, campo trampa, detección de duplicados y **CAPTCHA con validación en el servidor** (Cloudflare Turnstile). Falta crear las claves de Turnstile y activarlo (`CAPTCHA_MODE=required`).
+4. **Doble factor y bloqueo de cuenta**: implementados (fase 0). En producción `MFA_ENFORCE=all` es el valor por defecto. Falta definir con la Clínica el procedimiento para reiniciar el doble factor de alguien que pierde el teléfono (hoy lo hace un administrador desde el panel, con auditoría).
 5. **El paciente no puede cambiar de sede** desde su enlace privado (sí de fecha, hora y profesional).
 6. **Cambiar el horario de una sede** no revisa los horarios de profesionales ya registrados fuera del nuevo horario.
 7. **Vista móvil** implementada pero no revisada en un dispositivo real.

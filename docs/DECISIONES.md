@@ -69,6 +69,26 @@ Formato: decisión · motivo · consecuencia. Las más recientes arriba.
 **Motivo:** cerrar el hallazgo de suplantación sin mezclar tres cosas distintas: controlar un teléfono, ser el titular y aceptar una política. El flujo de gestión (pendiente → confirmada…) no cambia para ningún nivel de verificación.
 **Consecuencias:** cupos separados (titular: `MAX_ACTIVE_REQUESTS_PER_PATIENT`; lo no atribuible: `MAX_UNVERIFIED_REQUESTS_PER_DOCUMENT`, por documento y sin importar el teléfono). Si el primer registro de un documento lo crea un tercero con su propio teléfono verificado, ese teléfono queda como el registrado: limitación documentada en PENDIENTES. `PORTAL_VERIFICATION=required` exige el código cuando haya un canal funcionando. Las autorizaciones del portal anteriores a la 005 se conservan, marcadas como «sin evidencia de verificación».
 
+### D17. Agendamiento por canal (2026-11-17)
+**Decisión:** el portal web solo crea **solicitudes** que el personal confirma (sin cambios). WhatsApp puede **reservar y confirmar** automáticamente cuando hay disponibilidad revalidada, la verificación requerida y la confirmación expresa del paciente. El panel gestiona todo según permisos. Los tres canales usan un único motor.
+**Motivo:** decisión institucional del 2026-11-17. Revisa D5, que sigue vigente para el portal y el panel.
+
+### D18. Doble factor propio (TOTP) en lugar de un proveedor de identidad
+**Decisión:** TOTP (RFC 6238) implementado con `crypto` de Node, sin dependencias nuevas; la clave se guarda cifrada (AES-256-GCM, `DATA_ENCRYPTION_KEY`), con 8 códigos de recuperación (bcrypt) y protección contra reutilización del mismo código. La política es configurable por rol (`MFA_ENFORCE`).
+**Motivo:** el personal ya se autentica contra la propia API; un proveedor externo (Supabase Auth u otro) obligaría a migrar usuarios y sesiones. Se puede reconsiderar si la Clínica adopta un directorio institucional.
+
+### D19. Límites por IP en PostgreSQL
+**Decisión:** el almacén de `express-rate-limit` guarda los contadores en la tabla `rate_limits`.
+**Motivo:** con más de una instancia (o tras un reinicio) los límites en memoria no protegen; no se agrega Redis mientras el volumen no lo justifique.
+
+### D20. Pruebas de interfaz con el navegador instalado
+**Decisión:** Playwright usa Chrome o Edge ya instalados (sin descargar navegadores) y un servidor de pruebas con PostgreSQL temporal y datos ficticios. El arnés expone `/__e2e/otp` solo dentro de `test/e2e-server.js` (no existe en la aplicación).
+**Motivo:** no ejecutar descargas ni scripts remotos sin revisión, y probar la interfaz real sin datos reales.
+
+### D21. React 18 y FullCalendar 6 se mantienen
+**Decisión:** no se actualiza a React 19 ni a FullCalendar 7 en esta fase.
+**Motivo:** no tienen vulnerabilidades conocidas; FullCalendar 7 es un rediseño que obligaría a rehacer el calendario. Revisar en una tarea propia.
+
 ### D15. Datos de demostración claramente marcados
 **Decisión:** `db:seed` crea servicios «(ejemplo)», «Profesional Demo» y «Sede de demostración»; no corre en producción; `DEMO_MODE=true` muestra un aviso en el portal.
 **Motivo:** permite demostrar los flujos sin hacer pasar datos ficticios por el catálogo real.

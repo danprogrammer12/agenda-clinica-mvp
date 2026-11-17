@@ -9,9 +9,8 @@ import { saludSystem12 } from '../integrations/saludsystem12.adapter.js';
 import { activeLinkInfo, issuePatientLink } from '../patient-links/patient-links.service.js';
 import { toE164 } from '../integrations/otp-channels.js';
 import { lockVerification, markVerificationUsed } from '../verification/verification.service.js';
-import { ACTION_PERMISSION, allowedActions, BLOCKING_SQL, RELEASED_SQL, TRANSITIONS, Status, UNRESOLVED_STATUSES } from './status.js';
+import { ACTION_PERMISSION, allowedActions, BLOCKING_SQL, FINAL_SQL, RELEASED_SQL, TRANSITIONS, Status, UNRESOLVED_STATUSES } from './status.js';
 
-const FINAL_SQL = "('CANCELADA','RECHAZADA','ATENDIDA')";
 
 const SELECT_APPOINTMENT = `
   SELECT a.id, a.code, a.status, a.start_at AS "startAt", a.end_at AS "endAt", a.reason, a.channel,
@@ -356,6 +355,15 @@ export const markAttended = (req, id, { note }) =>
     note,
     guard: (current) => {
       if (new Date(current.start_at) > new Date()) throw conflict('No se puede marcar como atendida una cita que aún no ha ocurrido');
+    },
+  });
+
+// Inasistencia: solo para una cita confirmada cuya hora ya pasó. Queda en el historial con quién la registró.
+export const markNoShow = (req, id, { note }) =>
+  transition(req, id, 'MARCAR_NO_ASISTIO', {
+    note,
+    guard: (current) => {
+      if (new Date(current.start_at) > new Date()) throw conflict('No se puede registrar la inasistencia de una cita que aún no ha ocurrido');
     },
   });
 

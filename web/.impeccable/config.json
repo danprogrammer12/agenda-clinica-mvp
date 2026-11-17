@@ -5,12 +5,12 @@
     "ignoreValues": [
       {
         "rule": "side-tab",
-        "value": "*",
+        "value": "2px solid var(--border)",
         "files": [
           "src/styles.css"
         ],
-        "createdAt": "2026-11-17T05:22:43.080Z",
-        "reason": "Claude: .timeline usa border-left como riel de una linea de tiempo (historial de cambios), no como acento lateral de tarjeta"
+        "createdAt": "2026-11-17T16:25:05.675Z",
+        "reason": "Solo .timeline: border-left es el riel de la línea de tiempo del historial, no un acento lateral. El menú del panel ya no usa franja lateral."
       }
     ]
   }

@@ -35,7 +35,7 @@ export const appointmentRequestFields = {
   time: timeStr,
   reason: z.string().trim().max(200).optional(),
   // Autorización obligatoria para gestionar la solicitud (Ley 1581 de 2012).
-  dataConsent: z.literal(true, { errorMap: () => ({ message: 'Debe aceptar el tratamiento de datos personales' }) }),
+  dataConsent: z.literal(true, { error: 'Debe aceptar el tratamiento de datos personales' }),
   // Autorización independiente y opcional para ser contactado por los canales registrados.
   contactConsent: z.boolean().default(false),
 };

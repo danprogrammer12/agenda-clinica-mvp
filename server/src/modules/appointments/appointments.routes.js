@@ -75,7 +75,7 @@ router.post('/appointments', manage, asyncHandler(async (req, res) => {
   const input = parse(z.object({
     ...appointmentRequestFields,
     dataConsent: z.literal(true, {
-      errorMap: () => ({ message: 'Confirme que el paciente autorizó el tratamiento de sus datos' }),
+      error: 'Confirme que el paciente autorizó el tratamiento de sus datos',
     }),
     confirmNow: z.boolean().default(true),
     note: optionalNote,
@@ -135,6 +135,12 @@ router.post('/appointments/:id/attend', requirePermission('appointments:attend')
   const { id } = parse(idParam, req.params);
   const { note } = parse(z.object({ note: optionalNote }), req.body ?? {});
   res.json(await svc.markAttended(req, id, { note }));
+}));
+
+router.post('/appointments/:id/no-show', requirePermission('appointments:attend'), asyncHandler(async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const { note } = parse(z.object({ note: optionalNote }), req.body ?? {});
+  res.json(await svc.markNoShow(req, id, { note }));
 }));
 
 // Observación administrativa: queda en el historial con autor y fecha.

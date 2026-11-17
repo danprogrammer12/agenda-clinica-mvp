@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { addDays, DOC_TYPES, fmtClock, fmtDateTime, fmtPlainDate, isoDate, LONG_DATE, minutesLabel } from '../format.js';
 import { Alert, Field, Spinner, StatusBadge, usePublicConfig } from '../ui.jsx';
+import Captcha, { captchaActive } from '../Captcha.jsx';
 
 const STEPS = ['Sus datos', 'Verificación', 'Servicio', 'Sede y profesional', 'Fecha y horario', 'Confirmación'];
 const DAYS_SHOWN = 28;
@@ -35,6 +36,8 @@ export default function Booking() {
   // Comprobante de verificación del teléfono: solo vale para el documento y teléfono con que se obtuvo.
   const [verification, setVerification] = useState(null);
   const [website, setWebsite] = useState(''); // campo trampa contra envíos automatizados
+  const [captchaToken, setCaptchaToken] = useState(null);
+  const [captchaReset, setCaptchaReset] = useState(0); // cada ficha sirve una vez
   const verified = verification?.key === identityKey(patient) ? verification : null;
   const headingRef = useRef(null);
 
@@ -135,6 +138,7 @@ export default function Booking() {
           contactConsent,
           verificationToken: verified?.token,
           website: website || undefined,
+          captchaToken: captchaToken ?? undefined,
         },
       });
       setResult(res);
@@ -153,6 +157,7 @@ export default function Booking() {
       }
     } finally {
       setSending(false);
+      setCaptchaReset((k) => k + 1);
     }
   }
 
@@ -382,9 +387,10 @@ export default function Booking() {
               Al enviar, su solicitud queda <strong>pendiente de revisión</strong>. No es una cita confirmada hasta que el personal
               de la Clínica la apruebe.
             </Alert>
+            <Captcha config={config} onToken={setCaptchaToken} resetKey={captchaReset} />
             <div className="wizard-nav">
               <button type="button" className="btn btn-ghost" onClick={() => go(4)} disabled={sending}>Atrás</button>
-              <button type="button" className="btn btn-success" onClick={submit} disabled={sending}>{sending ? 'Enviando…' : 'Enviar solicitud'}</button>
+              <button type="button" className="btn btn-success" onClick={submit} disabled={sending || (captchaActive(config) && !captchaToken)}>{sending ? 'Enviando…' : 'Enviar solicitud'}</button>
             </div>
           </div>
         )}
@@ -479,7 +485,7 @@ const CHANNEL_NAME = { WHATSAPP: 'WhatsApp', SMS: 'Mensaje de texto (SMS)' };
  * el servidor; aquí solo se pide y se escribe. Verificar el teléfono no prueba la identidad.
  */
 function VerifyPhone({ patient, config, verification, onVerified, onBack, onNext, headingRef }) {
-  const channels = config?.verification?.channels ?? [];
+  const channels = useMemo(() => config?.verification?.channels ?? [], [config]);
   const required = config?.verification?.mode === 'required';
   const key = identityKey(patient);
   const done = verification?.key === key;
@@ -489,6 +495,8 @@ function VerifyPhone({ patient, config, verification, onVerified, onBack, onNext
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(0);
+  const [captchaToken, setCaptchaToken] = useState(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
 
   useEffect(() => { if (!channel && channels.length) setChannel(channels[0]); }, [channels, channel]);
   useEffect(() => { setSent(null); setCode(''); setError(''); }, [key]);
@@ -504,7 +512,10 @@ function VerifyPhone({ patient, config, verification, onVerified, onBack, onNext
     try {
       const res = await api('/public/verifications', {
         method: 'POST',
-        body: { documentType: patient.documentType, documentNumber: patient.documentNumber, phone: patient.phone, channel },
+        body: {
+          documentType: patient.documentType, documentNumber: patient.documentNumber, phone: patient.phone, channel,
+          captchaToken: captchaToken ?? undefined,
+        },
       });
       setSent(res);
       setCode('');
@@ -515,6 +526,7 @@ function VerifyPhone({ patient, config, verification, onVerified, onBack, onNext
       if (m) setWait(Number(m[1]));
     } finally {
       setBusy(false);
+      setCaptchaReset((k) => k + 1);
     }
   }
 
@@ -567,8 +579,9 @@ function VerifyPhone({ patient, config, verification, onVerified, onBack, onNext
               ))}
             </div>
           )}
+          <Captcha config={config} onToken={setCaptchaToken} resetKey={captchaReset} />
           <p>
-            <button type="button" className="btn" onClick={send} disabled={busy || wait > 0 || !channel}>
+            <button type="button" className="btn" onClick={send} disabled={busy || wait > 0 || !channel || (captchaActive(config) && !captchaToken)}>
               {busy ? 'Enviando…' : wait > 0 ? `Enviar código (${wait} s)` : `Enviar código por ${CHANNEL_NAME[channel] ?? ''}`}
             </button>
           </p>

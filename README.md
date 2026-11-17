@@ -88,9 +88,10 @@ Un solo proceso (demostración o producción): `npm run build` y luego `npm star
 npm test
 ```
 
-- **Unitarias (21)**: cálculo de turnos y máquina de estados. No necesitan base de datos.
-- **Integración (41)**: flujo de solicitud, disponibilidad, permisos, pacientes, enlace privado, trazabilidad y sesiones, y
-  verificación del teléfono por código (OTP) con los escenarios de suplantación del hallazgo de seguridad. Usan una base
+- **Unitarias (26)**: cálculo de turnos, máquina de estados, TOTP (vectores del RFC 6238), cifrado y registros. No necesitan base de datos.
+- **Integración (49)**: flujo de solicitud, disponibilidad, permisos, pacientes, enlace privado, trazabilidad y sesiones,
+  verificación del teléfono por código (OTP) con los escenarios de suplantación, CAPTCHA, límites compartidos, «No asistió»,
+  autorización verbal, doble factor y bloqueo de cuentas. Usan una base
   **desechable**: `TEST_DATABASE_URL` o un PostgreSQL temporal si está instalado `embedded-postgres`. Nunca usan
   `DATABASE_URL`. Si no hay ninguna, se omiten y el ejecutor lo dice (con `REQUIRE_INTEGRATION=true`, falla).
 
@@ -108,6 +109,18 @@ Desde la migración 005:
 - Mientras no haya proveedor de WhatsApp o SMS, el portal no ofrece verificar: todas las solicitudes en línea quedan «sin verificar».
 
 Detalle, pruebas y limitaciones: `docs/SEGUIMIENTO.md` (Revisión de seguridad) y `docs/PENDIENTES.md`.
+
+### Otras verificaciones
+
+```powershell
+npm --prefix server run lint      # ESLint del backend
+npm --prefix web run lint         # ESLint del frontend
+npm --prefix web run build
+npm --prefix web run test:e2e     # pruebas de interfaz (Playwright con Edge/Chrome instalados; base temporal)
+npm --prefix server run check:prod  # requisitos de producción con las variables del entorno cargadas
+```
+
+La integración continua (`.github/workflows/ci.yml`) ejecuta todo lo anterior en cada cambio.
 
 ## 6. Usuarios de demostración
 

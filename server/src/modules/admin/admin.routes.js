@@ -37,7 +37,9 @@ router.get('/users', requirePermission('users:manage'), asyncHandler(async (_req
   const { rows } = await query(
     `SELECT u.id, u.username, u.full_name AS "fullName", u.active, r.code AS role, r.name AS "roleName",
             u.professional_id AS "professionalId", p.full_name AS "professionalName",
-            u.last_login_at AS "lastLoginAt", u.created_at AS "createdAt"
+            u.last_login_at AS "lastLoginAt", u.created_at AS "createdAt",
+            (u.mfa_enabled_at IS NOT NULL) AS "mfaEnabled",
+            CASE WHEN u.locked_until > now() THEN u.locked_until END AS "lockedUntil"
        FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN professionals p ON p.id = u.professional_id
       ORDER BY u.username`,
   );
@@ -76,6 +78,10 @@ router.patch('/users/:id', requirePermission('users:manage'), asyncHandler(async
     role: roleCode.optional(),
     professionalId,
     password: password.optional(),
+    // Quitar el doble factor (p. ej., teléfono perdido): la persona deberá configurarlo de nuevo.
+    resetMfa: z.literal(true).optional(),
+    // Desbloquear una cuenta bloqueada por intentos fallidos.
+    unlock: z.literal(true).optional(),
   }), req.body);
   if (id === req.user.id && (body.active === false || (body.role && body.role !== req.user.role))) {
     throw badRequest('No puede desactivarse ni cambiar su propio rol');
@@ -90,15 +96,25 @@ router.patch('/users/:id', requirePermission('users:manage'), asyncHandler(async
   }
   if (body.password) {
     params.push(await bcrypt.hash(body.password, 12));
-    sets.push(`password_hash = $${params.length}`, 'session_version = session_version + 1'); // cierra sus sesiones abiertas
+    sets.push(`password_hash = $${params.length}`);
   }
+  if (body.resetMfa) {
+    sets.push('mfa_secret_enc = NULL', 'mfa_pending_enc = NULL', 'mfa_enabled_at = NULL', 'mfa_last_step = NULL',
+      "mfa_recovery_hashes = '{}'");
+  }
+  if (body.unlock) sets.push('failed_logins = 0', 'locked_until = NULL');
+  // Cambios que afectan el acceso cierran las sesiones abiertas de esa persona.
+  if (body.password || body.resetMfa || body.active === false) sets.push('session_version = session_version + 1');
   if (!sets.length) throw badRequest('Nada que actualizar');
 
   const { rows } = await query(`UPDATE users SET ${sets.join(', ')} WHERE id = $1 RETURNING username`, params);
   if (!rows[0]) throw notFound('Usuario no encontrado');
   await audit(req, {
     action: 'ACTUALIZAR_USUARIO', module: 'admin', entity: 'user', entityId: rows[0].username,
-    detail: { active: body.active, role: body.role, professionalId: body.professionalId, passwordChanged: Boolean(body.password) },
+    detail: {
+      active: body.active, role: body.role, professionalId: body.professionalId, passwordChanged: Boolean(body.password),
+      mfaReiniciado: Boolean(body.resetMfa), desbloqueado: Boolean(body.unlock),
+    },
   });
   res.json({ ok: true });
 }));

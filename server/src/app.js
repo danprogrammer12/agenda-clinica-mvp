@@ -5,7 +5,9 @@ import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { config } from './config.js';
+import { pool } from './db/pool.js';
 import { HttpError } from './lib/errors.js';
+import { log, requestLogger } from './lib/logger.js';
 import authRoutes from './modules/auth/auth.routes.js';
 import catalogRoutes from './modules/catalog/catalog.routes.js';
 import publicRoutes from './modules/public/public.routes.js';
@@ -14,20 +16,30 @@ import adminRoutes from './modules/admin/admin.routes.js';
 import patientRoutes from './modules/patients/patients.routes.js';
 import catalogAdminRoutes from './modules/catalog/catalog-admin.routes.js';
 
-export function createApp() {
+// Rutas de webhooks de proveedores (Meta, Twilio, Resend). Cada una lee el cuerpo CRUDO y valida la
+// firma del proveedor antes de interpretarlo; por eso no pasan por el analizador JSON general ni por la
+// regla «toda mutación es JSON» (Twilio envía formularios). Se registran con `mountWebhooks`.
+export const WEBHOOK_PREFIX = '/api/webhooks';
+
+export function createApp({ mountWebhooks } = {}) {
   const app = express();
   app.disable('x-powered-by');
-  if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
+  if (process.env.TRUST_PROXY) app.set('trust proxy', trustProxyValue(process.env.TRUST_PROXY));
+
+  app.use(requestLogger);
 
   // CSP explícita: solo recursos propios. Los estilos en línea los necesita el calendario (FullCalendar).
+  // El CAPTCHA (Cloudflare Turnstile), si está activo, necesita su script y su marco.
+  const captcha = config.captchaMode === 'required' && !config.captchaTestProvider ? ['https://challenges.cloudflare.com'] : [];
   app.use(helmet({
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
+        scriptSrc: ["'self'", ...captcha],
+        frameSrc: ["'self'", ...captcha],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:'],
-        connectSrc: ["'self'"],
+        connectSrc: ["'self'", ...captcha],
         frameAncestors: ["'none'"],
         formAction: ["'self'"],
         objectSrc: ["'none'"],
@@ -35,6 +47,10 @@ export function createApp() {
     },
     referrerPolicy: { policy: 'no-referrer' }, // el enlace privado del paciente no viaja en la cabecera Referer
   }));
+
+  // Los webhooks van ANTES del analizador JSON: necesitan los bytes exactos para validar la firma.
+  if (mountWebhooks) mountWebhooks(app, WEBHOOK_PREFIX);
+
   app.use(express.json({ limit: '20kb' }));
   app.use(cookieParser());
 
@@ -51,7 +67,7 @@ export function createApp() {
     next();
   });
 
-  // Protección CSRF complementaria a SameSite=Strict: toda mutación debe ser JSON.
+  // Protección CSRF complementaria a SameSite=Strict: toda mutación debe ser JSON (los webhooks ya se atendieron arriba).
   app.use('/api', (req, _res, next) => {
     if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method) && !req.is('application/json')) {
       return next(new HttpError(415, 'Se requiere Content-Type: application/json'));
@@ -59,7 +75,16 @@ export function createApp() {
     next();
   });
 
+  // Vivo: el proceso responde. Listo: además alcanza la base de datos (lo usan el balanceador y el monitoreo).
   app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'salutis' }));
+  app.get('/api/health/ready', async (_req, res) => {
+    try {
+      await pool.query('SELECT 1');
+      res.json({ ok: true, db: 'ok' });
+    } catch {
+      res.status(503).json({ ok: false, db: 'sin conexión' });
+    }
+  });
   app.use('/api/auth', authRoutes);
   app.use('/api/catalog', catalogRoutes);
   app.use('/api/public', publicRoutes);
@@ -74,18 +99,27 @@ export function createApp() {
   const webDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../web/dist');
   if (fs.existsSync(webDist)) {
     app.use(express.static(webDist));
-    app.get('*', (_req, res) => res.sendFile(path.join(webDist, 'index.html')));
+    app.get('/{*ruta}', (_req, res) => res.sendFile(path.join(webDist, 'index.html'))); // sintaxis de Express 5
   }
 
   // Manejador de errores: nunca expone trazas ni detalles internos al cliente.
-  app.use((err, _req, res, _next) => {
+  app.use((err, req, res, _next) => {
     if (err instanceof HttpError) {
-      return res.status(err.status).json({ error: err.message, details: err.details });
+      return res.status(err.status).json({ error: err.message, details: err.details, code: err.code });
     }
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON inválido' });
-    console.error(err);
-    res.status(500).json({ error: 'Error interno del servidor' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'La petición es demasiado grande' });
+    log.error('error_no_controlado', { requestId: req.id, path: req.originalUrl.split('?')[0], error: err });
+    res.status(500).json({ error: 'Error interno del servidor', requestId: req.id });
   });
 
   return app;
+}
+
+/** TRUST_PROXY: número de saltos (recomendado), "loopback", lista de redes, o true/false. */
+export function trustProxyValue(raw) {
+  if (/^\d+$/.test(raw)) return Number(raw);
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  return raw;
 }

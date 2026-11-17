@@ -51,7 +51,7 @@ export default function AdminUsers() {
       {!users ? <Spinner /> : (
         <div className="table-wrap">
           <table className="table responsive">
-            <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Último ingreso</th><th /></tr></thead>
+            <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Dos pasos</th><th>Último ingreso</th><th /></tr></thead>
             <tbody>
               {users.map((u) => (
                 <tr key={u.id} className={u.active ? '' : 'inactive'}>
@@ -59,10 +59,19 @@ export default function AdminUsers() {
                   <td data-label="Nombre">{u.fullName}</td>
                   <td data-label="Rol">{u.roleName}{u.professionalName && <div className="muted small">Agenda de: {u.professionalName}</div>}</td>
                   <td data-label="Estado">{u.active ? <span className="badge badge-green">Activo</span> : <span className="badge badge-gray">Inactivo</span>}</td>
+                  <td data-label="Dos pasos">{u.mfaEnabled ? <span className="badge badge-green">Activa</span> : <span className="badge badge-gray">No</span>}
+                    {u.lockedUntil && <div><span className="badge badge-red">Bloqueada hasta {fmtDateTime(u.lockedUntil)}</span></div>}</td>
                   <td data-label="Último ingreso">{fmtDateTime(u.lastLoginAt)}</td>
                   <td data-label="" className="row-actions">
                     {u.id !== me.id && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(u)}>Cambiar rol</button>}
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setResetting(u)}>Cambiar contraseña</button>
+                    {u.lockedUntil && <button type="button" className="btn btn-ghost btn-sm" onClick={() => patch(u, { unlock: true }, `${u.username} desbloqueado.`)}>Desbloquear</button>}
+                    {u.mfaEnabled && u.id !== me.id && (
+                      <button type="button" className="btn btn-ghost btn-sm" title="Por ejemplo, si perdió el teléfono. Deberá configurarla de nuevo."
+                        onClick={() => window.confirm(`¿Reiniciar la verificación en dos pasos de ${u.username}? Se cerrarán sus sesiones.`) && patch(u, { resetMfa: true }, `Verificación en dos pasos reiniciada para ${u.username}.`)}>
+                        Reiniciar dos pasos
+                      </button>
+                    )}
                     {u.id !== me.id && (
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => patch(u, { active: !u.active }, `${u.username} ${u.active ? 'desactivado' : 'activado'}.`)}>
                         {u.active ? 'Desactivar' : 'Activar'}

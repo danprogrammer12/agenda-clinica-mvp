@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { TIMEZONE, TZ_OFFSET } from './lib/time.js';
 
@@ -93,7 +94,53 @@ export const config = {
   },
   // Solo pruebas automatizadas: canal en memoria que nunca sale del proceso. Prohibido fuera de NODE_ENV=test.
   otpTestProvider: process.env.OTP_TEST_PROVIDER === 'true',
+
+  // ---- Personal: doble factor (TOTP) y bloqueo de cuenta ----
+  // off = opcional para todos · admins = obligatorio para Administrador y Coordinador · all = obligatorio para todos.
+  mfaEnforce: ['off', 'admins', 'all'].includes(process.env.MFA_ENFORCE) ? process.env.MFA_ENFORCE : (env === 'production' ? 'all' : 'off'),
+  loginMaxFailures: positiveInt('LOGIN_MAX_FAILURES', 5),
+  loginLockMinutes: positiveInt('LOGIN_LOCK_MINUTES', 15),
+  // Clave para cifrar secretos guardados en la BD (32 bytes en base64). Obligatoria en producción.
+  dataEncryptionKey: dataKey(),
+
+  // ---- CAPTCHA (validación SIEMPRE en el servidor) ----
+  // off = no se exige · required = las solicitudes y los envíos de código del portal exigen un token válido.
+  captchaMode: process.env.CAPTCHA_MODE === 'required' ? 'required' : 'off',
+  captchaProvider: process.env.CAPTCHA_PROVIDER || 'turnstile',
+  turnstile: {
+    siteKey: process.env.TURNSTILE_SITE_KEY || '', // pública: la usa el navegador
+    secretKey: process.env.TURNSTILE_SECRET_KEY || '',
+  },
+  // Solo pruebas automatizadas: validador en memoria (fichas de un solo uso). Prohibido fuera de NODE_ENV=test.
+  captchaTestProvider: process.env.CAPTCHA_TEST_PROVIDER === 'true',
 };
+
+function dataKey() {
+  const raw = process.env.DATA_ENCRYPTION_KEY;
+  if (raw) {
+    const key = Buffer.from(raw, 'base64');
+    if (key.length !== 32) {
+      console.error('DATA_ENCRYPTION_KEY debe ser de 32 bytes en base64.');
+      process.exit(1);
+    }
+    return key;
+  }
+  if (env === 'production') {
+    console.error('En producción se exige DATA_ENCRYPTION_KEY (32 bytes aleatorios en base64).');
+    process.exit(1);
+  }
+  return Buffer.from(crypto.hkdfSync('sha256', jwtSecret, 'salutis', 'datos-v1', 32));
+}
+
+if (config.captchaTestProvider && env !== 'test') {
+  console.error('CAPTCHA_TEST_PROVIDER solo se permite con NODE_ENV=test.');
+  process.exit(1);
+}
+if (config.captchaMode === 'required' && !config.captchaTestProvider
+    && !(config.turnstile.siteKey && config.turnstile.secretKey)) {
+  console.error('CAPTCHA_MODE=required exige TURNSTILE_SITE_KEY y TURNSTILE_SECRET_KEY.');
+  process.exit(1);
+}
 
 if (config.otpTestProvider && env !== 'test') {
   console.error('OTP_TEST_PROVIDER solo se permite con NODE_ENV=test.');

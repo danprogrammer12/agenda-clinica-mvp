@@ -13,6 +13,7 @@ export const EXPLAIN = {
   REGISTRADA_EN_SALUDSYSTEM12: 'Su cita está confirmada para la fecha y la hora indicadas.',
   REPROGRAMADA: 'Su solicitud cambió de fecha u hora. La Clínica debe confirmarla nuevamente.',
   ATENDIDA: 'Esta cita ya fue atendida.',
+  NO_ASISTIO: 'La Clínica registró que no asistió a esta cita. Si necesita una nueva, puede solicitarla.',
   RECHAZADA: 'No fue posible atender esta solicitud. Si lo necesita, puede enviar una nueva.',
   CANCELADA: 'Esta solicitud fue cancelada. Si lo necesita, puede enviar una nueva.',
 };

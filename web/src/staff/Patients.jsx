@@ -4,6 +4,20 @@ import { api, errorText } from '../api.js';
 import { fmtDate, fmtDateTime, fmtTime } from '../format.js';
 import { Alert, Drawer, Field, Pager, Spinner, StatusBadge } from '../ui.jsx';
 import { useAuth } from './StaffApp.jsx';
+import VerbalConsentModal from './VerbalConsentModal.jsx';
+
+const EVIDENCE_LABEL = { LLAMADA: 'llamada', PRESENCIAL: 'en persona', VIDEOLLAMADA: 'videollamada', MENSAJE_ESCRITO: 'mensaje escrito' };
+
+/** De dónde viene cada autorización: nunca se presenta una más fuerte de lo que es. */
+function consentOrigin(c) {
+  if (c.channel === 'PORTAL') {
+    return c.phoneVerified ? 'Portal, con teléfono verificado por código' : 'Portal, sin evidencia de verificación (anterior a la verificación por código)';
+  }
+  if (c.channel === 'VERBAL') {
+    return `Verbal (${EVIDENCE_LABEL[c.evidenceType] ?? c.evidenceType}), registrada por ${c.recordedBy ?? 'el personal'}${c.purpose ? ` · finalidad: ${c.purpose}` : ''}`;
+  }
+  return 'Verbal al crear la cita, registrada por el personal';
+}
 
 const CONSENT_LABEL = { TRATAMIENTO_DATOS: 'Tratamiento de datos', CONTACTO_NOTIFICACIONES: 'Contacto y notificaciones' };
 
@@ -89,6 +103,7 @@ function PatientDetail({ id, onSaved }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [consentOpen, setConsentOpen] = useState(false);
 
   const load = useCallback(() => api(`/staff/patients/${id}`).then(setP).catch((e) => setError(errorText(e))), [id]);
   useEffect(() => { setP(null); setEditing(false); load(); }, [load]);
@@ -161,22 +176,27 @@ function PatientDetail({ id, onSaved }) {
       <AppointmentList title="Citas y solicitudes anteriores" items={past} empty="Sin historial anterior." />
 
       <section className="panel">
-        <h2>Autorizaciones registradas</h2>
+        <div className="panel-head">
+          <h2>Autorizaciones registradas</h2>
+          {can('consents:manage') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConsentOpen(true)}>Registrar autorización verbal</button>}
+        </div>
         {p.consents.length === 0 ? <p className="empty">Sin registros.</p> : (
           <ul className="notif-list">
             {p.consents.map((c, i) => (
               <li key={i}>
                 <span>{CONSENT_LABEL[c.consentType] || c.consentType}</span>
                 <span className={`badge ${c.granted ? 'badge-green' : 'badge-gray'}`}>{c.granted ? 'Otorgada' : 'No otorgada'}</span>
-                <span className="muted small">{c.channel === 'PORTAL'
-                  ? (c.phoneVerified ? 'Portal, con teléfono verificado por código' : 'Portal, sin evidencia de verificación (anterior a la verificación por código)')
-                  : 'Verbal, registrada por el personal'} · texto {c.textVersion}{c.appointmentCode ? ` · ${c.appointmentCode}` : ''}</span>
+                <span className="muted small">{consentOrigin(c)} · texto {c.textVersion}{c.appointmentCode ? ` · ${c.appointmentCode}` : ''}</span>
                 <time>{fmtDateTime(c.createdAt)}</time>
               </li>
             ))}
           </ul>
         )}
       </section>
+      {consentOpen && (
+        <VerbalConsentModal patientId={p.id} onClose={() => setConsentOpen(false)}
+          onSaved={() => { setConsentOpen(false); setNotice('Autorización registrada.'); load(); }} />
+      )}
     </div>
   );
 }

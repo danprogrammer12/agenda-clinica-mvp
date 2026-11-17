@@ -180,6 +180,9 @@ Archivos: `web/src/staff/**`.
 | Integración — pacientes y enlace privado | 4 | ✅ ejecutadas, pasan |
 | Integración — trazabilidad y sesiones (004) | 2 | ✅ ejecutadas, pasan |
 | Integración — verificación OTP y suplantación (005) | 10 | ✅ ejecutadas, pasan |
+| Integración — fase 0: CAPTCHA, límites, no asistió, autorización verbal, doble factor, bloqueo (006) | 8 | ✅ ejecutadas, pasan |
+| Unitarias — TOTP (RFC 6238), cifrado de secretos, registros, TRUST_PROXY | 5 | ✅ ejecutadas, pasan |
+| Interfaz (Playwright, Edge local / Chrome en CI) — portal, panel, doble factor, móvil | 7 | ✅ ejecutadas, pasan |
 | Interfaz automatizada, accesibilidad formal, carga | — | ⬜ |
 
 ## Recorrido en navegador — 2026-11-17
@@ -273,6 +276,30 @@ Además se ajustaron 4 pruebas anteriores que afirmaban el comportamiento vulner
 - **Supabase:** cada migración futura debe repetir el `REVOKE` a `anon`/`authenticated` (o revocar los privilegios por defecto del esquema `public`), porque las tablas nuevas los reciben por defecto.
 
 **Limitaciones conocidas, ya documentadas en `PENDIENTES.md`:** sin doble factor ni bloqueo de cuenta por intentos (solo límite por IP); identidad del paciente basada en el documento; sin CAPTCHA.
+
+## Plan maestro — Fase 0: seguridad y estabilización (2026-11-17)
+
+Autorizada por el usuario el 2026-11-17 («autorización integral», fases 0 a 9). Estados: **implementado** (código y pruebas
+locales), **configuración pendiente** (falta una cuenta o clave externa), **probado con proveedor**, **operativo** (en uso real).
+
+| Entregable | Estado | Evidencia |
+|---|---|---|
+| Autorización verbal desde el panel (responsable, fecha, canal, finalidad, evidencia declarada; también el retiro) | Implementado | `POST /staff/patients/:id/consents`, permiso `consents:manage`, restricción en BD; prueba 07 + e2e |
+| CAPTCHA con validación en el servidor (Turnstile) | Implementado · **configuración pendiente** (claves) | Falla cerrado; ficha de un solo uso; pruebas 07 con validador en memoria. **No probado contra Cloudflare** |
+| Límites por IP persistidos en la BD y compartidos entre instancias | Implementado | Tabla `rate_limits`; prueba con dos instancias |
+| Estado «No asistió» (transición, permiso, auditoría) | Implementado | Prueba 07 + unitarias |
+| Integración continua | Implementado · **sin ejecutar** (el repositorio no se ha publicado) | `.github/workflows/ci.yml` |
+| Dependencias: zod 4, express 5, express-rate-limit 8, bcryptjs 3, react-router 7, vite 8, FullCalendar 6.1.22 | Implementado | `npm audit`: 0 vulnerabilidades en ambos |
+| Doble factor del personal (TOTP), códigos de recuperación, política por rol, bloqueo de cuenta | Implementado | Vectores del RFC 6238; pruebas 07 + e2e |
+| Registros estructurados (JSON, sin datos personales) e identificador de petición | Implementado | `lib/logger.js`, cabecera `X-Request-Id` |
+| Acento del menú (excepción de Impeccable) | Corregido | Píldora clara invertida; excepción acotada a `.timeline` |
+| Webhooks: cuerpo crudo y exención de «solo JSON» únicamente en `/api/webhooks` | Implementado (la base; los webhooks llegan en la fase 3) | `app.js` (`mountWebhooks`) |
+| Vista móvil | Revisada en emulación Pixel 7 (no en un teléfono físico) | e2e `movil`: sin desplazamiento horizontal; calendario en vista de día en pantallas angostas |
+| Linter y pruebas de interfaz | Implementado | ESLint 10 (0 errores, 0 avisos); Playwright con Edge/Chrome instalados (7 pruebas) |
+| Ejecutor de migraciones con sumas de verificación; `db:reset` borra todas las tablas | Implementado | Detecta una migración aplicada que se edite |
+| `npm run check:prod` (requisitos de producción) | Implementado | Lista bloqueante: TRUST_PROXY, CA, claves, MFA, CAPTCHA, OTP |
+
+**Pruebas al cierre de la fase 0:** 26 unitarias, 49 de integración y 7 de interfaz (escritorio + móvil), todas en verde.
 
 ## Próximos pasos (en orden)
 

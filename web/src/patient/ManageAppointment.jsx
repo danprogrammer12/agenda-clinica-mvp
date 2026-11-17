@@ -113,7 +113,7 @@ function Reschedule({ appt, busy, onBack, onSubmit }) {
 
   useEffect(() => {
     api('/catalog/professionals', { params: { specialtyId: appt.specialtyId, siteId: appt.siteId } }).then(setProfessionals).catch(() => {});
-  }, [appt.specialtyId]);
+  }, [appt.specialtyId, appt.siteId]);
 
   useEffect(() => {
     if (!date) return;
@@ -122,7 +122,7 @@ function Reschedule({ appt, busy, onBack, onSubmit }) {
     api('/catalog/availability', { params: { specialtyId: appt.specialtyId, siteId: appt.siteId, professionalId, date } })
       .then(setSlots)
       .catch(() => setSlots([]));
-  }, [date, professionalId, appt.specialtyId]);
+  }, [date, professionalId, appt.specialtyId, appt.siteId]);
 
   // Con "cualquier profesional" se muestra cada hora una sola vez.
   const visible = useMemo(() => {

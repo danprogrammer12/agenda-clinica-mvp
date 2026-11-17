@@ -7,8 +7,12 @@ import { createApp } from '../../src/app.js';
 import { pool } from '../../src/db/pool.js';
 import { addDays, localDate } from '../../src/lib/time.js';
 import { testOtpInbox, toE164 } from '../../src/modules/integrations/otp-channels.js';
+import { testCaptcha } from '../../src/modules/security/captcha.js';
 
-export { pool, addDays, localDate, testOtpInbox };
+export { pool, addDays, localDate, testOtpInbox, testCaptcha };
+
+// Rutas del portal protegidas con CAPTCHA (CAPTCHA_MODE=required en las pruebas, como en producción).
+const CAPTCHA_PATHS = ['/public/requests', '/public/verifications'];
 export const PASSWORD = 'Prueba*12345';
 
 let server;
@@ -26,13 +30,20 @@ export async function stop() {
 }
 
 export async function api(path, { method = 'GET', body, cookie, headers } = {}) {
+  // Agrega una ficha CAPTCHA válida salvo que la prueba la controle (captchaToken presente, incluso null).
+  if (CAPTCHA_PATHS.includes(path) && body && typeof body === 'object' && !('captchaToken' in body)) {
+    body = { ...body, captchaToken: testCaptcha.issue() };
+  } else if (body && typeof body === 'object' && body.captchaToken === null) {
+    const { captchaToken: _c, ...rest } = body;
+    body = rest;
+  }
   const res = await fetch(base + path, {
     method,
     headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...headers },
     body: body === undefined ? (method === 'GET' ? undefined : '{}') : typeof body === 'string' ? body : JSON.stringify(body),
   });
   const text = await res.text();
-  let parsed = null;
+  let parsed;
   try { parsed = text ? JSON.parse(text) : null; } catch { parsed = text; }
   return { status: res.status, body: parsed, headers: res.headers };
 }

@@ -10,6 +10,7 @@ export const STATUS = {
   REPROGRAMADA: { label: 'Reprogramada', short: 'Reprogramada', tone: 'teal', color: '#1f7f86' },
   REGISTRADA_EN_SALUDSYSTEM12: { label: 'Confirmada · en SaludSystem12', short: 'En SaludSystem12', tone: 'navy', color: '#14345c' },
   ATENDIDA: { label: 'Atendida', short: 'Atendida', tone: 'slate', color: '#54657a' },
+  NO_ASISTIO: { label: 'No asistió', short: 'No asistió', tone: 'gray', color: '#7a6f66' },
   RECHAZADA: { label: 'Rechazada', short: 'Rechazada', tone: 'red', color: '#b3372f' },
   CANCELADA: { label: 'Cancelada', short: 'Cancelada', tone: 'gray', color: '#8a94a1' },
 };
@@ -26,6 +27,7 @@ export const ACTION_LABEL = {
   REPROGRAMAR: 'Cita reprogramada',
   CANCELAR: 'Cita cancelada',
   ATENDER: 'Cita atendida',
+  MARCAR_NO_ASISTIO: 'El paciente no asistió',
   REGISTRAR_SALUDSYSTEM12: 'Registrada en SaludSystem12',
   OBSERVACION: 'Observación',
 };
