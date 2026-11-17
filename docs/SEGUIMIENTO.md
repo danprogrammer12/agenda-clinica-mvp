@@ -135,7 +135,7 @@ Archivos: `web/src/staff/**`.
 | Auditoría | 🟡 | Consulta con filtros |
 
 **Criterios de aceptación**
-- [ ] Recorrido manual de cada módulo con datos (ya posible con `npm run db:local`).
+- [x] Recorrido manual del flujo principal con datos y por rol *(2026-11-17; módulos de configuración —profesionales, servicios, sedes, disponibilidad— recorridos solo por pruebas de integración)*.
 - [ ] Cada rol ve solo lo que le corresponde *(prueba `03-permisos`)*.
 - [ ] Toda modificación queda en la bitácora con su autor *(pruebas 01, 03, 04)*.
 
@@ -180,10 +180,37 @@ Archivos: `web/src/staff/**`.
 | Integración — trazabilidad y sesiones (004) | 2 | ✅ ejecutadas, pasan |
 | Interfaz automatizada, accesibilidad formal, carga | — | ⬜ |
 
+## Recorrido en navegador — 2026-11-17
+
+Entorno: PostgreSQL local (`npm run db:local` + `npm run db:reset`, datos ficticios), API y Vite en local, Chrome de escritorio.
+
+| # | Paso | Resultado |
+|---|---|---|
+| 1 | Registrar una solicitud como paciente (5 pasos) | ✅ SOL-000041, «Pendiente de revisión», enlace privado mostrado una sola vez |
+| 2 | Persistencia en la base de datos | ✅ PENDIENTE, canal PORTAL, hora en America/Bogota, historial CREAR |
+| 3 | Aparece en el calendario administrativo | ✅ bloque naranja rayado (sin confirmar) en el día y la hora correctos |
+| 4 | Inicio de sesión de personal autorizado | ✅ Recepción, Consulta y Administrador |
+| 5–6 | Confirmar y verificar el cambio de estado | ✅ «Confirmada», responsable asignado, bloque verde |
+| 7 | Consultar el estado desde el portal público | ✅ «Confirmada», nombre enmascarado (iniciales) |
+| 8 | Reprogramación y cancelación | ✅ desde el enlace privado: reprogramada (exige reconfirmación) y cancelada con motivo obligatorio |
+| 9 | Permisos y auditoría | ✅ Consulta: sin acciones, documento enmascarado, confirmar por API → 403. Bitácora con los 18 eventos del recorrido (incluidos FALLO y DENEGADO) |
+| 10 | Conflictos y duplicados | ✅ dos pacientes en el mismo horario quedan pendientes; al confirmar una, la otra se bloquea indicando la cita que ocupa el turno; duplicado del mismo paciente/servicio/día → 409 |
+
+**Hallazgos de interfaz corregidos en `web/src/staff/RequestDetail.jsx`**
+1. El aviso decía que el horario quedaba «reservado de forma provisional» (regla anterior a la 004).
+2. El backend informaba `slotStatus` (horario ocupado / solicitudes que compiten), pero la interfaz no lo mostraba: ahora se advierte **antes** de intentar confirmar.
+3. Tras un conflicto (409), el panel seguía mostrando el estado anterior (p. ej., «Confirmada» de una solicitud que el paciente ya había cancelado): ahora se recarga.
+4. «Marcar atendida» se ofrecía en citas futuras (el backend lo rechazaba): ahora solo aparece cuando la cita ya ocurrió.
+
+**Observaciones sin corregir (menores)**
+- Las etiquetas de los bloques del calendario semanal se recortan cuando el texto es largo.
+- El detalle abierto en el panel lateral no se actualiza solo si otro usuario o el paciente cambian la solicitud (se actualiza al reabrirlo o tras un conflicto).
+- Falta revisar la vista móvil en un dispositivo real.
+
 ## Próximos pasos (en orden)
 
 1. ~~Destrabar **B1** y ejecutar `npm test`~~ ✅ 2026-11-17 en PostgreSQL local (52/52). Repetir contra el proyecto Supabase de SALUTIS cuando exista.
-2. `npm run db:reset` + recorrido manual completo en navegador (portal y panel, cada rol).
+2. ~~Recorrido manual completo en navegador~~ ✅ 2026-11-17 (ver sección anterior). Pendiente: vista móvil.
 3. Recibir el logo (**B2**) y calibrar la paleta.
 4. Cargar datos institucionales reales (**B3**) desde el panel.
 5. Revisión jurídica de textos y definición de retención.

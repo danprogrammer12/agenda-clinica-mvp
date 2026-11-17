@@ -47,6 +47,12 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
       onChanged?.(updated);
     } catch (e) {
       setError(errorText(e));
+      // Conflicto: la solicitud pudo cambiar mientras tanto (p. ej., el paciente la canceló o el horario se ocupó).
+      // Se recarga para mostrar su estado real. Los errores de validación dejan el diálogo abierto con lo escrito.
+      if (e.status === 409) {
+        setModal(null);
+        load();
+      }
     } finally {
       setBusy(false);
     }
@@ -74,7 +80,8 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
 
   if (!a) return error ? <Alert>{error}</Alert> : <Spinner />;
 
-  const has = (action) => a.allowedActions.includes(action);
+  // Atender solo aplica a citas que ya ocurrieron (el backend también lo exige).
+  const has = (action) => a.allowedActions.includes(action) && (action !== 'ATENDER' || new Date(a.startAt) <= new Date());
   const manage = can('appointments:manage');
   const registered = a.status === 'REGISTRADA_EN_SALUDSYSTEM12';
   const unconfirmed = ['PENDIENTE', 'EN_GESTION', 'INFO_SOLICITADA'].includes(a.status);
@@ -94,7 +101,22 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
       <Alert>{error}</Alert>
       {unconfirmed && (
         <Alert kind="warning">
-          Esta solicitud <strong>no es una cita confirmada</strong>. El horario está reservado de forma provisional hasta que se gestione.
+          Esta solicitud <strong>no es una cita confirmada</strong>. El horario elegido es una preferencia del paciente: no queda
+          reservado hasta que se confirme, y al confirmar se verifica que siga disponible.
+        </Alert>
+      )}
+      {a.slotStatus?.takenBy && (
+        <Alert kind="error">
+          El horario solicitado ya está ocupado por la cita confirmada <strong className="mono">{a.slotStatus.takenBy}</strong>.
+          No se puede confirmar en ese horario: reprograme a otra alternativa o rechace la solicitud.
+        </Alert>
+      )}
+      {a.slotStatus?.competing?.length > 0 && !a.slotStatus.takenBy && (
+        <Alert kind="warning">
+          Otras solicitudes piden este mismo horario:{' '}
+          {a.slotStatus.competing.map((c, i) => (
+            <span key={c.id}>{i > 0 && ', '}<Link to={`${BASE}/solicitudes/${c.id}`} className="mono">{c.code}</Link></span>
+          ))}. Solo una podrá confirmarse.
         </Alert>
       )}
       {a.possibleDuplicates.length > 0 && (
