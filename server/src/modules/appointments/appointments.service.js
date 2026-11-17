@@ -112,8 +112,9 @@ export async function getAppointmentDetail(id, ctx = NO_CONTEXT) {
       [id],
     ),
     query(
-      `SELECT id, channel, event_type AS "eventType", status, created_at AS "createdAt"
-         FROM notification_outbox WHERE appointment_id = $1 ORDER BY created_at, id`,
+      `SELECT id, channel, kind, event_type AS "eventType", status, attempts, last_error AS "error",
+              created_at AS "createdAt", sent_at AS "sentAt", delivered_at AS "deliveredAt"
+         FROM communications WHERE appointment_id = $1 ORDER BY created_at, id`,
       [id],
     ),
     activeLinkInfo(id),

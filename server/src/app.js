@@ -15,13 +15,14 @@ import appointmentRoutes from './modules/appointments/appointments.routes.js';
 import adminRoutes from './modules/admin/admin.routes.js';
 import patientRoutes from './modules/patients/patients.routes.js';
 import catalogAdminRoutes from './modules/catalog/catalog-admin.routes.js';
+import webhookRoutes from './modules/communications/webhooks.js';
 
-// Rutas de webhooks de proveedores (Meta, Twilio, Resend). Cada una lee el cuerpo CRUDO y valida la
-// firma del proveedor antes de interpretarlo; por eso no pasan por el analizador JSON general ni por la
-// regla «toda mutación es JSON» (Twilio envía formularios). Se registran con `mountWebhooks`.
+// Webhooks de proveedores (Meta, Twilio, Resend): cada ruta lee el cuerpo CRUDO y valida la firma del proveedor antes
+// de interpretarlo; por eso van antes del analizador JSON general y fuera de la regla «toda mutación es JSON»
+// (Twilio envía formularios). Solo esta ruta tiene la excepción.
 export const WEBHOOK_PREFIX = '/api/webhooks';
 
-export function createApp({ mountWebhooks } = {}) {
+export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY) app.set('trust proxy', trustProxyValue(process.env.TRUST_PROXY));
@@ -49,7 +50,7 @@ export function createApp({ mountWebhooks } = {}) {
   }));
 
   // Los webhooks van ANTES del analizador JSON: necesitan los bytes exactos para validar la firma.
-  if (mountWebhooks) mountWebhooks(app, WEBHOOK_PREFIX);
+  app.use(WEBHOOK_PREFIX, webhookRoutes);
 
   app.use(express.json({ limit: '20kb' }));
   app.use(cookieParser());

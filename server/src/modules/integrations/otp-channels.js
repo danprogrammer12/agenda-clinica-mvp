@@ -1,26 +1,18 @@
 import { config } from '../../config.js';
+import { channelConfigured, metaSendTemplate, ProviderError, twilioSendSms } from '../communications/providers.js';
 
 /**
- * Canales para enviar el código de verificación (OTP) al teléfono del paciente.
+ * Canales para enviar el código de verificación (OTP) al teléfono del paciente. Usan los mismos adaptadores de
+ * proveedor que el resto de las comunicaciones (communications/providers.js): un solo lugar por proveedor.
  *
- * Un canal está disponible solo si sus credenciales están configuradas en el servidor.
- * Un envío se da por hecho únicamente cuando el proveedor ACEPTA el mensaje y devuelve su
- * identificador; cualquier otra respuesta es un fallo. No hay envíos simulados.
+ * Un canal está disponible solo si sus credenciales están configuradas en el servidor. Un envío se da por
+ * hecho únicamente cuando el proveedor ACEPTA el mensaje y devuelve su identificador. No hay envíos simulados.
+ * El código OTP es transaccional: no pasa por la cola de comunicaciones ni requiere la autorización de contacto.
  *
- * Estado (2026-11-17): los adaptadores de Meta y Twilio están escritos según la documentación
- * pública de cada API, pero NO se han probado contra los proveedores porque SALUTIS aún no tiene
- * cuentas. Ver docs/PENDIENTES.md antes de activarlos.
+ * Estado: adaptadores probados solo contra servidores simulados; NO contra Meta ni Twilio (ver docs/INTEGRACIONES.md).
  */
 export const OtpChannel = Object.freeze({ WHATSAPP: 'WHATSAPP', SMS: 'SMS' });
-
-export class ProviderError extends Error {
-  constructor(provider, message) {
-    super(message);
-    this.provider = provider;
-  }
-}
-
-const TIMEOUT_MS = 10_000;
+export { ProviderError };
 
 /** Celular colombiano de 10 dígitos (3xx…) o número con indicativo internacional → formato E.164. */
 export function toE164(phone) {
@@ -33,55 +25,6 @@ export function toE164(phone) {
 
 /** "+573001234567" → "••• ••• 4567" (para mostrar al paciente a qué número se envió). */
 export const maskPhone = (e164) => `••• ••• ${e164.slice(-4)}`;
-
-// ---------------------------------------------------------------- WhatsApp (Cloud API de Meta)
-
-async function sendWhatsApp({ to, code }) {
-  const w = config.whatsapp;
-  const components = [{ type: 'body', parameters: [{ type: 'text', text: code }] }];
-  // Las plantillas de autenticación de Meta llevan un botón «copiar código» que recibe el mismo código.
-  if (w.templateHasButton) components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] });
-  const res = await fetch(`https://graph.facebook.com/${w.apiVersion}/${w.phoneNumberId}/messages`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${w.accessToken}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp',
-      recipient_type: 'individual',
-      to: to.replace(/^\+/, ''),
-      type: 'template',
-      template: { name: w.otpTemplate, language: { code: w.templateLang }, components },
-    }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  const body = await res.json().catch(() => null);
-  const messageId = body?.messages?.[0]?.id;
-  if (!res.ok || !messageId) throw new ProviderError('meta-whatsapp', body?.error?.message || `HTTP ${res.status}`);
-  return { provider: 'meta-whatsapp', messageId };
-}
-
-// ---------------------------------------------------------------- SMS (Twilio)
-
-async function sendSms({ to, code, ttlMinutes }) {
-  const t = config.twilio;
-  const params = new URLSearchParams({
-    To: to,
-    Body: `Clinica Salud Divina: su codigo de verificacion es ${code}. Vence en ${ttlMinutes} minutos. No lo comparta con nadie.`,
-  });
-  if (t.messagingServiceSid) params.set('MessagingServiceSid', t.messagingServiceSid);
-  else params.set('From', t.from);
-  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(t.accountSid)}/Messages.json`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${Buffer.from(`${t.accountSid}:${t.authToken}`).toString('base64')}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: params,
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  const body = await res.json().catch(() => null);
-  if (!res.ok || !body?.sid) throw new ProviderError('twilio', body?.message || `HTTP ${res.status}`);
-  return { provider: 'twilio', messageId: body.sid };
-}
 
 // ---------------------------------------------------------------- canal de pruebas (solo NODE_ENV=test)
 
@@ -107,15 +50,27 @@ async function sendTest({ to, code, channel }) {
   return { provider: 'test', messageId };
 }
 
-// ---------------------------------------------------------------- selección de canal
+// ---------------------------------------------------------------- envío por proveedor
+
+async function sendWhatsApp({ to, code }) {
+  const w = config.whatsapp;
+  const components = [{ type: 'body', parameters: [{ type: 'text', text: code }] }];
+  // Las plantillas de autenticación de Meta llevan un botón «copiar código» que recibe el mismo código.
+  if (w.templateHasButton) components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] });
+  return metaSendTemplate({ to, name: w.otpTemplate, language: w.templateLang, components });
+}
+
+function sendSms({ to, code, ttlMinutes }) {
+  return twilioSendSms({
+    to, body: `Clinica Salud Divina: su codigo de verificacion es ${code}. Vence en ${ttlMinutes} minutos. No lo comparta con nadie.`,
+  });
+}
 
 function senders() {
   if (config.otpTestProvider) return { [OtpChannel.WHATSAPP]: sendTest }; // SMS queda sin configurar a propósito
-  const w = config.whatsapp;
-  const t = config.twilio;
   const out = {};
-  if (w.phoneNumberId && w.accessToken && w.otpTemplate) out[OtpChannel.WHATSAPP] = sendWhatsApp;
-  if (t.accountSid && t.authToken && (t.from || t.messagingServiceSid)) out[OtpChannel.SMS] = sendSms;
+  if (channelConfigured('WHATSAPP') && config.whatsapp.otpTemplate) out[OtpChannel.WHATSAPP] = sendWhatsApp;
+  if (channelConfigured('SMS')) out[OtpChannel.SMS] = sendSms;
   return out;
 }
 

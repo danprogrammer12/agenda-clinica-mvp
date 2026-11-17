@@ -59,7 +59,6 @@ export const config = {
   consentVersion: process.env.CONSENT_VERSION || 'borrador-2026-11',
 
   // Canal de notificaciones. 'none' = no hay integración: los eventos se registran y NO se envían.
-  notificationProvider: process.env.NOTIFICATION_PROVIDER || 'none',
 
   // ---- Verificación del teléfono por código de un solo uso (OTP) ----
   // optional = el portal ofrece verificar; sin código la solicitud queda SIN_VERIFICAR (no consume el cupo
@@ -84,6 +83,10 @@ export const config = {
     templateLang: process.env.WHATSAPP_TEMPLATE_LANG || 'es',
     apiVersion: process.env.WHATSAPP_API_VERSION || 'v21.0',
     templateHasButton: process.env.WHATSAPP_OTP_TEMPLATE_BUTTON !== 'false',
+    // Webhooks de Meta: secreto de la app (firma X-Hub-Signature-256) y token de suscripción (verificación GET).
+    appSecret: process.env.WHATSAPP_APP_SECRET || '',
+    verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || '',
+    apiBase: process.env.META_GRAPH_BASE || 'https://graph.facebook.com',
   },
   // Twilio (SMS). Requiere validar costos y entrega en Colombia antes de activarlo.
   twilio: {
@@ -91,6 +94,25 @@ export const config = {
     authToken: process.env.TWILIO_AUTH_TOKEN || '',
     from: process.env.TWILIO_FROM || '',
     messagingServiceSid: process.env.TWILIO_MESSAGING_SERVICE_SID || '',
+    apiBase: process.env.TWILIO_API_BASE || 'https://api.twilio.com',
+  },
+  // Resend (correo). El dominio del remitente debe estar verificado (SPF, DKIM, DMARC).
+  resend: {
+    apiKey: process.env.RESEND_API_KEY || '',
+    from: process.env.RESEND_FROM || '', // p. ej. «Clínica Salud Divina <citas@su-dominio.co>»
+    webhookSecret: process.env.RESEND_WEBHOOK_SECRET || '', // whsec_… (firma Svix)
+    apiBase: process.env.RESEND_API_BASE || 'https://api.resend.com',
+  },
+  // URL pública de la API (sin barra final): Twilio firma sus webhooks con la URL exacta que se le configuró.
+  publicBaseUrl: (process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, ''),
+
+  // ---- Cola de comunicaciones ----
+  comms: {
+    maxAttempts: positiveInt('COMMS_MAX_ATTEMPTS', 5),
+    retryBaseSeconds: positiveInt('COMMS_RETRY_BASE_SECONDS', 60), // espera 60 s, 120 s, 240 s… (máx. 6 h)
+    batchSize: positiveInt('COMMS_BATCH_SIZE', 20),
+    pollSeconds: positiveInt('COMMS_POLL_SECONDS', 15),
+    workerInProcess: process.env.WORKER_INPROCESS === 'true', // false = proceso aparte: npm run worker
   },
   // Solo pruebas automatizadas: canal en memoria que nunca sale del proceso. Prohibido fuera de NODE_ENV=test.
   otpTestProvider: process.env.OTP_TEST_PROVIDER === 'true',
@@ -130,6 +152,13 @@ function dataKey() {
     process.exit(1);
   }
   return Buffer.from(crypto.hkdfSync('sha256', jwtSecret, 'salutis', 'datos-v1', 32));
+}
+
+// Las direcciones base de los proveedores solo se cambian en desarrollo y pruebas (contra servidores simulados):
+// en producción un cambio desviaría las credenciales hacia otro servidor.
+if (env === 'production' && (process.env.META_GRAPH_BASE || process.env.TWILIO_API_BASE || process.env.RESEND_API_BASE)) {
+  console.error('META_GRAPH_BASE, TWILIO_API_BASE y RESEND_API_BASE no se permiten en producción.');
+  process.exit(1);
 }
 
 if (config.captchaTestProvider && env !== 'test') {

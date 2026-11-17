@@ -88,8 +88,8 @@ Un solo proceso (demostración o producción): `npm run build` y luego `npm star
 npm test
 ```
 
-- **Unitarias (26)**: cálculo de turnos, máquina de estados, TOTP (vectores del RFC 6238), cifrado y registros. No necesitan base de datos.
-- **Integración (62)**: flujo de solicitud, disponibilidad, permisos, pacientes, enlace privado, trazabilidad y sesiones,
+- **Unitarias (37)**: cálculo de turnos, máquina de estados, TOTP (vectores del RFC 6238), cifrado y registros. No necesitan base de datos.
+- **Integración (84)**: flujo de solicitud, disponibilidad, permisos, pacientes, enlace privado, trazabilidad y sesiones,
   verificación del teléfono por código (OTP) con los escenarios de suplantación, CAPTCHA, límites compartidos, «No asistió»,
   autorización verbal, doble factor y bloqueo de cuentas. Usan una base
   **desechable**: `TEST_DATABASE_URL` o un PostgreSQL temporal si está instalado `embedded-postgres`. Nunca usan
@@ -172,6 +172,7 @@ Mientras falte algo de lo anterior, el portal no ofrece horarios y lo indica; el
 | Sistema | Estado |
 |---|---|
 | WhatsApp | **No integrado.** Los eventos quedan en cola (`SIN_CANAL`); no se envía ni se simula ningún mensaje |
+| Comunicaciones (WhatsApp, SMS, correo) | **Implementadas y probadas contra servidores simulados; ninguna probada contra el proveedor real.** Cola con estados reales, reintentos, webhooks con firma y recordatorios. Detalle y activación: [`docs/INTEGRACIONES.md`](docs/INTEGRACIONES.md) |
 | Verificación OTP (WhatsApp / SMS) | **Preparada, sin proveedor.** Adaptadores para la Cloud API de Meta y Twilio escritos pero **no probados** contra los proveedores. Sin credenciales el portal no ofrece verificar y las solicitudes quedan «sin verificar». Variables en `server/.env.example` |
 | SaludSystem12 / Infotec | **No integrado.** El personal digita la cita en SaludSystem12 y deja constancia en SALUTIS |
 

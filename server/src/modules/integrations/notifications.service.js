@@ -1,20 +1,14 @@
-import { config } from '../../config.js';
+import crypto from 'node:crypto';
+import { configuredChannels } from '../communications/providers.js';
+import { enqueueEvent } from '../communications/queue.service.js';
 
 /**
- * Notificaciones al paciente — patrón "outbox".
+ * Notificaciones al paciente por eventos de sus citas.
  *
- * Cada evento relevante de una solicitud se registra en `notification_outbox` dentro de la misma
- * transacción que el cambio de estado. Ese registro es la cola de la que leerá el agente de
- * notificaciones cuando exista una integración real (WhatsApp Business Platform u otro canal).
- *
- * HOY NO HAY NINGÚN CANAL CONFIGURADO (`NOTIFICATION_PROVIDER=none`): los eventos quedan en
- * estado SIN_CANAL y NO se envía ni se simula ningún mensaje. La interfaz lo muestra así.
- *
- * Para integrar un canal:
- *  1. Implementar un proveedor en PROVIDERS con `send(event) → { ok, error? }`.
- *  2. Configurar NOTIFICATION_PROVIDER. Los eventos nuevos quedarán en PENDIENTE.
- *  3. Un proceso independiente (worker) toma los PENDIENTE, verifica que el paciente otorgó el
- *     consentimiento CONTACTO_NOTIFICACIONES, envía la plantilla aprobada y marca ENVIADO/FALLIDO.
+ * Cada evento relevante crea, dentro de la MISMA transacción que el cambio de estado, un mensaje por canal automático en
+ * la cola de comunicaciones (ver communications/queue.service.js). La cola decide el estado real de cada mensaje:
+ * PENDIENTE (se enviará), SIN_CANAL (el canal no tiene credenciales: no se envía nada), OMITIDO (sin destinatario,
+ * sin autorización de contacto, sin plantilla o con baja). Nada se marca como enviado sin la aceptación del proveedor.
  */
 export const NotificationEvent = Object.freeze({
   SOLICITUD_RECIBIDA: 'SOLICITUD_RECIBIDA',
@@ -23,22 +17,16 @@ export const NotificationEvent = Object.freeze({
   CITA_REPROGRAMADA: 'CITA_REPROGRAMADA',
   CITA_CANCELADA: 'CITA_CANCELADA',
   SOLICITUD_RECHAZADA: 'SOLICITUD_RECHAZADA',
-  RECORDATORIO: 'RECORDATORIO', // reservado: lo generará el agente de notificaciones
+  RECORDATORIO: 'RECORDATORIO', // lo genera el procesador según los ajustes (horas antes de la cita)
 });
 
-/** Proveedores disponibles. Ninguno implementado: no se inventa una integración. */
-const PROVIDERS = Object.freeze({});
-
+/** Canales con credenciales configuradas en este servidor. No implica que se hayan probado contra el proveedor. */
 export function notificationChannelStatus() {
-  const provider = PROVIDERS[config.notificationProvider];
-  return { provider: config.notificationProvider, configured: Boolean(provider) };
+  const channels = configuredChannels();
+  return { configured: channels.length > 0, channels };
 }
 
-export async function enqueueNotification(db, { appointmentId, eventType, payload }) {
-  const status = notificationChannelStatus().configured ? 'PENDIENTE' : 'SIN_CANAL';
-  await db.query(
-    `INSERT INTO notification_outbox (appointment_id, channel, event_type, payload, status)
-     VALUES ($1, 'WHATSAPP', $2, $3, $4)`,
-    [appointmentId, eventType, JSON.stringify(payload), status],
-  );
+/** Un mensaje por canal automático. Cada llamada es un evento nuevo (no se deduplica: la transacción ya lo garantiza). */
+export async function enqueueNotification(db, { appointmentId, eventType }) {
+  return enqueueEvent(db, { appointmentId, eventType, discriminator: `${Date.now()}:${crypto.randomUUID()}` });
 }

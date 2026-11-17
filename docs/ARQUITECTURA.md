@@ -137,6 +137,11 @@ users 0..1─* audit_logs
 | `appointments` | Solicitud/cita: paciente, servicio, profesional, sede, inicio, fin, estado, canal, contacto de la solicitud |
 | `appointment_status_history` | Historial funcional: acción, estado anterior y nuevo, autor, nota, cambio de horario |
 | `consent_records` | Autorizaciones otorgadas: tipo, versión del texto, canal, fecha, IP y verificación del teléfono que la respalda (obligatoria si el canal es el portal) |
+| `communications` | Cola y registro de cada mensaje: canal, destinatario, plantilla, texto, estado, intentos, respuesta del proveedor |
+| `communication_events` | Eventos de los proveedores (estados de entrega, mensajes entrantes), sin duplicados |
+| `message_templates` | Plantillas versionadas por evento y canal |
+| `communication_optouts` | Destinatarios que no quieren recibir mensajes |
+| `settings` | Ajustes administrables (horas de recordatorio, canales automáticos, horas de silencio) |
 | `idempotency_keys` | Claves de idempotencia por operación (alcance + clave + huella de los datos + respuesta) |
 | `phone_verifications` | Códigos OTP: documento, teléfono (E.164), canal, hash HMAC del código, intentos, vencimiento, estado, comprobante de un solo uso (hash), proveedor y respuesta |
 | `notification_outbox` | Cola de eventos a notificar |
@@ -221,6 +226,8 @@ Base `/api`. Todas las mutaciones exigen `Content-Type: application/json`. Error
 | `POST /public/requests` | Enviar solicitud → `PENDIENTE` (con `verificationToken` opcional; sin él queda `SIN_VERIFICAR`) |
 | `POST /public/requests/lookup` | Consultar estado (código + documento) |
 | `POST /public/manage/{view,reschedule,cancel}` | Enlace privado (token + documento) |
+
+**Webhooks de proveedores** (cuerpo crudo y firma validada; sin sesión): `GET/POST /webhooks/meta` · `POST /webhooks/twilio` · `POST /webhooks/resend`
 
 **Sesión**: `POST /auth/login` · `POST /auth/logout` · `GET /auth/me`
 
@@ -311,7 +318,8 @@ Referencia completa y comentada en [`server/.env.example`](../server/.env.exampl
 | `CONSENT_VERSION` | — | Versión de los textos de autorización |
 | `NOTIFICATION_PROVIDER` | — | `none` (sin envíos) |
 | `PORTAL_VERIFICATION`, `MAX_UNVERIFIED_REQUESTS_PER_DOCUMENT`, `OTP_*` | — | Verificación del teléfono (D16) |
-| `WHATSAPP_*`, `TWILIO_*` | — | Canales para enviar el código OTP (vacíos = canal no disponible) |
+| `WHATSAPP_*`, `TWILIO_*`, `RESEND_*`, `PUBLIC_BASE_URL` | — | Canales de comunicación y webhooks (vacíos = canal no disponible). Ver `docs/INTEGRACIONES.md` |
+| `COMMS_*`, `WORKER_INPROCESS` | — | Cola de comunicaciones |
 | `TEST_DATABASE_URL`, `TEST_DB_SSL` | — | Solo pruebas |
 
 ## 12. Integraciones

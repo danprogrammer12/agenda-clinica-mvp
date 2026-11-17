@@ -15,7 +15,7 @@ export const APP_ROLE = 'salutis_app';
 // Registros históricos: solo inserción (además de los triggers de la migración 004).
 const APPEND_ONLY = ['audit_logs', 'appointment_status_history', 'consent_records'];
 // Nunca se borran desde la API (la depuración será un procedimiento aprobado y auditado).
-const NO_DELETE = ['appointments', 'patients', 'users', 'phone_verifications'];
+const NO_DELETE = ['appointments', 'patients', 'users', 'phone_verifications', 'communications', 'communication_events'];
 // Catálogo de seguridad y control de migraciones: la API solo los lee.
 const READ_ONLY = ['schema_migrations', 'roles', 'permissions', 'role_permissions'];
 

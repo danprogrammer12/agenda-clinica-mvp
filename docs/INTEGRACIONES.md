@@ -1,0 +1,144 @@
+# SALUTIS — Integraciones con proveedores
+
+Última actualización: 2026-11-17. Este documento es la fuente de verdad sobre **qué está conectado y qué no**.
+
+## Cómo leer el estado
+
+Cada integración pasa por cuatro estados, en este orden. **Nunca se salta uno.**
+
+| Estado | Significa | Cómo se demuestra |
+|---|---|---|
+| **1. Implementada** | El código existe y cumple la documentación pública del proveedor | Pruebas automáticas contra un servidor **simulado** (qué enviamos, cómo interpretamos las respuestas) |
+| **2. Configurada** | Hay cuenta y credenciales cargadas en el entorno | `npm run probe:providers` (solo lectura, no envía nada) |
+| **3. Conexión probada** | Se envió y se recibió algo **real** de punta a punta en staging, con datos ficticios | Evidencia anotada abajo (fecha, quién, resultado) |
+| **4. Operativa** | Se usa en producción, con autorización institucional | Despliegue autorizado |
+
+Los servidores simulados verifican nuestro código, **no** que el proveedor se comporte como creemos. Hasta el estado 3, la
+integración **no se considera funcional**.
+
+### Resumen (2026-11-17)
+
+| Integración | Implementada | Configurada | Conexión probada | Operativa |
+|---|:-:|:-:|:-:|:-:|
+| WhatsApp Cloud API (mensajes de plantilla y código OTP) | ✅ | ⬜ | ⬜ | ⬜ |
+| WhatsApp: webhook de estados y mensajes entrantes | ✅ | ⬜ | ⬜ | ⬜ |
+| Twilio SMS (mensajes y código OTP) | ✅ | ⬜ | ⬜ | ⬜ |
+| Twilio: webhook de estados | ✅ | ⬜ | ⬜ | ⬜ |
+| Resend (correo) | ✅ | ⬜ | ⬜ | ⬜ |
+| Resend: webhook de estados | ✅ | ⬜ | ⬜ | ⬜ |
+| Cloudflare Turnstile (CAPTCHA) | ✅ | ⬜ | ⬜ | ⬜ |
+| Supabase exclusivo de SALUTIS | ✅ (scripts, rol, RLS, migraciones) | ⬜ | ⬜ | ⬜ |
+| OpenAI (agente) | ⬜ (fase 6) | ⬜ | ⬜ | ⬜ |
+| WhatsApp: conversaciones con atención humana | ⬜ (fase 5) | ⬜ | ⬜ | ⬜ |
+| SaludSystem12 / Infotec | ⬜ (fase 9; hoy registro manual) | ⬜ | ⬜ | ⬜ |
+
+## Cómo funcionan las comunicaciones
+
+```
+Evento de una cita ─► cola (communications) ─► procesador ─► proveedor ─► webhook ─► ENTREGADO / FALLIDO
+(confirmar, cancelar…)   PENDIENTE / SIN_CANAL     reintentos      acepta o      firma       (estado real)
+                         / OMITIDO (con motivo)    con espera      rechaza       validada
+```
+
+- Los mensajes se crean **en la misma transacción** que el cambio de estado de la cita.
+- **Estados:** `PENDIENTE` → `PROCESANDO` → `ENVIADO` (el proveedor lo aceptó) → `ENTREGADO` (el proveedor lo confirmó). Fallos:
+  `REINTENTO` (temporal, con espera de 1, 2, 4… min, tope 6 h) y `FALLIDO` (definitivo o intentos agotados).
+  `SIN_CANAL` (no hay credenciales) y `OMITIDO` (no corresponde enviarlo: sin destinatario, sin autorización de contacto,
+  sin plantilla o con baja; siempre con el motivo). **Nada se marca enviado sin la aceptación del proveedor.**
+- **Autorización:** se envía solo si la última decisión del paciente sobre «contacto» fue autorizar, y se vuelve a comprobar
+  al enviar. Una solicitud sin verificar nunca genera mensajes (el teléfono puede no ser del paciente).
+- **Contenido mínimo:** código de la solicitud, fecha, hora y sede. Sin nombre, documento ni datos clínicos.
+- **Duplicados:** clave de idempotencia por evento + cita + canal; Resend además recibe la suya.
+- **Limitación conocida:** si el proceso muere después de que Meta o Twilio aceptan el mensaje y antes de guardarlo, el
+  reintento puede enviarlo dos veces (estos proveedores no ofrecen clave de idempotencia).
+- **Procesador:** `npm run worker` (recomendado como proceso aparte) o `WORKER_INPROCESS=true` dentro de la API. Es seguro con
+  varias instancias.
+- **Recordatorios:** a las horas configuradas (por defecto 24 h y 2 h antes), solo citas confirmadas, no en horas de silencio
+  (por defecto 21:00–07:00), una vez por cita y horario.
+
+## Procedimiento de activación (igual para los tres proveedores)
+
+1. Crear la cuenta y guardar las credenciales en el gestor de secretos de la Clínica (nunca en el repositorio ni en chats).
+2. Cargarlas como variables de entorno de **staging** (tabla de cada proveedor).
+3. `npm --prefix server run probe:providers` → debe mostrar ✔ para el proveedor (solo lectura; no envía nada).
+4. Configurar el webhook en el proveedor y comprobar que responde.
+5. **Prueba controlada con datos ficticios:** crear una solicitud con un teléfono o correo del equipo, aceptando el contacto;
+   confirmar la cita desde el panel; comprobar en el detalle de la cita `ENVIADO` y luego `ENTREGADO`; provocar un fallo
+   (número inválido) y comprobar `FALLIDO` con su motivo.
+6. Anotar la evidencia en la sección «Registro de pruebas reales» de este documento (fecha, persona, resultado).
+7. Repetir en producción solo con autorización institucional y `npm run check:prod` sin bloqueantes.
+
+---
+
+## 1. WhatsApp Business Platform — Cloud API (Meta)
+
+| | |
+|---|---|
+| **Cuenta requerida** | Meta Business verificada, cuenta de WhatsApp Business (WABA) y un número de teléfono dedicado |
+| **Servicio** | Plantillas aprobadas (código OTP, notificaciones) y, en la fase 5, conversaciones |
+| **Credenciales** | Token de acceso permanente (usuario del sistema), id del número, secreto de la app, token de suscripción del webhook |
+| **Variables** | `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_TEMPLATE_LANG` (es), `WHATSAPP_API_VERSION`, `WHATSAPP_OTP_TEMPLATE_BUTTON`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` |
+| **Webhook** | `GET/POST {PUBLIC_BASE_URL}/api/webhooks/meta`. Suscribir el campo `messages`. Verificación: `WHATSAPP_VERIFY_TOKEN`. Firma: cabecera `X-Hub-Signature-256` con `WHATSAPP_APP_SECRET` |
+| **Permisos del token** | `whatsapp_business_messaging` y `whatsapp_business_management` (verificar los nombres vigentes en la documentación de Meta) |
+| **Plantillas** | Una de **autenticación** (código OTP) y una por evento (`SOLICITUD_RECIBIDA`, `CITA_CONFIRMADA`, `CITA_REPROGRAMADA`, `CITA_CANCELADA`, `SOLICITUD_RECHAZADA`, `INFORMACION_SOLICITADA`, `RECORDATORIO`), con los textos de `message_templates` y variables `{{1}}…` en el orden de la columna `variables`. Tras la aprobación de Meta, registrar el **nombre aprobado** y marcarla aprobada (centro de comunicaciones, fase 4; hasta entonces, SQL). Sin aprobación el mensaje queda `FALLIDO` sin llamar a Meta |
+| **Costos a verificar** | Tarifa vigente por categoría de mensaje (autenticación, utilidad…) y país (Colombia); límites de mensajes por número |
+| **Prueba de conexión** | `npm run probe:providers` (consulta el número; no envía) |
+| **Estado real** | Implementada y probada contra servidor simulado. **Sin cuenta, sin credenciales, sin conexión probada** |
+
+## 2. Twilio — SMS
+
+| | |
+|---|---|
+| **Cuenta requerida** | Cuenta de Twilio y un remitente habilitado para Colombia (número o servicio de mensajería) |
+| **Servicio** | SMS: código OTP y notificaciones |
+| **Credenciales** | Account SID, Auth Token, remitente (`From`) o Messaging Service SID |
+| **Variables** | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` o `TWILIO_MESSAGING_SERVICE_SID`, `PUBLIC_BASE_URL` |
+| **Webhook** | `POST {PUBLIC_BASE_URL}/api/webhooks/twilio` (formulario). Cada SMS lleva `StatusCallback` con esa URL; para las respuestas, configurarla también en el número. Firma: `X-Twilio-Signature` calculada sobre la URL **exacta** y los parámetros, con el Auth Token → `PUBLIC_BASE_URL` debe coincidir con la URL pública real |
+| **Permisos** | Credenciales de la cuenta (preferible una clave API restringida cuando se adapte el cliente) |
+| **Costos a verificar** | **Antes de activar:** si Twilio entrega SMS a operadores de Colombia con el remitente disponible, la tarifa por mensaje, y si hace falta registro del remitente. Si no es viable o es costoso, el código funciona solo con WhatsApp |
+| **Prueba de conexión** | `npm run probe:providers` (consulta la cuenta; no envía) |
+| **Estado real** | Implementada y probada contra servidor simulado. **Sin cuenta, sin credenciales, sin conexión probada. Viabilidad en Colombia sin validar** |
+
+## 3. Resend — correo electrónico
+
+| | |
+|---|---|
+| **Cuenta requerida** | Cuenta de Resend y un **dominio institucional verificado** (SPF, DKIM y, recomendado, DMARC) |
+| **Servicio** | Correos transaccionales (confirmaciones, cambios, recordatorios) |
+| **Credenciales** | Clave de API (acceso completo para poder consultar el dominio en `probe`; de solo envío basta para enviar) y el secreto del webhook |
+| **Variables** | `RESEND_API_KEY`, `RESEND_FROM` (p. ej. `Clínica Salud Divina <citas@dominio>`), `RESEND_WEBHOOK_SECRET` (`whsec_…`) |
+| **Webhook** | `POST {PUBLIC_BASE_URL}/api/webhooks/resend`. Eventos: `email.sent`, `email.delivered`, `email.bounced`, `email.complained` (y opcional `email.opened`). Firma Svix: cabeceras `svix-id`, `svix-timestamp`, `svix-signature`; se rechaza lo de hace más de 5 minutos. Una queja da de baja al destinatario |
+| **Costos a verificar** | Plan, cuota mensual y límite diario de envíos |
+| **Prueba de conexión** | `npm run probe:providers` (lista dominios y revisa que el del remitente esté verificado; no envía) |
+| **Estado real** | Implementada y probada contra servidor simulado. **Sin cuenta, sin dominio, sin conexión probada** |
+
+## 4. Cloudflare Turnstile — CAPTCHA
+
+| | |
+|---|---|
+| **Cuenta requerida** | Cuenta de Cloudflare (el servicio Turnstile no exige usar su CDN) |
+| **Credenciales** | Clave del sitio (pública) y clave secreta |
+| **Variables** | `CAPTCHA_MODE=required`, `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` |
+| **Dominios** | Registrar los dominios del portal en el widget; la CSP ya permite `challenges.cloudflare.com` cuando está activo |
+| **Prueba** | Con las claves de prueba que publica Cloudflare para desarrollo (verificar en su documentación) y luego con las reales en staging |
+| **Estado real** | Implementado: el servidor valida cada ficha con Cloudflare (falla cerrado); probado con un validador en memoria. **Sin claves, sin conexión probada** |
+
+## 5. Supabase exclusivo de SALUTIS
+
+Ver `docs/DESPLIEGUE.md`. **Decisión pendiente:** región (aprobación jurídica). Credenciales: URL del dueño (`DATABASE_ADMIN_URL`),
+certificado CA (`DB_SSL_CA`), contraseña del rol `salutis_app` (`APP_DB_PASSWORD`, solo al crearlo). Estado: scripts y RLS probados
+en PostgreSQL local; **sin proyecto creado**.
+
+## 6. OpenAI (fase 6) y SaludSystem12 / Infotec (fase 9)
+
+Pendientes de sus fases; se documentarán aquí con el mismo formato. No se asumen endpoints ni capacidades de Infotec.
+
+---
+
+## Registro de pruebas reales
+
+Aquí se anota cada prueba contra un proveedor **real** (la única que cambia el estado a «Conexión probada»).
+
+| Fecha | Proveedor | Entorno | Qué se probó | Quién | Resultado |
+|---|---|---|---|---|---|
+| — | — | — | Todavía no se ha ejecutado ninguna | — | — |

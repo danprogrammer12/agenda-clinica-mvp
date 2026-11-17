@@ -101,6 +101,18 @@ Formato: decisión · motivo · consecuencia. Las más recientes arriba.
 **Decisión:** la clave se reserva en `idempotency_keys` dentro de la transacción que crea la cita; si la transacción falla, la clave también se revierte y el reintento puede continuar. El enlace privado del paciente no se guarda con la respuesta.
 **Motivo:** un reintento de red o de un webhook no puede duplicar citas ni dejar claves «colgadas».
 
+### D25. Cola de comunicaciones en PostgreSQL (sin Redis ni servicio de colas)
+**Decisión:** la cola vive en la tabla `communications` y se procesa con `FOR UPDATE SKIP LOCKED`; el procesador es un proceso Node (`npm run worker`) o corre dentro de la API.
+**Motivo:** el volumen de una clínica no justifica otra pieza de infraestructura; el mensaje se crea en la misma transacción que el cambio de estado (no se pierde ni se duplica). Revisar si el volumen crece.
+
+### D26. Autorización y estado real en cada mensaje
+**Decisión:** un mensaje solo se envía si el paciente autorizó el contacto (comprobado al crear y al enviar). Si no, queda `OMITIDO` con el motivo; sin credenciales, `SIN_CANAL`. «Enviado» significa que el proveedor lo aceptó; «entregado», que lo confirmó por webhook.
+**Motivo:** no contactar a quien no corresponde, y no mostrar como enviado lo que no lo fue.
+
+### D27. Los servidores simulados prueban nuestro código, no al proveedor
+**Decisión:** las pruebas de los adaptadores y webhooks usan servidores locales simulados (pruebas de contrato). Una integración solo pasa a «conexión probada» tras una prueba real documentada en `docs/INTEGRACIONES.md`.
+**Motivo:** evitar declarar funcional lo que nunca habló con el proveedor.
+
 ### D15. Datos de demostración claramente marcados
 **Decisión:** `db:seed` crea servicios «(ejemplo)», «Profesional Demo» y «Sede de demostración»; no corre en producción; `DEMO_MODE=true` muestra un aviso en el portal.
 **Motivo:** permite demostrar los flujos sin hacer pasar datos ficticios por el catálogo real.

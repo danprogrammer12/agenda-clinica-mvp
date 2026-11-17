@@ -44,10 +44,16 @@ export const NOTIFICATION_LABEL = {
 
 export const NOTIFICATION_STATUS = {
   SIN_CANAL: 'No enviada: sin canal configurado',
+  OMITIDO: 'No enviada: no corresponde enviarla',
   PENDIENTE: 'En cola',
-  ENVIADO: 'Enviada',
+  PROCESANDO: 'Enviándose',
+  REINTENTO: 'Reintentando',
+  ENVIADO: 'Aceptada por el proveedor',
+  ENTREGADO: 'Entregada',
   FALLIDO: 'Falló el envío',
 };
+
+export const CHANNEL_NAME = { WHATSAPP: 'WhatsApp', SMS: 'SMS', EMAIL: 'Correo' };
 
 export const DOC_TYPES = [
   ['CC', 'Cédula de ciudadanía'],

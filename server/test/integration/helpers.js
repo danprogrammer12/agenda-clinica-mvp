@@ -25,6 +25,9 @@ export async function start() {
   await ensureUsers();
 }
 
+/** Dirección base del servidor de pruebas (sin /api), p. ej. para firmar webhooks con la URL exacta. */
+export const apiBaseUrl = () => base.replace(/\/api$/, '');
+
 export async function stop() {
   await new Promise((resolve) => server.close(resolve));
   await pool.end();

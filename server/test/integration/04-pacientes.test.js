@@ -111,7 +111,9 @@ test('el personal crea una cita para un paciente que llama: queda confirmada y a
   assert.equal(detail.channel, 'ADMISIONES');
   assert.equal(detail.assignedUsername, 'qa_recepcion');
   assert.deepEqual(detail.history.map((h) => [h.action, h.username, h.note]), [['CREAR', 'qa_recepcion', 'Llamó a la Clínica']]);
-  assert.deepEqual(detail.notifications.map((n) => [n.eventType, n.status]), [['CITA_CONFIRMADA', 'SIN_CANAL']]);
+  // Este paciente no autorizó el contacto: el evento queda registrado como OMITIDO (con el motivo), no se envía nada.
+  assert.deepEqual(detail.notifications.map((n) => [n.eventType, n.status]), [['CITA_CONFIRMADA', 'OMITIDO']]);
+  assert.match(detail.notifications[0].error, /autorización de contacto/);
   expect(await api('/staff/appointments', { method: 'POST', cookie: recepcion, body: { ...body, documentNumber: patient().documentNumber } }), 409); // turno ocupado
 
   // confirmNow=false → queda en gestión; y aquí el personal SÍ actualiza el registro del paciente.

@@ -3,7 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import {
   ACTION_LABEL, addDays, fmtClock, fmtDate, fmtDateTime, fmtPlainDate, fmtTime, isoDate, NOTIFICATION_LABEL,
-  NOTIFICATION_STATUS, STATUS,
+  NOTIFICATION_STATUS, STATUS, CHANNEL_NAME,
 } from '../format.js';
 import { Alert, Field, Modal, Spinner, StatusBadge } from '../ui.jsx';
 import { useAuth } from './StaffApp.jsx';
@@ -257,8 +257,9 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
             <ul className="notif-list">
               {a.notifications.map((n) => (
                 <li key={n.id}>
-                  <span>{NOTIFICATION_LABEL[n.eventType] || n.eventType}</span>
-                  <span className="badge badge-gray">{NOTIFICATION_STATUS[n.status] || n.status}</span>
+                  <span>{NOTIFICATION_LABEL[n.eventType] || n.eventType} · {CHANNEL_NAME[n.channel] || n.channel}</span>
+                  <span className={`badge ${n.status === 'FALLIDO' ? 'badge-red' : n.status === 'ENTREGADO' ? 'badge-green' : 'badge-gray'}`}>{NOTIFICATION_STATUS[n.status] || n.status}</span>
+                  {n.error && <span className="muted small">{n.error}{n.attempts > 1 ? ` (intento ${n.attempts})` : ''}</span>}
                   <time>{fmtDateTime(n.createdAt)}</time>
                 </li>
               ))}

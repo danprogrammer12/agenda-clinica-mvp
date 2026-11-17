@@ -3,6 +3,7 @@
 // Sale con código 1 si falta algún requisito BLOQUEANTE. No se conecta a ningún proveedor.
 import { pathToFileURL } from 'node:url';
 import { config } from './config.js';
+import { channelConfigured, configuredChannels } from './modules/communications/providers.js';
 import { otpChannels } from './modules/integrations/otp-channels.js';
 
 /** Cada comprobación: { ok, bloqueante, texto }. */
@@ -18,6 +19,10 @@ export function readinessChecks() {
     { ok: !config.demoMode && process.env.DEMO_MODE !== 'true', bloqueante: true, texto: 'DEMO_MODE desactivado' },
     { ok: config.mfaEnforce !== 'off', bloqueante: true, texto: 'MFA_ENFORCE=all (o admins) — doble factor del personal' },
     { ok: config.captchaMode === 'required', bloqueante: true, texto: 'CAPTCHA_MODE=required con claves de Turnstile' },
+    { ok: /^https:\/\//.test(config.publicBaseUrl), bloqueante: true, texto: 'PUBLIC_BASE_URL con https:// (webhooks de los proveedores)' },
+    { ok: !channelConfigured('WHATSAPP') || Boolean(config.whatsapp.appSecret && config.whatsapp.verifyToken), bloqueante: true, texto: 'WhatsApp: WHATSAPP_APP_SECRET y WHATSAPP_VERIFY_TOKEN (webhook)' },
+    { ok: !channelConfigured('EMAIL') || Boolean(config.resend.webhookSecret), bloqueante: true, texto: 'Correo: RESEND_WEBHOOK_SECRET (webhook)' },
+    { ok: configuredChannels().length > 0, bloqueante: true, texto: 'Al menos un canal de comunicaciones configurado y PROBADO (npm run probe:providers)' },
     { ok: otpChannels().length > 0, bloqueante: true, texto: 'Al menos un canal OTP configurado y PROBADO (WhatsApp o SMS)' },
     { ok: config.portalVerification === 'required', bloqueante: true, texto: 'PORTAL_VERIFICATION=required (exige el canal OTP probado)' },
     { ok: !config.otpTestProvider && !config.captchaTestProvider, bloqueante: true, texto: 'Sin proveedores de prueba (OTP_TEST_PROVIDER / CAPTCHA_TEST_PROVIDER)' },

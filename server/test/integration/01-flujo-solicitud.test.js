@@ -55,8 +55,12 @@ test('la solicitud del paciente queda PENDIENTE, aparece en el calendario y NO s
     { consent_type: 'CONTACTO_NOTIFICACIONES', granted: true, channel: 'PORTAL', evidence: true },
     { consent_type: 'TRATAMIENTO_DATOS', granted: true, channel: 'PORTAL', evidence: true },
   ]);
-  const { rows: outbox } = await pool.query('SELECT event_type, status, sent_at FROM notification_outbox WHERE appointment_id = $1', [id]);
-  assert.deepEqual(outbox, [{ event_type: 'SOLICITUD_RECIBIDA', status: 'SIN_CANAL', sent_at: null }], 'sin canal configurado no se envía ni se simula nada');
+  const { rows: outbox } = await pool.query(
+    'SELECT event_type, channel, recipient, status, sent_at, provider_message_id FROM communications WHERE appointment_id = $1', [id],
+  );
+  assert.deepEqual(outbox, [{
+    event_type: 'SOLICITUD_RECIBIDA', channel: 'WHATSAPP', recipient: `+57${person.phone}`, status: 'SIN_CANAL', sent_at: null, provider_message_id: null,
+  }], 'sin canal configurado no se envía ni se simula nada');
 
   // Paso 8: aparece automáticamente en el calendario administrativo, como pendiente.
   const calendar = expect(await api(`/staff/calendar?from=${date}&to=${day(4)}&siteId=${fx.site.id}`, { cookie: recepcion }), 200);

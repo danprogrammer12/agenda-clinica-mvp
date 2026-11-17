@@ -343,6 +343,34 @@ conversaciones llegan en la fase 5.
 
 **Pruebas al cierre de la fase 2:** 26 unitarias y 62 de integración en verde; 8 de interfaz en verde.
 
+## Plan maestro — Fase 3: infraestructura de comunicaciones (2026-11-17)
+
+Detalle por proveedor y estado real: **`docs/INTEGRACIONES.md`**. Los estados son: *implementada* (código + pruebas contra un
+servidor **simulado**), *configurada*, *conexión probada* (con el proveedor real) y *operativa*. **Ninguna integración
+con proveedor está probada contra el proveedor real.**
+
+| Entregable | Estado | Evidencia |
+|---|---|---|
+| Cola rediseñada (`communications`): destinatario, canal, plantilla, contenido, estado, id del proveedor, fechas, intentos, próximo reintento, respuesta, errores, idempotencia, usuario | Implementado | Migración 008; pruebas 10 |
+| Adaptadores independientes: Meta (WhatsApp), Twilio (SMS), Resend (correo) | Implementados · **sin cuentas** · contrato probado contra servidores simulados | `communications/providers.js`; pruebas 10 |
+| Procesador con reintentos (1, 2, 4… min, tope 6 h), errores temporales vs. definitivos, recuperación de un procesador caído, varios procesadores sin duplicar | Implementado | Pruebas 10 (incluye 3 procesadores simultáneos) |
+| Prevención de duplicados: clave por evento + cita + canal; idempotencia de Resend | Implementado | Pruebas 10 |
+| Webhooks con validación de firma: Meta (HMAC-SHA256 + verificación de suscripción), Twilio (HMAC-SHA1 sobre la URL), Resend (Svix, con vigencia de 5 min) | Implementados · **no contrastados con eventos reales** | Pruebas unitarias con firmas calculadas aparte + integración |
+| Estados reales de entrega (`ENVIADO` → `ENTREGADO`/`FALLIDO`), sin retroceder, con eventos repetidos o tardíos y eventos que llegan antes de guardar el envío | Implementado | Pruebas 10 |
+| Eventos entrantes guardados (mensajes de WhatsApp/SMS) para la fase 5 | Implementado | Pruebas 10 |
+| Plantillas versionadas por evento y canal (textos mínimos, sin datos clínicos); las de WhatsApp quedan **sin aprobar** hasta que Meta las apruebe | Implementado | Migración 008 |
+| Autorización de contacto comprobada al crear y al enviar; bajas (queja de correo); solicitudes sin verificar no generan mensajes | Implementado | Pruebas 10 |
+| Recordatorios administrables (horas antes, horas de silencio), una vez por cita, solo confirmadas | Implementado | Pruebas 10 |
+| Registro de comunicaciones visible en el detalle de la cita (canal, estado real, error, intentos) | Implementado | UI + pruebas |
+| Prueba de conexión de solo lectura (`npm run probe:providers`) | Implementada · **sin ejecutar contra proveedores reales** | Pruebas 10 |
+| `PORTAL_VERIFICATION=required`: preparado; se exige en `check:prod` cuando haya un canal probado | Preparado (**no activado**) | `check:prod` |
+| Excepción de formato (Twilio envía formularios) acotada a `/api/webhooks`; el resto de la API sigue exigiendo JSON | Implementado | Prueba 10 (415 fuera de `/api/webhooks`) |
+
+**Pendiente de la fase 4:** pantalla del Centro de Comunicaciones (envío manual, plantillas y ajustes editables, filtros).
+**Pendiente de configuración externa:** todas las cuentas, credenciales y plantillas aprobadas de la tabla de `INTEGRACIONES.md`.
+
+**Pruebas al cierre de la fase 3:** 37 unitarias y 84 de integración en verde; 8 de interfaz en verde.
+
 ## Próximos pasos (en orden)
 
 1. ~~Destrabar **B1** y ejecutar `npm test`~~ ✅ 2026-11-17 en PostgreSQL local (52/52). Repetir contra el proyecto Supabase de SALUTIS cuando exista.

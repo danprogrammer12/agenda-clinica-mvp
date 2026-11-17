@@ -88,7 +88,7 @@ async function main() {
   const db = await pool.connect();
   try {
     await db.query('BEGIN');
-    await db.query(`TRUNCATE consent_records, phone_verifications, agenda_exceptions, appointment_access_links, notification_outbox, audit_logs,
+    await db.query(`TRUNCATE consent_records, phone_verifications, agenda_exceptions, appointment_access_links, communication_events, communications, audit_logs,
                     appointment_status_history, appointments, patients, schedules, professional_services, professional_sites,
                     professionals, specialties, site_hours, sites, users RESTART IDENTITY CASCADE`);
     await db.query('ALTER SEQUENCE appointment_code_seq RESTART WITH 1');
@@ -142,6 +142,10 @@ async function main() {
       userIds[u.username] = rows[0].id;
     }
     const staff = [userIds.admision01, userIds.admision02];
+    // El TRUNCATE de usuarios también quitó al usuario de sistema del agente (migración 007): se vuelve a crear, inactivo.
+    await db.query(`INSERT INTO users (username, full_name, password_hash, role_id, active)
+      SELECT 'agente_whatsapp', 'Agente de WhatsApp (sistema)', '!sin-acceso', id, FALSE FROM roles WHERE code = 'AGENTE'
+      ON CONFLICT (username) DO NOTHING`);
 
     // Pacientes
     const patients = [];
@@ -228,9 +232,12 @@ async function main() {
             reprog ? new Date(slot.start.getTime() - 86_400_000) : null, reprog ? slot.start : null, step.at],
         );
         if (EVENT[step.action]) {
+          // Datos ficticios: sin canal configurado, los mensajes de demostración quedan SIN_CANAL (no se envía nada).
           await db.query(
-            'INSERT INTO notification_outbox (appointment_id, event_type, payload, created_at) VALUES ($1,$2,$3,$4)',
-            [appt.id, EVENT[step.action], JSON.stringify({ code: appt.code }), step.at],
+            `INSERT INTO communications (channel, kind, event_type, patient_id, appointment_id, recipient, body, status,
+                                         max_attempts, last_error, idempotency_key, created_at)
+             VALUES ('WHATSAPP','AUTOMATICA',$1,$2,$3,$4,$5,'SIN_CANAL',5,'El canal no está configurado: no se envió ningún mensaje',$6,$7)`,
+            [EVENT[step.action], patient.id, appt.id, `+57${patient.phone}`, `(${EVENT[step.action]}) ${appt.code}`, `demo:${appt.id}:${step.action}`, step.at],
           );
         }
         from = to;
