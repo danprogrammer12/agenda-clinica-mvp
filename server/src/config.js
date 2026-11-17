@@ -59,4 +59,43 @@ export const config = {
 
   // Canal de notificaciones. 'none' = no hay integración: los eventos se registran y NO se envían.
   notificationProvider: process.env.NOTIFICATION_PROVIDER || 'none',
+
+  // ---- Verificación del teléfono por código de un solo uso (OTP) ----
+  // optional = el portal ofrece verificar; sin código la solicitud queda SIN_VERIFICAR (no consume el cupo
+  //            del paciente ni registra autorización a su nombre). required = sin código no se recibe la solicitud.
+  portalVerification: process.env.PORTAL_VERIFICATION === 'required' ? 'required' : 'optional',
+  // Solicitudes activas sin verificar (o verificadas en otro teléfono) permitidas por documento.
+  maxUnverifiedRequestsPerDocument: positiveInt('MAX_UNVERIFIED_REQUESTS_PER_DOCUMENT', 2),
+  otp: {
+    ttlMinutes: positiveInt('OTP_TTL_MINUTES', 10),
+    maxAttempts: positiveInt('OTP_MAX_ATTEMPTS', 5),
+    resendSeconds: positiveInt('OTP_RESEND_SECONDS', 60),
+    maxPerDocumentHour: positiveInt('OTP_MAX_PER_DOCUMENT_HOUR', 5),
+    maxPerDocumentDay: positiveInt('OTP_MAX_PER_DOCUMENT_DAY', 10),
+    maxPerPhoneHour: positiveInt('OTP_MAX_PER_PHONE_HOUR', 5),
+    tokenMinutes: positiveInt('OTP_TOKEN_MINUTES', 30), // vigencia del comprobante para enviar la solicitud
+  },
+  // WhatsApp Business Platform (Cloud API de Meta): plantilla de autenticación aprobada.
+  whatsapp: {
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
+    otpTemplate: process.env.WHATSAPP_OTP_TEMPLATE || '',
+    templateLang: process.env.WHATSAPP_TEMPLATE_LANG || 'es',
+    apiVersion: process.env.WHATSAPP_API_VERSION || 'v21.0',
+    templateHasButton: process.env.WHATSAPP_OTP_TEMPLATE_BUTTON !== 'false',
+  },
+  // Twilio (SMS). Requiere validar costos y entrega en Colombia antes de activarlo.
+  twilio: {
+    accountSid: process.env.TWILIO_ACCOUNT_SID || '',
+    authToken: process.env.TWILIO_AUTH_TOKEN || '',
+    from: process.env.TWILIO_FROM || '',
+    messagingServiceSid: process.env.TWILIO_MESSAGING_SERVICE_SID || '',
+  },
+  // Solo pruebas automatizadas: canal en memoria que nunca sale del proceso. Prohibido fuera de NODE_ENV=test.
+  otpTestProvider: process.env.OTP_TEST_PROVIDER === 'true',
 };
+
+if (config.otpTestProvider && env !== 'test') {
+  console.error('OTP_TEST_PROVIDER solo se permite con NODE_ENV=test.');
+  process.exit(1);
+}

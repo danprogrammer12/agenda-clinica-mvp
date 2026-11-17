@@ -168,7 +168,9 @@ function PatientDetail({ id, onSaved }) {
               <li key={i}>
                 <span>{CONSENT_LABEL[c.consentType] || c.consentType}</span>
                 <span className={`badge ${c.granted ? 'badge-green' : 'badge-gray'}`}>{c.granted ? 'Otorgada' : 'No otorgada'}</span>
-                <span className="muted small">{c.channel === 'PORTAL' ? 'Portal' : 'Verbal, registrada por el personal'} · texto {c.textVersion}{c.appointmentCode ? ` · ${c.appointmentCode}` : ''}</span>
+                <span className="muted small">{c.channel === 'PORTAL'
+                  ? (c.phoneVerified ? 'Portal, con teléfono verificado por código' : 'Portal, sin evidencia de verificación (anterior a la verificación por código)')
+                  : 'Verbal, registrada por el personal'} · texto {c.textVersion}{c.appointmentCode ? ` · ${c.appointmentCode}` : ''}</span>
                 <time>{fmtDateTime(c.createdAt)}</time>
               </li>
             ))}

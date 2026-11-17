@@ -136,7 +136,8 @@ users 0..1─* audit_logs
 | `patients` | Identificación y contacto. **Sin datos clínicos** |
 | `appointments` | Solicitud/cita: paciente, servicio, profesional, sede, inicio, fin, estado, canal, contacto de la solicitud |
 | `appointment_status_history` | Historial funcional: acción, estado anterior y nuevo, autor, nota, cambio de horario |
-| `consent_records` | Autorizaciones otorgadas: tipo, versión del texto, canal |
+| `consent_records` | Autorizaciones otorgadas: tipo, versión del texto, canal, fecha, IP y verificación del teléfono que la respalda (obligatoria si el canal es el portal) |
+| `phone_verifications` | Códigos OTP: documento, teléfono (E.164), canal, hash HMAC del código, intentos, vencimiento, estado, comprobante de un solo uso (hash), proveedor y respuesta |
 | `notification_outbox` | Cola de eventos a notificar |
 | `appointment_access_links` | Enlaces privados (solo el hash del token) |
 | `users`, `roles`, `permissions`, `role_permissions` | Personal y control de acceso |
@@ -214,7 +215,9 @@ Base `/api`. Todas las mutaciones exigen `Content-Type: application/json`. Error
 | `GET /catalog/sites[?specialtyId=]` | Sedes habilitadas con horario |
 | `GET /catalog/professionals[?specialtyId=&siteId=]` | Profesionales habilitados |
 | `GET /catalog/availability?specialtyId=&date=[&siteId=&professionalId=]` | Turnos libres |
-| `POST /public/requests` | Enviar solicitud → `PENDIENTE` |
+| `POST /public/verifications` | Enviar código OTP al teléfono (`{documentType, documentNumber, phone, channel}`) |
+| `POST /public/verifications/check` | Validar el código → comprobante de un solo uso |
+| `POST /public/requests` | Enviar solicitud → `PENDIENTE` (con `verificationToken` opcional; sin él queda `SIN_VERIFICAR`) |
 | `POST /public/requests/lookup` | Consultar estado (código + documento) |
 | `POST /public/manage/{view,reschedule,cancel}` | Enlace privado (token + documento) |
 
@@ -279,8 +282,10 @@ Base `/api`. Todas las mutaciones exigen `Content-Type: application/json`. Error
 | CSRF | `SameSite=Strict` + exigencia de `Content-Type: application/json` en toda mutación |
 | Fuga por URL o cabeceras | Datos personales solo en el cuerpo de las peticiones; `Referrer-Policy: no-referrer` (el enlace privado no viaja en `Referer`) |
 | Enumeración | Mismo mensaje si falla el código o el documento; nombre enmascarado en la consulta pública; el id interno no se expone |
-| Suplantación de contacto | El portal no modifica pacientes existentes (D7) |
-| Abuso del portal | Límite por IP, máximo de solicitudes activas, detección de duplicados |
+| Suplantación de contacto | El portal no modifica los datos confirmados de un paciente (D7, D16) |
+| Suplantación de solicitudes y autorizaciones | Verificación del teléfono por OTP; nivel de verificación por solicitud; cupos separados; autorización solo con evidencia (D16) |
+| OTP | Código de 6 dígitos guardado como HMAC; vence en 10 min; 5 intentos; espera entre reenvíos; topes por documento y teléfono en la BD; comprobante de un solo uso ligado a documento + teléfono; validación solo en el servidor |
+| Abuso del portal | Límite por IP (corto y diario), campo trampa contra robots, máximo de solicitudes, detección de duplicados. Sin CAPTCHA (pendiente) |
 | Errores | Mensajes genéricos al cliente; detalle solo en el registro del servidor |
 | Trazabilidad | Historial por solicitud + bitácora: accesos a datos personales, cambios, accesos denegados, sesiones |
 | Minimización | Sin datos clínicos; sin fecha de nacimiento; la bitácora de cambios de pacientes guarda qué campos cambiaron, no los valores |
@@ -304,6 +309,8 @@ Referencia completa y comentada en [`server/.env.example`](../server/.env.exampl
 | `BOOKING_WINDOW_DAYS`, `MAX_ACTIVE_REQUESTS_PER_PATIENT`, `PATIENT_CHANGE_MIN_HOURS`, `STALE_REQUEST_HOURS` | — | Reglas operativas provisionales |
 | `CONSENT_VERSION` | — | Versión de los textos de autorización |
 | `NOTIFICATION_PROVIDER` | — | `none` (sin envíos) |
+| `PORTAL_VERIFICATION`, `MAX_UNVERIFIED_REQUESTS_PER_DOCUMENT`, `OTP_*` | — | Verificación del teléfono (D16) |
+| `WHATSAPP_*`, `TWILIO_*` | — | Canales para enviar el código OTP (vacíos = canal no disponible) |
 | `TEST_DATABASE_URL`, `TEST_DB_SSL` | — | Solo pruebas |
 
 ## 12. Integraciones
@@ -311,6 +318,7 @@ Referencia completa y comentada en [`server/.env.example`](../server/.env.exampl
 | Sistema | Estado | Punto de extensión |
 |---|---|---|
 | WhatsApp | Preparada, sin envío | `notifications.service.js`: registrar un proveedor en `PROVIDERS` y un proceso que consuma la cola |
+| OTP por WhatsApp / SMS | Adaptadores escritos, sin probar con los proveedores | `integrations/otp-channels.js` (Meta Cloud API y Twilio) + `verification/verification.service.js` |
 | SaludSystem12 / Infotec | Manual asistida | `saludsystem12.adapter.js`: implementar `register()` cuando exista un mecanismo oficial |
 | Agente con IA | No implementado | Puede consumir `GET /staff/assistant/summary`; no requiere acceso de escritura |
 

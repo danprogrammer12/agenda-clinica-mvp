@@ -9,6 +9,15 @@ import { Alert, Field, Modal, Spinner, StatusBadge } from '../ui.jsx';
 import { useAuth } from './StaffApp.jsx';
 import { professionalsFor, useCatalog } from './useCatalog.js';
 
+// Nivel de verificación de la solicitud (migración 005). Verificar un teléfono no prueba la identidad del titular.
+const VERIFICATION = {
+  PERSONAL: 'Registrada por el personal',
+  OTP_TITULAR: 'Código verificado en el teléfono del paciente',
+  OTP_OTRO_TELEFONO: 'Código verificado en otro teléfono',
+  SIN_VERIFICAR: 'Sin verificar',
+};
+const PHONE_CHECK = { OTP_WHATSAPP: 'confirmado por código (WhatsApp)', OTP_SMS: 'confirmado por código (SMS)', PERSONAL: 'confirmado por el personal' };
+
 const BASE = '/admisiones';
 
 /**
@@ -105,6 +114,19 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
           reservado hasta que se confirme, y al confirmar se verifica que siga disponible.
         </Alert>
       )}
+      {a.verification === 'SIN_VERIFICAR' && (
+        <Alert kind="warning">
+          Solicitud <strong>sin verificar</strong>: quien la envió no comprobó el teléfono con un código. No cuenta en el cupo del
+          paciente y no hay autorización de tratamiento de datos registrada a su nombre. Antes de gestionarla, comuníquese con el
+          paciente al teléfono registrado.
+        </Alert>
+      )}
+      {a.verification === 'OTP_OTRO_TELEFONO' && (
+        <Alert kind="warning">
+          Se verificó con código un teléfono <strong>distinto del registrado</strong> para este paciente. Verificar un teléfono no
+          prueba la identidad: confirme con el paciente, al teléfono registrado, antes de gestionarla.
+        </Alert>
+      )}
       {a.slotStatus?.takenBy && (
         <Alert kind="error">
           El horario solicitado ya está ocupado por la cita confirmada <strong className="mono">{a.slotStatus.takenBy}</strong>.
@@ -169,7 +191,8 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
           <dl className="summary">
             <dt>Nombre</dt><dd>{a.patientName}</dd>
             <dt>Documento</dt><dd>{a.documentType} {a.documentNumber}</dd>
-            <dt>Teléfono</dt><dd>{a.phone}</dd>
+            <dt>Teléfono</dt><dd>{a.phone}{a.phone && <small className="muted"> · {PHONE_CHECK[a.phoneVerificationMethod] ?? 'sin confirmar'}</small>}</dd>
+            <dt>Verificación de la solicitud</dt><dd>{VERIFICATION[a.verification] ?? '—'}</dd>
             <dt>Correo</dt><dd>{a.email || '—'}</dd>
           </dl>
           {a.contactDiffers && (

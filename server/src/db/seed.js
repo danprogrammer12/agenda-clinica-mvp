@@ -87,7 +87,7 @@ async function main() {
   const db = await pool.connect();
   try {
     await db.query('BEGIN');
-    await db.query(`TRUNCATE consent_records, agenda_exceptions, appointment_access_links, notification_outbox, audit_logs,
+    await db.query(`TRUNCATE consent_records, phone_verifications, agenda_exceptions, appointment_access_links, notification_outbox, audit_logs,
                     appointment_status_history, appointments, patients, schedules, professional_services, professional_sites,
                     professionals, specialties, site_hours, sites, users RESTART IDENTITY CASCADE`);
     await db.query('ALTER SEQUENCE appointment_code_seq RESTART WITH 1');
@@ -147,11 +147,19 @@ async function main() {
     for (const p of PATIENTS) {
       const { rows } = await db.query(
         `INSERT INTO patients (document_type, document_number, full_name, first_names, last_names, phone, email,
-                               data_consent_at, consent_version, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7, now() - interval '20 days', 'demo', now() - interval '20 days') RETURNING id`,
+                               data_consent_at, consent_version, phone_verified_at, phone_verification_method, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7, now() - interval '20 days', 'demo', now() - interval '20 days', 'PERSONAL',
+                 now() - interval '20 days') RETURNING id`,
         [p.documentType, p.documentNumber, `${p.firstNames} ${p.lastNames}`, p.firstNames, p.lastNames, p.phone, p.email],
       );
       patients.push({ ...p, id: rows[0].id });
+      // Datos ficticios: autorización verbal registrada por el personal al crear el paciente.
+      await db.query(
+        `INSERT INTO consent_records (patient_id, consent_type, granted, text_version, channel, created_at)
+         VALUES ($1,'TRATAMIENTO_DATOS',TRUE,'demo','ADMISIONES', now() - interval '20 days'),
+                ($1,'CONTACTO_NOTIFICACIONES',TRUE,'demo','ADMISIONES', now() - interval '20 days')`,
+        [rows[0].id],
+      );
     }
 
     // Solicitudes en distintos estados, desde hace 5 días hasta dentro de 14 días.
@@ -193,19 +201,19 @@ async function main() {
       });
       const closeReason = { RECHAZADA: 'Motivo de ejemplo (dato ficticio)', CANCELADA: 'El paciente informó que no puede asistir (dato ficticio)' }[status] ?? null;
 
+      // Una de cada tres llega por el portal sin verificar el teléfono; las demás las registró el personal.
+      const fromPortal = created % 3 === 0;
       const { rows } = await db.query(
         `INSERT INTO appointments (patient_id, specialty_id, professional_id, site_id, start_at, end_at, status, channel,
-           assigned_to, cancel_reason, contact_name, contact_phone, contact_email, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'PORTAL',$8,$9,$10,$11,$12,$13,$14) RETURNING id, code`,
-        [patient.id, service.id, prof.id, siteId, slot.start, slot.end, status, status === 'PENDIENTE' ? null : responsible,
-          closeReason, `${patient.firstNames} ${patient.lastNames}`, patient.phone, patient.email, steps[0].at, steps.at(-1).at],
+           assigned_to, cancel_reason, contact_name, contact_phone, contact_email, created_at, updated_at,
+           verification, declared_consent_version)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id, code`,
+        [patient.id, service.id, prof.id, siteId, slot.start, slot.end, status, fromPortal ? 'PORTAL' : 'ADMISIONES',
+          status === 'PENDIENTE' ? null : responsible,
+          closeReason, `${patient.firstNames} ${patient.lastNames}`, patient.phone, patient.email, steps[0].at, steps.at(-1).at,
+          fromPortal ? 'SIN_VERIFICAR' : 'PERSONAL', fromPortal ? 'demo' : null],
       );
       const appt = rows[0];
-      await db.query(
-        `INSERT INTO consent_records (patient_id, appointment_id, consent_type, granted, text_version, channel, created_at)
-         VALUES ($1,$2,'TRATAMIENTO_DATOS',TRUE,'demo','PORTAL',$3), ($1,$2,'CONTACTO_NOTIFICACIONES',TRUE,'demo','PORTAL',$3)`,
-        [patient.id, appt.id, steps[0].at],
-      );
       let from = null;
       for (const step of steps) {
         const to = TO_STATUS[step.action];

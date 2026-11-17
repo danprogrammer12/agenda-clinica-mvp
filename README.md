@@ -89,9 +89,25 @@ npm test
 ```
 
 - **Unitarias (21)**: cálculo de turnos y máquina de estados. No necesitan base de datos.
-- **Integración (31)**: flujo de solicitud, disponibilidad, permisos, pacientes, enlace privado, trazabilidad y sesiones. Usan una base
+- **Integración (41)**: flujo de solicitud, disponibilidad, permisos, pacientes, enlace privado, trazabilidad y sesiones, y
+  verificación del teléfono por código (OTP) con los escenarios de suplantación del hallazgo de seguridad. Usan una base
   **desechable**: `TEST_DATABASE_URL` o un PostgreSQL temporal si está instalado `embedded-postgres`. Nunca usan
   `DATABASE_URL`. Si no hay ninguna, se omiten y el ejecutor lo dice (con `REQUIRE_INTEGRATION=true`, falla).
+
+### Verificación del teléfono y suplantación (hallazgo de seguridad 2026-11-17)
+
+Quien solo conocía el documento de un paciente podía agotar su cupo de solicitudes y dejar autorizaciones de datos a su nombre.
+Desde la migración 005:
+
+- El paciente puede verificar su teléfono con un **código de un solo uso** (WhatsApp o SMS) antes de enviar la solicitud.
+- Cada solicitud tiene un **nivel de verificación**: `PERSONAL`, `OTP_TITULAR`, `OTP_OTRO_TELEFONO` o `SIN_VERIFICAR`.
+  Solo `PERSONAL` y `OTP_TITULAR` cuentan en el cupo del paciente y registran su autorización de tratamiento de datos.
+- Lo no atribuible al titular tiene un tope propio por documento (sin importar el teléfono) y no bloquea al titular.
+- Desde el portal nadie cambia los datos de contacto ya confirmados de un paciente.
+- **Verificar un teléfono no prueba la identidad del titular**; el panel lo advierte.
+- Mientras no haya proveedor de WhatsApp o SMS, el portal no ofrece verificar: todas las solicitudes en línea quedan «sin verificar».
+
+Detalle, pruebas y limitaciones: `docs/SEGUIMIENTO.md` (Revisión de seguridad) y `docs/PENDIENTES.md`.
 
 ## 6. Usuarios de demostración
 
@@ -114,7 +130,7 @@ Pacientes ficticios: documentos `99000001` a `99000020`.
 3. **Profesionales** → crear, asociar servicios y sedes, y definir su horario semanal.
 4. **Disponibilidad** → festivos, días no laborables, ausencias.
 5. **Usuarios y permisos** → un usuario por persona.
-6. Copiar el **logotipo oficial** en `web/public/brand/` (ver `LEEME.md` en esa carpeta).
+6. Logotipo oficial: ya está en `web/public/brand/logo.png` (ver `LEEME.md` en esa carpeta para reemplazarlo o agregar la versión clara).
 
 Mientras falte algo de lo anterior, el portal no ofrece horarios y lo indica; el Inicio del panel muestra qué falta.
 
@@ -143,6 +159,7 @@ Mientras falte algo de lo anterior, el portal no ofrece horarios y lo indica; el
 | Sistema | Estado |
 |---|---|
 | WhatsApp | **No integrado.** Los eventos quedan en cola (`SIN_CANAL`); no se envía ni se simula ningún mensaje |
+| Verificación OTP (WhatsApp / SMS) | **Preparada, sin proveedor.** Adaptadores para la Cloud API de Meta y Twilio escritos pero **no probados** contra los proveedores. Sin credenciales el portal no ofrece verificar y las solicitudes quedan «sin verificar». Variables en `server/.env.example` |
 | SaludSystem12 / Infotec | **No integrado.** El personal digita la cita en SaludSystem12 y deja constancia en SALUTIS |
 
 Qué definir con INFOTEC y para WhatsApp: [`docs/PENDIENTES.md`](docs/PENDIENTES.md) §4.

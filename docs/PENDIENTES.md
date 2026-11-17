@@ -26,8 +26,8 @@ comportamiento **configurable** o **vacío**, y aquí se registra qué falta y q
 
 | Pendiente | Estado |
 |---|---|
-| **Logotipo oficial** | No recibido. El portal muestra el nombre en texto; nunca un gráfico sustituto. Copiar el archivo en `web/public/brand/` (ver `LEEME.md` allí) |
-| **Paleta** | Azul oscuro / verde / naranja definidos a partir de la descripción, **sin el logo a la vista**. Calibrar las variables de `web/src/styles.css` contra el logo |
+| **Logotipo oficial** | ✅ Recibido: `web/public/brand/logo.png` (confirmado por el usuario el 2026-11-17) |
+| **Paleta** | Azul oscuro / verde / naranja definidos antes de tener el logo. Pendiente calibrar las variables de `web/src/styles.css` contra `logo.png` |
 | **Versión del logo para fondo oscuro** | Necesaria para el pie de página si el logo no contrasta sobre azul |
 | **Tipografía institucional** | Se usa la tipografía del sistema (Segoe UI). Si existe una tipografía de marca, alojarla en el propio portal |
 
@@ -48,13 +48,18 @@ comportamiento **configurable** o **vacío**, y aquí se registra qué falta y q
 | **WhatsApp** | Preparada: cada evento queda en `notification_outbox` en estado `SIN_CANAL`. No se envía ni se simula ningún mensaje | Cuenta de WhatsApp Business Platform o BSP, número, plantillas aprobadas por Meta, política de notificaciones y recordatorios, presupuesto |
 | **SaludSystem12** | Registro **manual asistido**: el personal digita la cita en SaludSystem12 y deja constancia aquí | Con INFOTEC: mecanismo oficial (API, servicios web, archivo, HL7/FHIR), ambiente de pruebas, homologación de códigos |
 | **Infotec** | Sin integración | Mismas definiciones que la fila anterior |
-| **Correo electrónico / SMS** | Sin integración | Proveedor y política |
+| **Código de verificación (OTP)** | Lógica completa y probada con un canal de pruebas en memoria. Adaptadores para WhatsApp (Cloud API de Meta, plantilla de autenticación) y SMS (Twilio) escritos pero **no probados** contra los proveedores | Cuenta y número de WhatsApp Business o cuenta de Twilio con remitente para Colombia; plantilla de autenticación aprobada por Meta; credenciales en `server/.env`; prueba controlada con un teléfono del equipo; después `PORTAL_VERIFICATION=required` |
+| **Correo electrónico / SMS** | Sin integración (fuera del código OTP) | Proveedor y política |
 
 ## 5. Limitaciones conocidas
 
-1. **Verificado solo contra PostgreSQL local temporal** (`embedded-postgres`, 2026-11-17): las 4 migraciones y las 31 pruebas de integración pasan. Falta el proyecto Supabase exclusivo de SALUTIS y el recorrido manual del panel en navegador.
-2. **Identidad del paciente**: la consulta de estado pide código + documento, y el enlace privado pide el documento. Quien tenga ambos puede cancelar o mover una solicitud. Para producción se recomienda un código de un solo uso al teléfono registrado.
-3. **Abuso del portal**: hay límite por IP, por paciente y detección de duplicados, pero no CAPTCHA ni verificación del teléfono.
+1. **Verificado solo contra PostgreSQL local temporal** (`embedded-postgres`, 2026-11-17): las 5 migraciones y las 41 pruebas de integración pasan, y el recorrido en navegador se hizo el mismo día. Falta el proyecto Supabase exclusivo de SALUTIS.
+2. **Identidad del paciente**: la consulta de estado pide código + documento, y el enlace privado pide el documento. Quien tenga ambos puede cancelar o mover una solicitud. El hallazgo del 2026-11-17 (un tercero con solo el documento agotaba el cupo y dejaba autorizaciones a nombre del paciente) quedó **cerrado** con la migración 005: verificación del teléfono por código, nivel de verificación por solicitud y cupos separados (ver `SEGUIMIENTO.md` y `DECISIONES.md` D16). Siguen abiertos:
+   - **Verificar el teléfono no prueba la identidad.** Si el primer registro de un documento lo hace un tercero con su propio teléfono verificado, ese teléfono queda como el registrado hasta que el personal lo corrija.
+   - **Sin proveedor configurado** el portal no ofrece verificar: todas las solicitudes en línea quedan «sin verificar», con un tope de 2 activas por documento.
+   - Falta en el panel una acción para registrar la **autorización verbal** del paciente al gestionar una solicitud sin verificar.
+   - Las autorizaciones del portal anteriores a la 005 se conservan marcadas «sin evidencia de verificación».
+3. **Abuso del portal**: hay límites por IP (cortos y diarios), por documento y por teléfono, campo trampa contra robots y detección de duplicados, pero **no hay CAPTCHA** (se recomienda Cloudflare Turnstile u otro servicio que respete la privacidad).
 4. **Sin doble factor** para el personal ni bloqueo de cuenta por intentos fallidos (solo límite por IP).
 5. **El paciente no puede cambiar de sede** desde su enlace privado (sí de fecha, hora y profesional).
 6. **Cambiar el horario de una sede** no revisa los horarios de profesionales ya registrados fuera del nuevo horario.
@@ -69,5 +74,5 @@ No existen como skills instalados en este entorno `brand-guidelines`, `healthcar
 `database-design`, `software-architecture`, `qa-testing`, `accessibility` ni `deployment`. **No se simula su
 ejecución**: se aplicaron sus principios directamente en el código y quedan documentados aquí y en `ARQUITECTURA.md`.
 Sí están disponibles y pueden ejecutarse cuando se pida: revisión de seguridad (`security-audit`, `/security-review`)
-y revisión de código (`/code-review`). La auditoría de seguridad completa no se ejecutó (tiene costo y conviene
-hacerla con el sistema ya corriendo contra una base de datos).
+y revisión de código (`/code-review`). El 2026-11-17 se hizo una revisión de seguridad enfocada (resultado en
+`SEGUIMIENTO.md`); la auditoría completa no se ejecutó (tiene costo en tokens y requiere confirmación).

@@ -6,8 +6,9 @@ import bcrypt from 'bcryptjs';
 import { createApp } from '../../src/app.js';
 import { pool } from '../../src/db/pool.js';
 import { addDays, localDate } from '../../src/lib/time.js';
+import { testOtpInbox, toE164 } from '../../src/modules/integrations/otp-channels.js';
 
-export { pool, addDays, localDate };
+export { pool, addDays, localDate, testOtpInbox };
 export const PASSWORD = 'Prueba*12345';
 
 let server;
@@ -71,13 +72,16 @@ export async function login(roleKey, password = PASSWORD) {
 
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
 
+/** Celular ficticio único (los topes de códigos OTP son por teléfono). */
+export const newPhone = () => `3${String(Math.floor(Math.random() * 1e9)).padStart(9, '0')}`;
+
 /** Documento ficticio único por ejecución. */
 export const newDocument = () => `98${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
 
 export function patient(over = {}) {
   return {
     documentType: 'CC', documentNumber: newDocument(), firstNames: 'Paciente', lastNames: 'De Prueba',
-    phone: '3000000000', email: 'paciente.qa@ejemplo.test', dataConsent: true, ...over,
+    phone: newPhone(), email: 'paciente.qa@ejemplo.test', dataConsent: true, ...over,
   };
 }
 
@@ -127,3 +131,23 @@ export async function appointmentId(code) {
 
 /** Día futuro (n ≥ 1) dentro de la ventana de agendamiento. */
 export const day = (n) => addDays(localDate(), n);
+
+/** Pide un código OTP por el canal de pruebas y devuelve { verificationId, code } (el código leído de la bandeja en memoria). */
+export async function sendCode(person, channel = 'WHATSAPP') {
+  const res = await api('/public/verifications', {
+    method: 'POST', body: { documentType: person.documentType, documentNumber: person.documentNumber, phone: person.phone, channel },
+  });
+  const body = expect(res, 201);
+  return { verificationId: body.verificationId, code: testOtpInbox.last(toE164(person.phone)).code, body };
+}
+
+/** Flujo completo de verificación del teléfono: devuelve el comprobante para enviar la solicitud. */
+export async function verify(person) {
+  const { verificationId, code } = await sendCode(person);
+  return expect(await api('/public/verifications/check', { method: 'POST', body: { verificationId, code } }), 200).verificationToken;
+}
+
+/** Solicitud del portal con el teléfono verificado por OTP. */
+export async function verifiedRequest(fx, date, time, person, over = {}) {
+  return request(fx, date, time, { ...person, verificationToken: await verify(person), ...over });
+}

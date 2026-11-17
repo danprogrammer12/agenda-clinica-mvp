@@ -3,7 +3,7 @@
 // calendario administrativo → gestión por el personal autorizado.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, appointmentId, day, expect, fixture, login, patient, pool, request, slotsFor, start, stop } from './helpers.js';
+import { api, appointmentId, day, expect, fixture, login, patient, pool, request, slotsFor, start, stop, verifiedRequest } from './helpers.js';
 
 let admin;
 let recepcion;
@@ -32,8 +32,10 @@ test('la solicitud del paciente queda PENDIENTE, aparece en el calendario y NO s
   assert.equal(slots.length, 8, '08:00–12:00 en turnos de 30 minutos');
   const person = patient({ contactConsent: true });
 
-  // Pasos 1–7: el paciente envía el formulario.
-  const sent = expect(await request(fx, date, '09:00', person), 201);
+  // Pasos 1–7: el paciente verifica su teléfono con el código (OTP) y envía el formulario.
+  // (Desde la migración 005 la autorización solo se registra con verificación; ver 06-verificacion-otp.)
+  const sent = expect(await verifiedRequest(fx, date, '09:00', person), 201);
+  assert.equal(sent.verification, 'OTP_TITULAR');
   assert.match(sent.code, /^SOL-\d{6}$/);
   assert.equal(sent.status, 'PENDIENTE');
   assert.equal(sent.siteName, fx.site.name);
@@ -46,11 +48,12 @@ test('la solicitud del paciente queda PENDIENTE, aparece en el calendario y NO s
   const { rows: [row] } = await pool.query('SELECT status, channel, assigned_to, site_id FROM appointments WHERE id = $1', [id]);
   assert.deepEqual(row, { status: 'PENDIENTE', channel: 'PORTAL', assigned_to: null, site_id: fx.site.id });
   const { rows: consents } = await pool.query(
-    'SELECT consent_type, granted FROM consent_records WHERE appointment_id = $1 ORDER BY consent_type', [id],
+    `SELECT consent_type, granted, channel, (phone_verification_id IS NOT NULL) AS evidence
+       FROM consent_records WHERE appointment_id = $1 ORDER BY consent_type`, [id],
   );
   assert.deepEqual(consents, [
-    { consent_type: 'CONTACTO_NOTIFICACIONES', granted: true },
-    { consent_type: 'TRATAMIENTO_DATOS', granted: true },
+    { consent_type: 'CONTACTO_NOTIFICACIONES', granted: true, channel: 'PORTAL', evidence: true },
+    { consent_type: 'TRATAMIENTO_DATOS', granted: true, channel: 'PORTAL', evidence: true },
   ]);
   const { rows: outbox } = await pool.query('SELECT event_type, status, sent_at FROM notification_outbox WHERE appointment_id = $1', [id]);
   assert.deepEqual(outbox, [{ event_type: 'SOLICITUD_RECIBIDA', status: 'SIN_CANAL', sent_at: null }], 'sin canal configurado no se envía ni se simula nada');

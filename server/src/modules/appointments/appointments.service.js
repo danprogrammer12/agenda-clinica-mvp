@@ -7,6 +7,8 @@ import { getAvailability, assertBookableDate, reserveSlot, validateForConfirmati
 import { enqueueNotification, NotificationEvent, notificationChannelStatus } from '../integrations/notifications.service.js';
 import { saludSystem12 } from '../integrations/saludsystem12.adapter.js';
 import { activeLinkInfo, issuePatientLink } from '../patient-links/patient-links.service.js';
+import { toE164 } from '../integrations/otp-channels.js';
+import { lockVerification, markVerificationUsed } from '../verification/verification.service.js';
 import { ACTION_PERMISSION, allowedActions, BLOCKING_SQL, RELEASED_SQL, TRANSITIONS, Status, UNRESOLVED_STATUSES } from './status.js';
 
 const FINAL_SQL = "('CANCELADA','RECHAZADA','ATENDIDA')";
@@ -22,7 +24,9 @@ const SELECT_APPOINTMENT = `
          pa.document_type AS "documentType", pa.document_number AS "documentNumber",
          pa.phone, pa.email,
          a.contact_name AS "contactName", a.contact_phone AS "contactPhone", a.contact_email AS "contactEmail",
-         a.assigned_to AS "assignedTo", au.username AS "assignedUsername"
+         a.assigned_to AS "assignedTo", au.username AS "assignedUsername",
+         a.verification, a.declared_consent_version AS "declaredConsentVersion",
+         pa.phone_verified_at AS "phoneVerifiedAt", pa.phone_verification_method AS "phoneVerificationMethod"
     FROM appointments a
     JOIN patients pa ON pa.id = a.patient_id
     JOIN specialties sp ON sp.id = a.specialty_id
@@ -444,42 +448,72 @@ async function createAppointment(req, input, {
         throw badRequest('Este servicio requiere indicar el motivo de la consulta');
       }
 
-      // Paciente: un solo registro por tipo + número de documento. El INSERT ... ON CONFLICT
-      // deja la fila bloqueada, de modo que dos solicitudes simultáneas del mismo paciente
-      // se procesan una después de la otra (límite y detección de duplicados confiables).
+      // Portal: si trae comprobante de verificación del teléfono, se valida y se bloquea aquí mismo.
+      const verified = channel === 'PORTAL' && input.verificationToken
+        ? await lockVerification(db, { token: input.verificationToken, ...input })
+        : null;
+      if (channel === 'PORTAL' && !verified && config.portalVerification === 'required') {
+        throw badRequest('Verifique su teléfono con el código que le enviamos antes de enviar la solicitud.');
+      }
+
+      // Paciente: un solo registro por tipo + número de documento. El INSERT ... ON CONFLICT deja la
+      // fila bloqueada: dos solicitudes simultáneas del mismo paciente se procesan una tras otra.
+      // Un paciente nuevo creado sin verificación NO queda con autorización registrada ni teléfono confirmado.
+      const phoneMethod = channel === 'ADMISIONES' ? 'PERSONAL' : verified ? `OTP_${verified.channel}` : null;
       const { rows: patientRows } = await db.query(
         `INSERT INTO patients (document_type, document_number, full_name, first_names, last_names, phone, email,
-                               data_consent_at, consent_version)
-         VALUES ($1,$2,$3,$4,$5,$6,$7, now(), $8)
-         ON CONFLICT (document_type, document_number) DO UPDATE
-           SET data_consent_at = now(), consent_version = EXCLUDED.consent_version
-         RETURNING id, (xmax = 0) AS inserted`,
-        [input.documentType, input.documentNumber, fullName, input.firstNames, input.lastNames, input.phone, email,
-          input.consentVersion],
+                               phone_verified_at, phone_verification_method)
+         VALUES ($1,$2,$3,$4,$5,$6,$7, CASE WHEN $8::varchar IS NULL THEN NULL ELSE now() END, $8::varchar)
+         ON CONFLICT (document_type, document_number) DO UPDATE SET updated_at = patients.updated_at
+         RETURNING id, phone, phone_verified_at, (xmax = 0) AS inserted`,
+        [input.documentType, input.documentNumber, fullName, input.firstNames, input.lastNames, input.phone, email, phoneMethod],
       );
       const patient = patientRows[0];
-      // El personal habló con el paciente y puede corregir su registro; el portal público no.
-      const patientUpdated = !patient.inserted && channel === 'ADMISIONES';
+
+      // Nivel de verificación de la solicitud (estado diferenciado; ver migración 005).
+      let verification;
+      let adoptRecord = false; // el registro existente no tenía ningún dato confirmado: lo reemplaza el verificado
+      if (channel === 'ADMISIONES') verification = 'PERSONAL';
+      else if (!verified) verification = 'SIN_VERIFICAR';
+      else if (patient.inserted) verification = 'OTP_TITULAR';
+      else if (!patient.phone_verified_at) { verification = 'OTP_TITULAR'; adoptRecord = true; }
+      else verification = toE164(patient.phone) === toE164(input.phone) ? 'OTP_TITULAR' : 'OTP_OTRO_TELEFONO';
+      // Solo esta solicitud se atribuye al titular: cuenta en su cupo y registra su autorización.
+      const attributable = verification === 'PERSONAL' || verification === 'OTP_TITULAR';
+
+      // El personal habló con el paciente y puede corregir su registro. Desde el portal nadie modifica
+      // los datos de contacto ya confirmados de un paciente; solo se completa un registro que no tenía
+      // ningún dato confirmado, con el teléfono que se acaba de verificar.
+      const patientUpdated = !patient.inserted && (channel === 'ADMISIONES' || adoptRecord);
       if (patientUpdated) {
         await db.query(
-          `UPDATE patients SET full_name = $2, first_names = $3, last_names = $4, phone = $5, email = $6, updated_at = now()
+          `UPDATE patients SET full_name = $2, first_names = $3, last_names = $4, phone = $5, email = $6,
+                  phone_verified_at = now(), phone_verification_method = $7, updated_at = now()
             WHERE id = $1`,
-          [patient.id, fullName, input.firstNames, input.lastNames, input.phone, email],
+          [patient.id, fullName, input.firstNames, input.lastNames, input.phone, email, phoneMethod],
         );
       }
 
+      // Cupos separados: lo no atribuible al titular nunca consume su cupo ni bloquea sus solicitudes.
+      const bucket = attributable
+        ? "verification IN ('PERSONAL','OTP_TITULAR')"
+        : "verification IN ('SIN_VERIFICAR','OTP_OTRO_TELEFONO')";
       const { rows: activeRows } = await db.query(
         `SELECT count(*)::int AS n FROM appointments
-          WHERE patient_id = $1 AND status NOT IN ${FINAL_SQL} AND start_at > now()`,
+          WHERE patient_id = $1 AND ${bucket} AND status NOT IN ${FINAL_SQL} AND start_at > now()`,
         [patient.id],
       );
       if (publicRules) {
-        if (activeRows[0].n >= config.maxActiveRequestsPerPatient) {
+        if (attributable && activeRows[0].n >= config.maxActiveRequestsPerPatient) {
           throw conflict('Ya tiene el máximo de solicitudes activas. Comuníquese con la Clínica para gestionarlas.');
+        }
+        if (!attributable && activeRows[0].n >= config.maxUnverifiedRequestsPerDocument) {
+          throw conflict('Este documento ya tiene el máximo de solicitudes sin verificar. Verifique su teléfono con un código '
+            + 'para continuar, o comuníquese con la Clínica.');
         }
         const { rows: dup } = await db.query(
           `SELECT 1 FROM appointments
-            WHERE patient_id = $1 AND specialty_id = $2 AND status NOT IN ${FINAL_SQL}
+            WHERE patient_id = $1 AND ${bucket} AND specialty_id = $2 AND status NOT IN ${FINAL_SQL}
               AND start_at >= $3 AND start_at < $4 LIMIT 1`,
           [patient.id, specialtyId, toInstant(date, '00:00'), toInstant(addDays(date, 1), '00:00')],
         );
@@ -493,20 +527,30 @@ async function createAppointment(req, input, {
       const { rows } = await db.query(
         `INSERT INTO appointments
            (patient_id, specialty_id, professional_id, site_id, start_at, end_at, status, reason, channel, assigned_to,
-            contact_name, contact_phone, contact_email)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, code, start_at, created_at`,
+            contact_name, contact_phone, contact_email, verification, phone_verification_id, declared_consent_version)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id, code, start_at, created_at`,
         [patient.id, specialtyId, slot.professionalId, slot.siteId, slot.startAt, slot.endAt, status, input.reason || null,
-          channel, assignedTo, fullName, input.phone, email],
+          channel, assignedTo, fullName, input.phone, email, verification, verified?.id ?? null,
+          attributable ? null : input.consentVersion],
       );
       const appt = rows[0];
+      if (verified) await markVerificationUsed(db, verified.id, appt.id);
 
-      const consents = [['TRATAMIENTO_DATOS', true], ['CONTACTO_NOTIFICACIONES', Boolean(input.contactConsent)]];
-      for (const [type, granted] of consents) {
-        await db.query(
-          `INSERT INTO consent_records (patient_id, appointment_id, consent_type, granted, text_version, channel, recorded_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-          [patient.id, appt.id, type, granted, input.consentVersion, channel, userId],
-        );
+      // Autorizaciones: solo con evidencia atribuible al titular (verificación en su teléfono, o el
+      // personal que habló con él). Lo que acepta un remitente no verificado queda en la solicitud
+      // (declared_consent_version), nunca como autorización del paciente.
+      if (attributable) {
+        const consents = [['TRATAMIENTO_DATOS', true], ['CONTACTO_NOTIFICACIONES', Boolean(input.contactConsent)]];
+        for (const [type, granted] of consents) {
+          await db.query(
+            `INSERT INTO consent_records
+               (patient_id, appointment_id, consent_type, granted, text_version, channel, recorded_by, phone_verification_id, ip)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+            [patient.id, appt.id, type, granted, input.consentVersion, channel, userId, verified?.id ?? null,
+              channel === 'PORTAL' ? req.ip ?? null : null],
+          );
+        }
+        await db.query('UPDATE patients SET data_consent_at = now(), consent_version = $2 WHERE id = $1', [patient.id, input.consentVersion]);
       }
 
       await db.query(
@@ -522,8 +566,9 @@ async function createAppointment(req, input, {
       await audit(req, {
         action: auditAction, module: auditModule, entity: 'appointment', entityId: appt.code,
         detail: {
-          canal: channel, estado: status, pacienteNuevo: patient.inserted, registroPacienteActualizado: patientUpdated,
-          solicitudesActivasPrevias: activeRows[0].n, autorizaContacto: Boolean(input.contactConsent),
+          canal: channel, estado: status, verificacion: verification, pacienteNuevo: patient.inserted,
+          registroPacienteActualizado: patientUpdated, solicitudesActivasPrevias: activeRows[0].n,
+          autorizacionRegistrada: attributable, autorizaContacto: attributable && Boolean(input.contactConsent),
         },
       }, db);
       const managePath = await issuePatientLink(db, appt.id, userId);
@@ -532,6 +577,7 @@ async function createAppointment(req, input, {
         id: appt.id,
         code: appt.code,
         status,
+        verification,
         receivedAt: appt.created_at,
         date: localDate(appt.start_at),
         time: localTime(appt.start_at),

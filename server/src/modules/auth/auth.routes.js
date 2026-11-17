@@ -12,6 +12,9 @@ const router = Router();
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: process.env.NODE_ENV === 'test' ? 100_000 : 10,
+  // Solo cuentan los intentos fallidos: el personal de una sede sale por la misma IP pública
+  // y los ingresos correctos al inicio de turno no deben bloquear a sus compañeros.
+  skipSuccessfulRequests: true,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'Demasiados intentos de inicio de sesión. Intente de nuevo en unos minutos.' },

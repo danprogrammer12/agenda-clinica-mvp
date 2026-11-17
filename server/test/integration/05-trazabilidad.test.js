@@ -1,7 +1,7 @@
 // Migración 004: registros históricos de solo inserción y versión de sesión por usuario.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, appointmentId, day, expect, fixture, login, PASSWORD, pool, request, start, stop } from './helpers.js';
+import { api, appointmentId, day, expect, fixture, login, PASSWORD, patient, pool, start, stop, verifiedRequest } from './helpers.js';
 
 let admin;
 let fx;
@@ -20,7 +20,8 @@ const rejectsHistoric = (promise) => assert.rejects(promise, (err) => {
 });
 
 test('una solicitud rechazada conserva todo su historial; el historial y la auditoría no se editan ni se borran', async () => {
-  const sent = expect(await request(fx, day(9), '09:30'), 201);
+  // Solicitud verificada (OTP), para que tenga autorizaciones registradas que proteger (migración 005).
+  const sent = expect(await verifiedRequest(fx, day(9), '09:30', patient()), 201);
   const id = await appointmentId(sent.code);
   expect(await api(`/staff/appointments/${id}/reject`, { method: 'POST', cookie: admin, body: { reason: 'Prueba de trazabilidad' } }), 200);
 

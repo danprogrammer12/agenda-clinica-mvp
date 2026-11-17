@@ -83,6 +83,9 @@ if (!database) {
     NODE_ENV: 'test',
     JWT_SECRET: 'secreto-exclusivo-de-pruebas-0123456789abcdef',
     NOTIFICATION_PROVIDER: 'none',
+    // Canal OTP en memoria (solo NODE_ENV=test): el código nunca sale del proceso de pruebas.
+    OTP_TEST_PROVIDER: 'true',
+    PORTAL_VERIFICATION: 'optional',
   };
   try {
     if (run(['src/db/migrate.js'], env) !== 0) {

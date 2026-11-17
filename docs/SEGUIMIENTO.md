@@ -13,7 +13,7 @@ Portal de citas · Clínica Salud Divina de la Costa S.A.S. · Área de Sistemas
 | # | Bloqueo | Impacto | Quién lo destraba |
 |---|---|---|---|
 | B1 | 🔶 **Parcialmente destrabado (2026-11-17).** Se instaló `embedded-postgres` (dependencia de desarrollo): las pruebas usan un PostgreSQL temporal y `npm run db:local` levanta uno persistente con datos ficticios. Sigue sin existir el proyecto Supabase exclusivo de SALUTIS (el de `server/.env` ya no existe). | Migraciones y pruebas ya se ejecutan en local. Falta el entorno compartido de desarrollo en Supabase. | Sistemas: crear el proyecto Supabase exclusivo de SALUTIS (no CoreFlow ni SIZO) y entregar la cadena de conexión fuera del repositorio. |
-| B2 | **Logotipo oficial no recibido** (no llegó adjunto ni está en el repositorio). | El portal muestra el nombre en texto; la paleta es provisional. | Comunicaciones / Sistemas: entregar el archivo (`web/public/brand/logo.svg` o `.png`). |
+| B2 | ✅ **Resuelto (2026-11-17).** El usuario confirmó que `web/public/brand/logo.png` es el logotipo oficial y el portal ya lo muestra. | Queda calibrar la paleta contra el logo y conseguir una versión para fondo oscuro si hace falta. | — |
 | B3 | **Datos institucionales** sin definir (catálogo, sedes, profesionales, horarios, textos legales). | El portal queda vacío hasta que se registren desde el panel. | Ver `docs/PENDIENTES.md`. |
 
 ## Resumen por fase
@@ -21,13 +21,13 @@ Portal de citas · Clínica Salud Divina de la Costa S.A.S. · Área de Sistemas
 | Fase | Estado | Nota |
 |---|---|---|
 | 0. Diagnóstico y plan | ✅ | Este documento + `docs/ARQUITECTURA.md` |
-| 1. Landing institucional | 🔶 | Implementada y revisada en navegador (escritorio). Falta logo, datos reales y revisión en móvil |
+| 1. Landing institucional | 🔶 | Implementada y revisada en navegador (escritorio) con el logo oficial. Faltan datos reales y revisión en móvil |
 | 2. Formulario de solicitud | 🟡 | API verificada por pruebas de integración; falta el recorrido en navegador |
-| 3. Backend y modelo de datos | ✅ | Migraciones 001–004 aplicadas en PostgreSQL temporal; 31 pruebas de integración pasan (falta repetirlo en Supabase) |
+| 3. Backend y modelo de datos | ✅ | Migraciones 001–005 aplicadas en PostgreSQL temporal y en la base local con datos previos; 41 pruebas de integración pasan (falta repetirlo en Supabase) |
 | 4. Módulo administrativo | 🟡 | Compila y su API está probada; falta el recorrido manual con datos por rol |
 | 5. Agentes y automatizaciones | 🟡 | Asistente de gestión (solo lectura) y cola de notificaciones sin envío |
 | 6. Seguridad y privacidad | 🔶 | Controles técnicos implementados; textos legales y política de retención pendientes |
-| 7. Pruebas | 🔶 | 21 unitarias y 31 de integración ✅ ejecutadas y en verde. Faltan pruebas de interfaz, accesibilidad y carga |
+| 7. Pruebas | 🔶 | 21 unitarias y 41 de integración ✅ ejecutadas y en verde. Faltan pruebas de interfaz, accesibilidad y carga |
 | 8. Documentación | ✅ | README, arquitectura, decisiones, pendientes, seguimiento |
 | 9. Despliegue | ⬜ | Depende de B1 y de la definición de infraestructura |
 
@@ -44,11 +44,11 @@ Portal de citas · Clínica Salud Divina de la Costa S.A.S. · Área de Sistemas
 
 ## Fase 1 — Landing institucional
 
-Depende de: B2 (logo), B3 (datos). Archivos: `web/src/patient/Home.jsx`, `PatientLayout.jsx`, `Legal.jsx`.
+Depende de: B3 (datos). Archivos: `web/src/patient/Home.jsx`, `PatientLayout.jsx`, `Legal.jsx`.
 
 | Tarea | Estado |
 |---|---|
-| Encabezado institucional con espacio para el logo oficial (sin redibujarlo) | 🔶 falta el archivo |
+| Encabezado institucional con el logo oficial (sin redibujarlo) | ✅ `web/public/brand/logo.png`, confirmado 2026-11-17 |
 | Presentación del servicio y descripción del proceso | ✅ |
 | Servicios odontológicos **leídos del catálogo** (no escritos en el código) | 🟡 |
 | Sedes y contacto **leídos de la base de datos** | 🟡 |
@@ -60,7 +60,7 @@ Depende de: B2 (logo), B3 (datos). Archivos: `web/src/patient/Home.jsx`, `Patien
 **Criterios de aceptación**
 - [x] No presenta una solicitud como cita confirmada (lo explica en la primera pantalla).
 - [x] No muestra servicios, sedes, profesionales ni horarios inventados: si no hay datos, lo dice.
-- [ ] Muestra el logotipo oficial sin alteraciones.
+- [x] Muestra el logotipo oficial sin alteraciones.
 - [ ] Textos legales aprobados por la Clínica.
 - [ ] Revisada en móvil y tableta.
 
@@ -108,7 +108,7 @@ Archivos: `server/src/db/migrations/003_salutis.sql`, `004_preferencia_y_trazabi
 
 **Criterios de aceptación**
 - [x] Migraciones 001–004 aplican sin error sobre una base vacía *(PostgreSQL 18 temporal, UTF-8; pendiente repetir en Supabase)*.
-- [x] Las 31 pruebas de integración pasan *(2026-11-17)*.
+- [x] Las pruebas de integración pasan: 31 *(2026-11-17)* y 41 tras la migración 005.
 - [x] Las 21 pruebas unitarias pasan.
 
 **Errores encontrados y corregidos al ejecutar las pruebas (2026-11-17)**
@@ -164,7 +164,8 @@ Archivos: `web/src/staff/**`.
 | Tablas no expuestas por la Data API de Supabase (RLS + revoke) | 🟡 |
 | Aviso de privacidad, política de tratamiento, canales de derechos | ⬜ jurídico |
 | Política de retención y eliminación | ⬜ institucional |
-| Verificación de identidad del paciente (OTP) | ⬜ ver PENDIENTES |
+| Verificación del teléfono del paciente (OTP) | 🔶 implementada y probada con un canal de pruebas en memoria; falta el proveedor real (WhatsApp/SMS). Verificar el teléfono **no** prueba la identidad |
+| Revisión de seguridad enfocada (punto 5 del plan) | ✅ 2026-11-17, ver sección «Revisión de seguridad» |
 | Revisión de seguridad independiente antes de producción | ⬜ |
 
 ## Fase 7 — Pruebas
@@ -178,6 +179,7 @@ Archivos: `web/src/staff/**`.
 | Integración — permisos y seguridad | 7 | ✅ ejecutadas, pasan |
 | Integración — pacientes y enlace privado | 4 | ✅ ejecutadas, pasan |
 | Integración — trazabilidad y sesiones (004) | 2 | ✅ ejecutadas, pasan |
+| Integración — verificación OTP y suplantación (005) | 10 | ✅ ejecutadas, pasan |
 | Interfaz automatizada, accesibilidad formal, carga | — | ⬜ |
 
 ## Recorrido en navegador — 2026-11-17
@@ -207,11 +209,76 @@ Entorno: PostgreSQL local (`npm run db:local` + `npm run db:reset`, datos fictic
 - El detalle abierto en el panel lateral no se actualiza solo si otro usuario o el paciente cambian la solicitud (se actualiza al reabrirlo o tras un conflicto).
 - Falta revisar la vista móvil en un dispositivo real.
 
+## Revisión de seguridad — 2026-11-17
+
+Revisión enfocada del backend (no es una auditoría completa ni un pentest): autenticación, autorización, aislamiento en la base de datos, exposición de datos y validación. Se leyó el código de todas las rutas y se reprodujo en local, con datos ficticios, lo que necesitaba comprobación.
+
+**Sin hallazgos (controles verificados en el código)**
+- **Autenticación:** bcrypt (costo 12) con tiempo igualado si el usuario no existe; JWT HS256 con algoritmo fijo; cookie `httpOnly` + `SameSite=Strict`; `session_version` invalida sesiones al cerrar sesión o cambiar la contraseña; el usuario y sus permisos se recargan en cada petición, así que desactivar a alguien o cambiarle el rol tiene efecto inmediato.
+- **Autorización:** todas las rutas del panel exigen sesión y permiso; el rol Profesional queda limitado a su agenda en el listado, el detalle, el calendario, el tablero, las transiciones y las observaciones; no tiene `patients:read` y ve los datos del paciente enmascarados.
+- **Base de datos:** las 19 tablas tienen RLS activado sin políticas y permisos revocados a `anon`/`authenticated`: la Data API de Supabase no las expone. El backend usa el rol propietario. Todas las consultas son parametrizadas; los `UPDATE` dinámicos solo arman nombres de columna fijos.
+- **Exposición de datos:** el portal público devuelve el nombre enmascarado y nunca el id interno; la consulta de estado y el enlace privado responden igual si falla el código o el documento; el token del enlace (256 bits) solo se guarda como hash; los errores no exponen detalles internos.
+- **Validación y CSRF:** Zod en todas las entradas, cuerpo máximo de 20 KB, mutaciones solo con JSON, CORS restringido al origen configurado y CSP sin scripts externos.
+
+**Hallazgo confirmado — ✅ cerrado el 2026-11-17 (migración 005), ver «Cierre del hallazgo» más abajo**
+- **Bloqueo del cupo de un paciente desde el portal (severidad media).** Basta conocer el tipo y número de documento de un paciente (dato poco reservado) para crear 3 solicitudes a su nombre desde el portal público; con eso el paciente real recibe «Ya tiene el máximo de solicitudes activas» y no puede pedir cita en línea. Además, a su nombre quedan registradas aceptaciones de tratamiento de datos. Reproducido en local: SOL-000046 a 048 con el documento ficticio 99100001; la cuarta solicitud devolvió 409. Mitigaciones que ya existen: el registro del paciente no se sobrescribe, el personal ve la alerta «el contacto difiere del registrado» y el límite de 10 solicitudes por IP cada 15 minutos. **Solución de fondo:** verificar al paciente con un código de un solo uso enviado a su teléfono (ver `PENDIENTES.md`, limitación 2). **Mitigación intermedia posible:** contar el cupo por paciente **y** teléfono de contacto, para que un tercero con otro teléfono no agote el cupo del titular.
+
+**Cierre del hallazgo de suplantación (2026-11-17)**
+
+El usuario descartó la mitigación intermedia (cupo por documento + teléfono: un tercero podría variar el teléfono) y pidió la solución completa. Implementado:
+
+| Requisito | Cómo quedó |
+|---|---|
+| Límite por documento, sin importar el teléfono | Cupo del titular (3) y tope propio para lo no atribuible (2 por documento), ambos contados por documento |
+| Límite por IP y control contra abuso automatizado | 10 solicitudes / 15 min y 30 / día por IP; 6 envíos de código / 15 min por IP; topes de códigos por documento (5/h, 10/día) y por teléfono (5/h) en la BD; campo trampa contra robots. **Sin CAPTCHA** (pendiente) |
+| Lo no verificado no consume el cupo del paciente | Cupos separados por nivel de verificación; la detección de duplicados también se separa, para que una solicitud fraudulenta no bloquee la del titular |
+| Un tercero no modifica el contacto registrado | El portal nunca modifica un teléfono confirmado (por el personal o por código); solo el personal con `patients:manage` |
+| Estado diferenciado | `appointments.verification`: `PERSONAL`, `OTP_TITULAR`, `OTP_OTRO_TELEFONO`, `SIN_VERIFICAR`; visible en el panel con advertencias |
+| No registrar autorizaciones no validadas | `consent_records` solo para solicitudes atribuibles al titular, con la verificación que la respalda, versión del texto, fecha, canal, IP y resultado; la BD rechaza una autorización del portal sin verificación |
+| OTP | 6 dígitos, HMAC en la BD, vence en 10 min, 5 intentos, reenvío con espera y reemplazo del anterior, comprobante de un solo uso ligado a documento + teléfono, validación solo en el servidor |
+| Proveedores | Adaptadores para Meta (WhatsApp) y Twilio (SMS) escritos, **no probados**; sin credenciales el portal no ofrece verificar. Nada se simula: un rechazo del proveedor queda `NO_ENVIADA` y se informa al paciente |
+
+**Datos anteriores a la 005:** las autorizaciones del portal ya registradas (incluidas las de SOL-000046 a 048, que demostraron el hallazgo) no se borran, porque el registro es de solo inserción. El panel las muestra como «sin evidencia de verificación». La fecha de autorización vigente del paciente se borró cuando solo dependía de ellas (25 pacientes ficticios en la base local).
+
+**Pruebas que lo demuestran** (`server/test/integration/06-verificacion-otp.test.js`, 10 pruebas):
+1. Un tercero intenta tres solicitudes con el documento de otra persona: la tercera se rechaza; no cambia el registro del titular ni se le atribuyen autorizaciones.
+2. El mismo documento con diferentes teléfonos (sin verificar y verificados).
+3. El titular legítimo conserva su cupo completo aunque el tercero haya llegado primero o haya pedido el mismo servicio el mismo día.
+4. Código vencido → rechazado.
+5. Código reutilizado → rechazado; el comprobante sirve para una sola solicitud.
+6. Se supera el máximo de intentos → bloqueado aunque después se escriba bien.
+7. Reenvíos excesivos (espera, reemplazo, tope por documento).
+8. Canal no configurado o proveedor que rechaza → no se simula nada.
+9. Autorización sin la verificación requerida → no se registra (y la BD la rechaza).
+10. Cambio del teléfono de un paciente existente sin autorización → rechazado.
+
+Además se ajustaron 4 pruebas anteriores que afirmaban el comportamiento vulnerable (autorización registrada sin verificar, cupo contado con solicitudes sin verificar): 01 «la solicitud del paciente queda PENDIENTE…», 04 «un paciente no se duplica…» y «límite de solicitudes activas…», y 05 «una solicitud rechazada conserva todo su historial…» (ahora usa una solicitud verificada para tener autorizaciones que proteger).
+
+**Limitaciones que siguen abiertas**
+- Verificar un teléfono no prueba la identidad. Si el **primer** registro de un documento lo hace un tercero con su propio teléfono verificado, ese teléfono queda como el registrado; el personal lo corrige al hablar con el paciente.
+- Mientras no haya proveedor, todas las solicitudes en línea quedan «sin verificar» (tope de 2 activas por documento).
+- Una solicitud confirmada por el personal desde «sin verificar» no registra todavía la autorización verbal del paciente: falta esa acción en el panel.
+- Sin CAPTCHA.
+
+**Corregido en esta revisión**
+- El límite de inicio de sesión (10 cada 15 minutos por IP) contaba también los ingresos correctos: al inicio de turno, el personal de una sede que sale por la misma IP pública se bloqueaba entre sí. Ahora solo cuentan los intentos fallidos (`skipSuccessfulRequests`).
+- `npm audit fix` sin cambios incompatibles en `server/`: se corrigen `body-parser` (denegación de servicio con cuerpos comprimidos; alcanzable sin sesión) y `qs`. Respaldo del lockfile en `.respaldos/2026-11-17/`.
+
+**Riesgo aceptado / sin impacto alcanzable**
+- `zod` < 4.6.6 (consumo de memoria con colecciones grandes): el único arreglo es la versión 4, que cambia la API. Las rutas solo validan listas pequeñas (estados desde la query, de sesión) y el cuerpo está limitado a 20 KB. Actualizar en una tarea aparte.
+- `react-router` (redirección abierta con `\` en `<Link>`/`navigate`; deserialización en SSR): la aplicación solo navega a rutas internas fijas y no usa SSR. Actualizar a la v7 en una tarea aparte.
+
+**Requiere validar en el despliegue (no se ve en el código)**
+- **`TRUST_PROXY`:** detrás de un proxy o balanceador, si no se configura, todos los clientes comparten la IP del proxy (los límites por IP se vuelven globales y un atacante puede bloquear el ingreso de todo el personal); si se configura como `true` sin restringir, la cabecera `X-Forwarded-For` se puede falsificar y los límites se evaden. Hay que fijarlo al número exacto de saltos de proxy.
+- **Supabase:** cada migración futura debe repetir el `REVOKE` a `anon`/`authenticated` (o revocar los privilegios por defecto del esquema `public`), porque las tablas nuevas los reciben por defecto.
+
+**Limitaciones conocidas, ya documentadas en `PENDIENTES.md`:** sin doble factor ni bloqueo de cuenta por intentos (solo límite por IP); identidad del paciente basada en el documento; sin CAPTCHA.
+
 ## Próximos pasos (en orden)
 
 1. ~~Destrabar **B1** y ejecutar `npm test`~~ ✅ 2026-11-17 en PostgreSQL local (52/52). Repetir contra el proyecto Supabase de SALUTIS cuando exista.
 2. ~~Recorrido manual completo en navegador~~ ✅ 2026-11-17 (ver sección anterior). Pendiente: vista móvil.
-3. Recibir el logo (**B2**) y calibrar la paleta.
+3. ~~Recibir el logo (**B2**)~~ ✅ confirmado 2026-11-17. Falta calibrar la paleta contra el logo.
 4. Cargar datos institucionales reales (**B3**) desde el panel.
 5. Revisión jurídica de textos y definición de retención.
-6. Revisión de seguridad y plan de despliegue.
+6. ~~Revisión de seguridad enfocada~~ ✅ 2026-11-17. ~~Hallazgo de suplantación~~ ✅ cerrado con la migración 005. Pendiente: contratar y configurar el proveedor de WhatsApp o SMS para el código (y entonces `PORTAL_VERIFICATION=required`), CAPTCHA y plan de despliegue (incluido `TRUST_PROXY`).

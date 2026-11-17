@@ -64,6 +64,11 @@ Formato: decisión · motivo · consecuencia. Las más recientes arriba.
 **Decisión:** no se solicita.
 **Motivo:** principio de necesidad; el documento ya identifica al paciente.
 
+### D16. Verificación del teléfono separada del estado y de la autorización (2026-11-17)
+**Decisión:** la verificación por código (OTP) es una dimensión propia de la solicitud (`appointments.verification`), no un estado más de la máquina de estados. La autorización de tratamiento de datos se registra en `consent_records` **solo** si la solicitud es atribuible al titular: la creó el personal, o se verificó con código el teléfono que el paciente ya tenía confirmado (o el paciente es nuevo). Una solicitud sin verificar guarda en `declared_consent_version` lo que aceptó quien la envió, sin atribuírselo al paciente. La base de datos rechaza una autorización del portal sin verificación (`CHECK ... NOT VALID`: no toca los registros históricos).
+**Motivo:** cerrar el hallazgo de suplantación sin mezclar tres cosas distintas: controlar un teléfono, ser el titular y aceptar una política. El flujo de gestión (pendiente → confirmada…) no cambia para ningún nivel de verificación.
+**Consecuencias:** cupos separados (titular: `MAX_ACTIVE_REQUESTS_PER_PATIENT`; lo no atribuible: `MAX_UNVERIFIED_REQUESTS_PER_DOCUMENT`, por documento y sin importar el teléfono). Si el primer registro de un documento lo crea un tercero con su propio teléfono verificado, ese teléfono queda como el registrado: limitación documentada en PENDIENTES. `PORTAL_VERIFICATION=required` exige el código cuando haya un canal funcionando. Las autorizaciones del portal anteriores a la 005 se conservan, marcadas como «sin evidencia de verificación».
+
 ### D15. Datos de demostración claramente marcados
 **Decisión:** `db:seed` crea servicios «(ejemplo)», «Profesional Demo» y «Sede de demostración»; no corre en producción; `DEMO_MODE=true` muestra un aviso en el portal.
 **Motivo:** permite demostrar los flujos sin hacer pasar datos ficticios por el catálogo real.

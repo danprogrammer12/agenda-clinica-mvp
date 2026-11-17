@@ -46,6 +46,7 @@ router.get('/:id', requirePermission('patients:read'), asyncHandler(async (req, 
   const { rows } = await query(
     `SELECT id, document_type AS "documentType", document_number AS "documentNumber", full_name AS "fullName",
             first_names AS "firstNames", last_names AS "lastNames", phone, email,
+            phone_verified_at AS "phoneVerifiedAt", phone_verification_method AS "phoneVerificationMethod",
             created_at AS "createdAt", updated_at AS "updatedAt"
        FROM patients WHERE id = $1`,
     [id],
@@ -55,6 +56,7 @@ router.get('/:id', requirePermission('patients:read'), asyncHandler(async (req, 
     listAppointments({ patientId: id, sort: 'created', page: 1, pageSize: 100 }),
     query(
       `SELECT c.consent_type AS "consentType", c.granted, c.text_version AS "textVersion", c.channel,
+              (c.phone_verification_id IS NOT NULL) AS "phoneVerified",
               c.created_at AS "createdAt", a.code AS "appointmentCode"
          FROM consent_records c LEFT JOIN appointments a ON a.id = c.appointment_id
         WHERE c.patient_id = $1 ORDER BY c.created_at DESC, c.id DESC LIMIT 50`,
@@ -79,7 +81,11 @@ router.patch('/:id', requirePermission('patients:manage'), asyncHandler(async (r
     const sets = ['updated_at = now()'];
     const params = [id];
     const set = (col, value) => { params.push(value); sets.push(`${col} = $${params.length}`); };
-    if (body.phone !== undefined) set('phone', body.phone);
+    if (body.phone !== undefined) {
+      // Solo el personal autorizado (patients:manage) cambia el teléfono registrado: queda como confirmado por el personal.
+      set('phone', body.phone);
+      sets.push('phone_verified_at = now()', "phone_verification_method = 'PERSONAL'");
+    }
     if (body.email !== undefined) set('email', body.email || null);
     if (body.firstNames !== undefined || body.lastNames !== undefined) {
       if (body.firstNames === undefined || body.lastNames === undefined) throw badRequest('Envíe nombres y apellidos juntos');

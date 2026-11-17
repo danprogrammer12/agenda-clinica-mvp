@@ -4,22 +4,32 @@ import { z } from 'zod';
 import { config } from '../../config.js';
 import { asyncHandler, parse } from '../../lib/errors.js';
 import { createPublicRequest, lookupPublic } from '../appointments/appointments.service.js';
-import { appointmentRequestFields, dateStr, documentNumber, id, timeStr } from '../appointments/schemas.js';
+import { appointmentRequestFields, dateStr, documentNumber, documentType, id, phone, timeStr } from '../appointments/schemas.js';
 import { notificationChannelStatus } from '../integrations/notifications.service.js';
 import { cancelByLink, rescheduleByLink, viewByLink } from '../patient-links/patient-links.service.js';
+import { checkVerification, startVerification, verificationStatus } from '../verification/verification.service.js';
 
 // Portal del paciente: sin sesión. Solo puede enviar una solicitud y consultar la suya.
 const router = Router();
 
-const limiter = (limit) => rateLimit({
-  windowMs: 15 * 60 * 1000,
+const limiter = (limit, windowMs = 15 * 60 * 1000) => rateLimit({
+  windowMs,
   limit: config.env === 'test' ? 100_000 : limit, // las pruebas automatizadas no deben chocar con el límite
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'Demasiadas solicitudes desde este equipo. Intente de nuevo en unos minutos.' },
 });
 
-const requestSchema = z.object(appointmentRequestFields);
+// Campo trampa: invisible para las personas (no se muestra ni se anuncia); los programas que llenan
+// todos los campos lo completan y la petición se rechaza.
+const honeypot = { website: z.string().max(0, 'Datos inválidos').optional() };
+
+const requestSchema = z.object({
+  ...appointmentRequestFields,
+  ...honeypot,
+  // Comprobante de la verificación del teléfono (OTP). Sin él la solicitud queda SIN_VERIFICAR.
+  verificationToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Verificación inválida').optional(),
+});
 
 // Datos no sensibles que el portal necesita para presentarse correctamente.
 router.get('/config', (_req, res) => {
@@ -29,11 +39,29 @@ router.get('/config', (_req, res) => {
     bookingWindowDays: config.bookingWindowDays,
     patientChangeMinHours: config.patientChangeMinHours,
     notificationsConfigured: notificationChannelStatus().configured,
+    verification: verificationStatus(),
   });
 });
 
-router.post('/requests', limiter(10), asyncHandler(async (req, res) => {
-  const input = parse(requestSchema, req.body);
+// Verificación del teléfono con código de un solo uso. Topes por IP aquí y por documento/teléfono en la BD.
+router.post('/verifications', limiter(6), asyncHandler(async (req, res) => {
+  const input = parse(z.object({
+    documentType, documentNumber, phone, channel: z.enum(['WHATSAPP', 'SMS']), ...honeypot,
+  }), req.body);
+  res.status(201).json(await startVerification(req, input));
+}));
+
+router.post('/verifications/check', limiter(20), asyncHandler(async (req, res) => {
+  const input = parse(z.object({
+    verificationId: z.string().regex(/^[A-Za-z0-9_-]{22}$/, 'Verificación inválida'),
+    code: z.string().trim().regex(/^\d{6}$/, 'El código tiene 6 dígitos'),
+  }), req.body);
+  res.json(await checkVerification(req, input));
+}));
+
+// Además del límite corto, un tope diario por IP frena el envío automatizado sostenido.
+router.post('/requests', limiter(10), limiter(30, 24 * 60 * 60 * 1000), asyncHandler(async (req, res) => {
+  const { website: _w, ...input } = parse(requestSchema, req.body);
   const result = await createPublicRequest(req, { ...input, consentVersion: config.consentVersion });
   res.status(201).json(result);
 }));

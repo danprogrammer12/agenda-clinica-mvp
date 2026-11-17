@@ -1,7 +1,7 @@
 // Pacientes (sin duplicados, datos protegidos), citas creadas por el personal y enlace privado del paciente.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, appointmentId, day, expect, fixture, login, patient, pool, request, slotsFor, start, stop } from './helpers.js';
+import { api, appointmentId, day, expect, fixture, login, patient, pool, request, slotsFor, start, stop, verifiedRequest } from './helpers.js';
 
 let admin;
 let recepcion;
@@ -27,9 +27,10 @@ test('un paciente no se duplica y el portal no altera el registro de un paciente
   // Apellido único (solo letras) para poder buscar a este paciente por nombre sin ambigüedad.
   const lastNames = `Unico ${Array.from({ length: 10 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('')}`;
   const person = patient({ lastNames, phone: '3001110000', email: 'original.qa@ejemplo.test' });
-  const first = expect(await request(fx, day(3), '08:00', person), 201);
+  // La primera solicitud la envía el titular con su teléfono verificado (OTP): queda como su teléfono registrado.
+  const first = expect(await verifiedRequest(fx, day(3), '08:00', person), 201);
 
-  // Segunda solicitud con el mismo documento pero otro teléfono y otro nombre (posible tercero).
+  // Segunda solicitud con el mismo documento pero otro teléfono y otro nombre (posible tercero), sin verificar.
   const again = { ...person, firstNames: 'Otro', lastNames: 'Nombre', phone: '3009998888', email: 'cambiado.qa@ejemplo.test' };
   const secondReq = expect(await request(second, day(4), '08:00', { ...again, reason: 'Control' }), 201);
 
@@ -61,7 +62,8 @@ test('un paciente no se duplica y el portal no altera el registro de un paciente
   assert.deepEqual(byName.items.map((p) => p.id), [rows[0].id]);
   const record = expect(await api(`/staff/patients/${rows[0].id}`, { cookie: recepcion }), 200);
   assert.deepEqual(record.appointments.map((a) => a.code).sort(), [first.code, secondReq.code].sort());
-  assert.equal(record.consents.filter((c) => c.consentType === 'TRATAMIENTO_DATOS' && c.granted).length, 2);
+  // Solo la solicitud verificada registra autorización a nombre del paciente (antes de la 005 se registraban las dos).
+  assert.equal(record.consents.filter((c) => c.consentType === 'TRATAMIENTO_DATOS' && c.granted).length, 1);
 
   // Actualización permitida: nombres y contacto. Queda auditada sin copiar los valores a la bitácora.
   const patch = (body) => api(`/staff/patients/${rows[0].id}`, { method: 'PATCH', cookie: recepcion, body });
@@ -83,12 +85,13 @@ test('un paciente no se duplica y el portal no altera el registro de un paciente
 });
 
 test('límite de solicitudes activas del portal y motivo obligatorio', async () => {
+  // El cupo del titular (3) cuenta sus solicitudes verificadas en su teléfono (ver 06-verificacion-otp).
   const person = patient();
   expect(await request(second, day(5), '09:00', person), 400); // este servicio exige motivo
-  expect(await request(second, day(5), '09:00', { ...person, reason: 'Primera vez' }), 201);
-  expect(await request(fx, day(5), '10:00', person), 201);
-  expect(await request(fx, day(6), '10:00', person), 201);
-  const fourth = await request(fx, day(7), '10:00', person);
+  expect(await verifiedRequest(second, day(5), '09:00', person, { reason: 'Primera vez' }), 201);
+  expect(await verifiedRequest(fx, day(5), '10:00', person), 201);
+  expect(await verifiedRequest(fx, day(6), '10:00', person), 201);
+  const fourth = await verifiedRequest(fx, day(7), '10:00', person);
   assert.equal(fourth.status, 409);
   assert.match(fourth.body.error, /máximo de solicitudes activas/);
 });
