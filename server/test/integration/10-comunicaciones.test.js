@@ -470,7 +470,10 @@ test('webhook de Meta: un mensaje entrante se guarda una sola vez para la atenci
   assert.equal((await metaPost(payload)).status, 200);
   const { rows } = await pool.query("SELECT event_type, applied, payload FROM communication_events WHERE event_id = $1", [messageId]);
   assert.equal(rows.length, 1);
-  assert.deepEqual([rows[0].event_type, rows[0].applied, rows[0].payload.text], ['ENTRANTE', false, 'Hola, quiero una cita']);
+  // Desde la fase 5 el mensaje se atiende al llegar: queda aplicado y guardado en su conversación (una sola vez).
+  assert.deepEqual([rows[0].event_type, rows[0].applied, rows[0].payload.text], ['ENTRANTE', true, 'Hola, quiero una cita']);
+  const { rows: msgs } = await pool.query("SELECT body FROM conversation_messages WHERE provider_message_id = $1", [messageId]);
+  assert.deepEqual(msgs.map((m) => m.body), ['Hola, quiero una cita']);
   assert.equal((await metaPost({ object: 'otro' })).status, 200, 'estructura inesperada con firma válida: se ignora');
   const bad = '{no-json';
   assert.equal((await post('meta', bad, { 'Content-Type': 'application/json', 'X-Hub-Signature-256': metaSig(bad) })).status, 400);

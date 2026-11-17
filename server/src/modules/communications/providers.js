@@ -78,6 +78,25 @@ export async function metaSendTemplate({ to, name, language, components = [] }) 
   return { provider: 'meta-whatsapp', messageId, response: safeResponse(data) };
 }
 
+/**
+ * Mensaje de texto libre. Meta solo lo permite dentro de las 24 horas siguientes al último mensaje DEL PACIENTE
+ * (ventana de servicio); fuera de ella solo se pueden enviar plantillas aprobadas. La ventana se controla antes de llamar.
+ */
+export async function metaSendText({ to, body }) {
+  const w = config.whatsapp;
+  const { res, data } = await call('meta-whatsapp', `${w.apiBase}/${w.apiVersion}/${w.phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${w.accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp', recipient_type: 'individual', to: to.replace(/^\+/, ''),
+      type: 'text', text: { preview_url: false, body },
+    }),
+  });
+  const messageId = data?.messages?.[0]?.id;
+  if (!res.ok || !messageId) throw failure('meta-whatsapp', res, data);
+  return { provider: 'meta-whatsapp', messageId, response: safeResponse(data) };
+}
+
 // ---------------------------------------------------------------- Twilio (SMS)
 
 export async function twilioSendSms({ to, body }) {

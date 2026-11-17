@@ -394,6 +394,25 @@ clave foránea a `users`). Se quitó esa dependencia; lo detectó la prueba de i
 
 **Pruebas al cierre de la fase 4:** 37 unitarias, 91 de integración y 12 de interfaz en verde.
 
+## Plan maestro — Fase 5: WhatsApp con atención humana (EN CURSO, pausada el 2026-11-17)
+
+| Entregable | Estado |
+|---|---|
+| Migración 009: conversaciones, mensajes, permisos `conversations:read/reply` | Implementado |
+| Mensajes entrantes (webhook de Meta → conversación, sin duplicados, ventana de 24 h, asociación al paciente solo si el teléfono confirmado coincide con UNO) | Implementado · cubierto por la prueba 10 (entrada y guardado) |
+| Menú automático controlado, sin IA y solo con datos de la BD (servicios, sedes, enlace al portal, asesor); BAJA/ALTA; a un asesor tras dos mensajes no entendidos | Implementado · **sin pruebas propias todavía** |
+| Respuestas con texto libre solo dentro de la ventana de 24 h, por la cola (reintentos y estados reales) | Implementado · **sin pruebas propias todavía** |
+| API de la bandeja: listar, ver (auditado), tomar, responder, devolver al asistente, cerrar | Implementado · **sin pruebas propias todavía** |
+| Pantalla de la bandeja en el panel | **Pendiente** |
+| Pruebas de integración (`12-conversaciones`) y de interfaz de la fase 5 | **Pendiente** |
+
+**Para retomar:** escribir `server/test/integration/12-conversaciones.test.js` (entrada firmada por el webhook de Meta con servidor
+simulado, menú, duplicados, BAJA/ALTA, asociación de paciente, permisos, tomar/responder/devolver/cerrar, ventana vencida), la
+pantalla `web/src/staff/Conversations.jsx` (lista + hilo en panel lateral) con su prueba e2e, documentar y cerrar la fase 5 con su
+commit. Después: fases 6 (agente con OpenAI), 7, 8 y 9 según `docs/DIAGNOSTICO-Y-PLAN.md`.
+
+**Pruebas en el momento de la pausa:** 37 unitarias y 91 de integración en verde (las existentes; las de la fase 5 aún no existen).
+
 ## Próximos pasos (en orden)
 
 1. ~~Destrabar **B1** y ejecutar `npm test`~~ ✅ 2026-11-17 en PostgreSQL local (52/52). Repetir contra el proyecto Supabase de SALUTIS cuando exista.

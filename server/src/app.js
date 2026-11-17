@@ -17,6 +17,7 @@ import patientRoutes from './modules/patients/patients.routes.js';
 import catalogAdminRoutes from './modules/catalog/catalog-admin.routes.js';
 import webhookRoutes from './modules/communications/webhooks.js';
 import communicationRoutes from './modules/communications/communications.routes.js';
+import conversationRoutes from './modules/conversations/conversations.routes.js';
 
 // Webhooks de proveedores (Meta, Twilio, Resend): cada ruta lee el cuerpo CRUDO y valida la firma del proveedor antes
 // de interpretarlo; por eso van antes del analizador JSON general y fuera de la regla «toda mutación es JSON»
@@ -94,6 +95,7 @@ export function createApp() {
   app.use('/api/staff/patients', patientRoutes);
   app.use('/api/staff/catalog', catalogAdminRoutes);
   app.use('/api/staff/communications', communicationRoutes);
+  app.use('/api/staff/conversations', conversationRoutes);
   app.use('/api/staff', appointmentRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Ruta no encontrada')));

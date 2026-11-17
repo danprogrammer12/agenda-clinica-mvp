@@ -4,8 +4,9 @@ import { HttpError } from '../../lib/errors.js';
 import { localDate, localTime } from '../../lib/time.js';
 import { log } from '../../lib/logger.js';
 import { toE164 } from '../integrations/otp-channels.js';
+import { processInbound } from '../conversations/inbound.service.js';
 import { reconcile } from './delivery.service.js';
-import { channelConfigured, metaSendTemplate, ProviderError, resendSendEmail, twilioSendSms } from './providers.js';
+import { channelConfigured, metaSendTemplate, metaSendText, ProviderError, resendSendEmail, twilioSendSms } from './providers.js';
 import { getSettings, inQuietHours } from './settings.service.js';
 import { formatDateEs, formatTimeEs, renderEmailHtml, renderText } from './templates.js';
 
@@ -164,6 +165,23 @@ async function deliver(row) {
   if (!channelConfigured(row.channel)) {
     return { outcome: 'SIN_CANAL', error: 'El canal ya no está configurado' };
   }
+  // Respuestas de una conversación iniciada por el paciente: no son notificaciones (no exigen la autorización de contacto),
+  // pero solo pueden ir con texto libre dentro de la ventana de 24 h del último mensaje del paciente.
+  if (row.kind === 'CONVERSACION') {
+    const { rows: [cv] } = await query(
+      `SELECT c.window_expires_at FROM conversation_messages m JOIN conversations c ON c.id = m.conversation_id WHERE m.communication_id = $1`, [row.id],
+    );
+    if (!cv?.window_expires_at || new Date(cv.window_expires_at) <= new Date()) {
+      return { outcome: 'OMITIDO', error: 'La ventana de 24 horas venció: solo se pueden enviar plantillas' };
+    }
+    try {
+      return { outcome: 'ENVIADO', sent: await metaSendText({ to: row.recipient, body: row.body }) };
+    } catch (err) {
+      if (err instanceof ProviderError) return { outcome: 'ERROR', error: err.message, retryable: err.retryable, response: err.response, provider: err.provider };
+      log.error('comunicacion_error_inesperado', { id: row.id, error: err });
+      return { outcome: 'ERROR', error: 'Error interno al enviar', retryable: true };
+    }
+  }
   // Se vuelve a comprobar al enviar: la autorización pudo retirarse o el destinatario darse de baja mientras estaba en cola.
   if (!(await contactAuthorized({ query }, row.patient_id))) return { outcome: 'OMITIDO', error: 'El paciente ya no tiene autorización de contacto' };
   if (await optedOut({ query }, row.channel, row.recipient)) return { outcome: 'OMITIDO', error: 'El destinatario pidió no recibir mensajes por este canal' };
@@ -298,9 +316,10 @@ export async function scheduleReminders({ now = new Date() } = {}) {
   return { scheduled, quiet: false };
 }
 
-/** Una vuelta del procesador: recordatorios + cola. */
+/** Una vuelta del procesador: mensajes entrantes, recordatorios y cola de salida. */
 export async function runOnce() {
+  const inbound = await processInbound();
   const reminders = await scheduleReminders();
   const queue = await processQueue();
-  return { reminders, queue };
+  return { inbound, reminders, queue };
 }

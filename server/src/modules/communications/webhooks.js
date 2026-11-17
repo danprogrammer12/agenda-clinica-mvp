@@ -5,6 +5,7 @@ import { HttpError } from '../../lib/errors.js';
 import { limiter } from '../../lib/rate-limit.js';
 import { log } from '../../lib/logger.js';
 import { applyEvent, recordEvent } from './delivery.service.js';
+import { processInbound } from '../conversations/inbound.service.js';
 import { verifyMetaSignature, verifySvixSignature, verifyTwilioSignature } from './signatures.js';
 
 /**
@@ -89,6 +90,8 @@ router.post('/meta', raw, badSignatures, async (req, res, next) => {
     try { payload = JSON.parse(body.toString('utf8')); } catch { throw new HttpError(400, 'JSON inválido'); }
     const fresh = await ingest(metaEvents(payload));
     log.info('webhook_meta', { eventos_nuevos: fresh });
+    // Los mensajes entrantes se atienden enseguida; si falla, el procesador en segundo plano los retoma.
+    if (fresh) await processInbound().catch((err) => log.error('conversaciones_entrantes_fallidas', { error: err }));
     res.json({ ok: true });
   } catch (err) { next(err); }
 });
