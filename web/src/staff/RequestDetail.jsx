@@ -249,7 +249,15 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
         <PatientLinkPanel appt={a} canManage={manage} initialPath={!embedded ? location.state?.managePath : null} onChanged={load} />
 
         <section className="panel span-2">
-          <h2>Notificaciones al paciente</h2>
+          <div className="panel-head">
+            <h2>Notificaciones al paciente</h2>
+            {can('communications:read') && (
+              <div className="row-actions">
+                <Link className="btn btn-ghost btn-sm" to={`${BASE}/comunicaciones?appointmentId=${a.id}`}>Ver en el centro</Link>
+                {can('communications:send') && <Link className="btn btn-ghost btn-sm" to={`${BASE}/comunicaciones?appointmentId=${a.id}&nuevo=${a.id}`}>Enviar mensaje</Link>}
+              </div>
+            )}
+          </div>
           {!a.notificationChannel.configured && (
             <p className="muted small">No hay un canal de notificaciones configurado: estos eventos quedaron registrados, pero no se envió ningún mensaje.</p>
           )}

@@ -371,6 +371,29 @@ con proveedor está probada contra el proveedor real.**
 
 **Pruebas al cierre de la fase 3:** 37 unitarias y 84 de integración en verde; 8 de interfaz en verde.
 
+## Plan maestro — Fase 4: Centro de comunicaciones (2026-11-17)
+
+Pantalla del panel (`/admisiones/comunicaciones`) y su API. Los mensajes **reales** requieren las cuentas de los proveedores (fase 3,
+`docs/INTEGRACIONES.md`); sin ellas, el centro muestra la verdad: «sin canal» y rechaza los envíos con el motivo.
+
+| Entregable | Estado | Evidencia |
+|---|---|---|
+| Historial con filtros (canal, estado, origen, fechas, solicitud, paciente, búsqueda por código/nombre/documento), paginación y resumen de 7 días | Implementado | Pruebas 11 + e2e |
+| Detalle: texto exacto, intentos, próximo reintento, id y respuesta del proveedor, eventos de entrega; el destinatario se enmascara en el listado y el detalle completo queda en la bitácora | Implementado | Pruebas 11 + e2e |
+| Envío manual (WhatsApp, correo, SMS) con plantilla, solo a pacientes con autorización de contacto; mismas reglas que los automáticos; rechazo con motivo y sin guardar nada; idempotente | Implementado | Pruebas 11 + e2e |
+| Reintento de mensajes fallidos o sin canal (el procesador vuelve a comprobar la autorización) | Implementado | Pruebas 11 |
+| Historial de notificaciones automáticas (mismo listado, origen «Automática» o «Recordatorio») y por solicitud (enlaces desde el detalle de la cita) | Implementado | Pruebas 11 |
+| Plantillas: edición validada (variables permitidas, asunto solo en correo, largo del SMS), versión, y la aprobación de Meta se pierde si cambia el texto | Implementado | Pruebas 11 + e2e |
+| Ajustes: canales automáticos, horas de recordatorio y horas de silencio | Implementado | Pruebas 11 + e2e |
+| Permisos: `communications:read` (Administrador, Coordinador, Admisionista), `:send` (igual), `:manage` (Administrador y Coordinador); Profesional y Consulta no acceden | Implementado | Pruebas 11 (matriz por rol) + e2e |
+| Auditoría: envíos, rechazos, reintentos, cambios de plantillas y ajustes, y consulta del detalle | Implementado | Pruebas 11 |
+| Interfaz coherente con la identidad visual y utilizable en móvil | Implementado · revisada en emulación (Pixel 7), no en un teléfono físico | e2e móvil |
+
+**Hallazgo corregido:** el script de datos de demostración (`db:reset`) vaciaba también las plantillas y los ajustes (borrado en cascada por la
+clave foránea a `users`). Se quitó esa dependencia; lo detectó la prueba de interfaz.
+
+**Pruebas al cierre de la fase 4:** 37 unitarias, 91 de integración y 12 de interfaz en verde.
+
 ## Próximos pasos (en orden)
 
 1. ~~Destrabar **B1** y ejecutar `npm test`~~ ✅ 2026-11-17 en PostgreSQL local (52/52). Repetir contra el proyecto Supabase de SALUTIS cuando exista.

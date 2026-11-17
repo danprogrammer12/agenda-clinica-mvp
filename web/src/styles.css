@@ -485,3 +485,20 @@ input[type=checkbox], input[type=radio] { width: 1.05rem; height: 1.05rem; paddi
 .steps-list { padding-left: 1.2rem; }
 .steps-list li { margin-bottom: .5rem; }
 .secret-key { font-size: 1.05rem; letter-spacing: .04em; }
+
+/* Centro de comunicaciones */
+.tabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin-bottom: 1rem; overflow-x: auto; }
+.tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: .6rem 1rem; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.tab:hover { color: var(--navy); }
+.tab.active { color: var(--navy); border-bottom-color: var(--navy); }
+.chip { cursor: pointer; font: inherit; font-size: .82rem; }
+.inline-field { display: inline-flex; gap: .35rem; align-items: center; font-size: .88rem; color: var(--muted); }
+.inline-field input { width: auto; }
+.message-text { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: .7rem .85rem; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: .25rem 0 1rem; }
+.message-text.small { font-size: .82rem; }
+.pick-list { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .35rem; }
+.pick-list .btn { text-align: left; margin: 0; }
+.template-text { max-width: 420px; font-size: .88rem; white-space: pre-wrap; }
+fieldset.plain { border: 0; padding: 0; margin: 0 0 .75rem; }
+fieldset.plain legend { font-weight: 600; padding: 0; margin-bottom: .25rem; }
+.panel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; align-items: start; }

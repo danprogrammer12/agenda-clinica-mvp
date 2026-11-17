@@ -8,14 +8,14 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body, params } = {}) {
+export async function api(path, { method = 'GET', body, params, headers: extraHeaders } = {}) {
   const qs = params
     ? '?' + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''))
     : '';
   const res = await fetch(`/api${path}${qs}`, {
     method,
     credentials: 'same-origin',
-    headers: body !== undefined || method !== 'GET' ? { 'Content-Type': 'application/json' } : {},
+    headers: { ...(body !== undefined || method !== 'GET' ? { 'Content-Type': 'application/json' } : {}), ...extraHeaders },
     body: body !== undefined ? JSON.stringify(body) : method !== 'GET' ? '{}' : undefined,
   });
   if (res.status === 204) return null;

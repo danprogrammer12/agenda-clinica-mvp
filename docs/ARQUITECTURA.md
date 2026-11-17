@@ -227,6 +227,8 @@ Base `/api`. Todas las mutaciones exigen `Content-Type: application/json`. Error
 | `POST /public/requests/lookup` | Consultar estado (código + documento) |
 | `POST /public/manage/{view,reschedule,cancel}` | Enlace privado (token + documento) |
 
+**Centro de comunicaciones** (`/staff/communications`): `GET /` (historial) · `GET /:id` · `POST /` (envío manual) · `POST /:id/retry` · `GET|PATCH /templates` · `GET|PUT /settings` — permisos `communications:read|send|manage`
+
 **Webhooks de proveedores** (cuerpo crudo y firma validada; sin sesión): `GET/POST /webhooks/meta` · `POST /webhooks/twilio` · `POST /webhooks/resend`
 
 **Sesión**: `POST /auth/login` · `POST /auth/logout` · `GET /auth/me`

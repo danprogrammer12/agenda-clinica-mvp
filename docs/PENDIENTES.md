@@ -51,6 +51,17 @@ comportamiento **configurable** o **vacío**, y aquí se registra qué falta y q
 | **Código de verificación (OTP)** | Lógica completa y probada con un canal de pruebas en memoria. Adaptadores para WhatsApp (Cloud API de Meta, plantilla de autenticación) y SMS (Twilio) escritos pero **no probados** contra los proveedores | Cuenta y número de WhatsApp Business o cuenta de Twilio con remitente para Colombia; plantilla de autenticación aprobada por Meta; credenciales en `server/.env`; prueba controlada con un teléfono del equipo; después `PORTAL_VERIFICATION=required` |
 | **Correo electrónico / SMS** | Sin integración (fuera del código OTP) | Proveedor y política |
 
+## 4b. Comunicaciones: lo que falta de configuración externa
+
+Todo el código de WhatsApp, SMS y correo existe y está probado contra servidores simulados; **falta lo que solo ustedes pueden aportar**
+(detalle por proveedor en `docs/INTEGRACIONES.md`):
+
+1. Cuentas, números, dominio verificado y credenciales de Meta, Twilio y Resend (y la viabilidad y el costo del SMS en Colombia).
+2. Plantillas de WhatsApp aprobadas por Meta (nombre aprobado registrado en el centro de comunicaciones).
+3. Una prueba controlada de punta a punta por proveedor en staging, anotada en «Registro de pruebas reales».
+4. Definir con la Clínica los textos finales de las plantillas, los canales automáticos y las horas de recordatorio y de silencio.
+5. Definir el procedimiento de bajas: hoy solo se registran por queja del correo; la baja por respuesta del paciente («BAJA»/«STOP») llega con la fase 5.
+
 ## 5. Limitaciones conocidas
 
 1. **Verificado solo contra PostgreSQL local temporal** (`embedded-postgres`, 2026-11-17): las 5 migraciones y las 41 pruebas de integración pasan, y el recorrido en navegador se hizo el mismo día. Falta el proyecto Supabase exclusivo de SALUTIS.

@@ -79,7 +79,7 @@ CREATE TABLE message_templates (
   provider_approved      BOOLEAN      NOT NULL DEFAULT FALSE,
   active                 BOOLEAN      NOT NULL DEFAULT TRUE,
   version                INT          NOT NULL DEFAULT 1,
-  updated_by             INT REFERENCES users(id),
+  updated_by             INT,                                -- id del usuario (sin clave foránea: los datos de arranque no deben borrarse al reiniciar los usuarios de demostración)
   updated_at             TIMESTAMPTZ  NOT NULL DEFAULT now(),
   CONSTRAINT message_templates_unique UNIQUE (code, channel, language)
 );
@@ -123,7 +123,7 @@ CREATE TABLE communication_optouts (
 CREATE TABLE settings (
   key        VARCHAR(60) PRIMARY KEY,
   value      JSONB       NOT NULL,
-  updated_by INT REFERENCES users(id),
+  updated_by INT,                                           -- id del usuario (sin clave foránea, igual que en message_templates)
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 INSERT INTO settings (key, value) VALUES

@@ -20,6 +20,12 @@ test('capturas móviles del portal y del panel', async ({ page }) => {
   await page.getByRole('link', { name: 'Calendario', exact: true }).click();
   await page.waitForTimeout(800);
   await shot(page, 'panel-calendario');
+  await page.goto('/admisiones/comunicaciones');
+  await page.locator('tr.clickable').first().waitFor();
+  await shot(page, 'panel-comunicaciones');
+  await page.locator('tr.clickable').first().click();
+  await page.waitForTimeout(500);
+  await shot(page, 'panel-comunicacion-detalle');
   await page.goto('/admisiones/solicitudes');
   await page.locator('tr.clickable').first().click();
   await page.waitForTimeout(500);

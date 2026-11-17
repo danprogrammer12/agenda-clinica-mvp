@@ -1,5 +1,6 @@
 import { config } from '../../config.js';
 import { query, withTransaction } from '../../db/pool.js';
+import { HttpError } from '../../lib/errors.js';
 import { localDate, localTime } from '../../lib/time.js';
 import { log } from '../../lib/logger.js';
 import { toE164 } from '../integrations/otp-channels.js';
@@ -52,67 +53,109 @@ function recipientFor(channel, { phone, email }) {
   return toE164(phone);
 }
 
-// ---------------------------------------------------------------- crear mensajes a partir de un evento
+// ---------------------------------------------------------------- crear mensajes (automáticos y manuales)
 
-/**
- * Crea los mensajes de un evento de una cita. Se llama con `db` (el cliente de la transacción del cambio de estado).
- * Devuelve los mensajes creados ({ id, channel, status, reason }). Un evento repetido (misma clave) no crea otro.
- */
-export async function enqueueEvent(db, { appointmentId, eventType, kind = 'AUTOMATICA', discriminator = null, createdBy = null }) {
+/** Datos de la cita y del paciente que necesitan todos los mensajes de una cita. */
+async function loadContext(db, appointmentId) {
   const { rows: [a] } = await db.query(
     `SELECT a.id, a.code, a.patient_id, a.start_at, a.contact_phone, a.contact_email, si.name AS site
        FROM appointments a JOIN sites si ON si.id = a.site_id WHERE a.id = $1`,
     [appointmentId],
   );
-  if (!a) return [];
-  const settings = await getSettings(db);
-  const authorized = await contactAuthorized(db, a.patient_id);
-  const variables = {
-    code: a.code, date: formatDateEs(localDate(a.start_at)), time: formatTimeEs(localTime(a.start_at)), site: a.site,
+  if (!a) return null;
+  return {
+    appointment: a,
+    authorized: await contactAuthorized(db, a.patient_id),
+    variables: { code: a.code, date: formatDateEs(localDate(a.start_at)), time: formatTimeEs(localTime(a.start_at)), site: a.site },
   };
-  const disc = discriminator ?? String(new Date(a.start_at).getTime());
-  const created = [];
+}
 
-  for (const channel of settings.auto_channels) {
-    const recipient = recipientFor(channel, { phone: a.contact_phone, email: a.contact_email });
-    const { rows: [tpl] } = await db.query(
-      "SELECT * FROM message_templates WHERE code = $1 AND channel = $2 AND language = 'es' AND active", [eventType, channel],
-    );
+/**
+ * Decide qué pasaría con un mensaje de esta plantilla por este canal, SIN guardar nada. Es la única fuente de las
+ * reglas (destinatario, autorización, baja, plantilla, canal configurado) para los mensajes automáticos y los manuales.
+ */
+async function decide(db, ctx, channel, templateCode) {
+  const a = ctx.appointment;
+  const recipient = recipientFor(channel, { phone: a.contact_phone, email: a.contact_email });
+  const { rows: [tpl] } = await db.query(
+    "SELECT * FROM message_templates WHERE code = $1 AND channel = $2 AND language = 'es' AND active", [templateCode, channel],
+  );
+  let status = 'PENDIENTE';
+  let reason = null;
+  if (!recipient) { status = 'OMITIDO'; reason = channel === 'EMAIL' ? 'La solicitud no tiene un correo válido' : 'La solicitud no tiene un teléfono válido'; }
+  else if (!ctx.authorized) { status = 'OMITIDO'; reason = 'El paciente no tiene autorización de contacto registrada'; }
+  else if (await optedOut(db, channel, recipient)) { status = 'OMITIDO'; reason = 'El destinatario pidió no recibir mensajes por este canal'; }
+  else if (!tpl) { status = 'OMITIDO'; reason = 'No hay una plantilla activa para este evento y canal'; }
+  else if (!channelConfigured(channel)) { status = 'SIN_CANAL'; reason = 'El canal no está configurado: no se envió ningún mensaje'; }
 
-    let status = 'PENDIENTE';
-    let reason = null;
-    if (!recipient) { status = 'OMITIDO'; reason = channel === 'EMAIL' ? 'La solicitud no tiene un correo válido' : 'La solicitud no tiene un teléfono válido'; }
-    else if (!authorized) { status = 'OMITIDO'; reason = 'El paciente no tiene autorización de contacto registrada'; }
-    else if (await optedOut(db, channel, recipient)) { status = 'OMITIDO'; reason = 'El destinatario pidió no recibir mensajes por este canal'; }
-    else if (!tpl) { status = 'OMITIDO'; reason = 'No hay una plantilla activa para este evento y canal'; }
-    else if (!channelConfigured(channel)) { status = 'SIN_CANAL'; reason = 'El canal no está configurado: no se envió ningún mensaje'; }
-
-    let body = tpl ? '' : `(${eventType})`;
-    let subject = null;
-    if (tpl) {
-      try {
-        body = renderText(tpl.body, variables);
-        subject = tpl.subject ? renderText(tpl.subject, variables) : null;
-      } catch (err) {
-        status = 'OMITIDO';
-        reason = err.message;
-        body = `(${eventType})`;
-      }
+  let body = `(${templateCode})`;
+  let subject = null;
+  if (tpl) {
+    try {
+      body = renderText(tpl.body, ctx.variables);
+      subject = tpl.subject ? renderText(tpl.subject, ctx.variables) : null;
+    } catch (err) {
+      status = 'OMITIDO';
+      reason = err.message;
+      body = `(${templateCode})`;
     }
+  }
+  return {
+    status, reason, recipient, tpl, body, subject,
+    html: channel === 'EMAIL' && tpl && status !== 'OMITIDO' ? renderEmailHtml(body) : null,
+  };
+}
+
+async function insertMessage(db, ctx, channel, d, { eventType, kind, key, createdBy }) {
+  const { rows } = await db.query(
+    `INSERT INTO communications
+       (channel, kind, event_type, patient_id, appointment_id, recipient, template_code, template_version, variables,
+        subject, body, body_html, status, max_attempts, last_error, idempotency_key, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+     ON CONFLICT (idempotency_key) DO NOTHING RETURNING id, channel, status`,
+    [channel, kind, eventType, ctx.appointment.patient_id, ctx.appointment.id, d.recipient ?? '(sin destinatario)', d.tpl?.code ?? null,
+      d.tpl?.version ?? null, JSON.stringify(ctx.variables), d.subject, d.body, d.html, d.status, config.comms.maxAttempts, d.reason, key, createdBy],
+  );
+  return rows[0] ? { ...rows[0], reason: d.reason } : null;
+}
+
+/**
+ * Crea los mensajes de un evento de una cita (uno por canal automático). Se llama con `db` (el cliente de la transacción
+ * del cambio de estado). Devuelve los mensajes creados ({ id, channel, status, reason }). Un evento repetido (misma
+ * clave) no crea otro.
+ */
+export async function enqueueEvent(db, { appointmentId, eventType, kind = 'AUTOMATICA', discriminator = null, createdBy = null }) {
+  const ctx = await loadContext(db, appointmentId);
+  if (!ctx) return [];
+  const settings = await getSettings(db);
+  const disc = discriminator ?? String(new Date(ctx.appointment.start_at).getTime());
+  const created = [];
+  for (const channel of settings.auto_channels) {
+    const d = await decide(db, ctx, channel, eventType);
     const key = `${kind === 'RECORDATORIO' ? 'REM' : 'EV'}:${eventType}:${appointmentId}:${channel}:${disc}`;
-    const { rows } = await db.query(
-      `INSERT INTO communications
-         (channel, kind, event_type, patient_id, appointment_id, recipient, template_code, template_version, variables,
-          subject, body, body_html, status, max_attempts, last_error, idempotency_key, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
-       ON CONFLICT (idempotency_key) DO NOTHING RETURNING id, channel, status`,
-      [channel, kind, eventType, a.patient_id, appointmentId, recipient ?? '(sin destinatario)', tpl?.code ?? null, tpl?.version ?? null,
-        JSON.stringify(variables), subject, body, channel === 'EMAIL' && tpl ? renderEmailHtml(body) : null, status,
-        config.comms.maxAttempts, reason, key, createdBy],
-    );
-    if (rows[0]) created.push({ ...rows[0], reason });
+    const row = await insertMessage(db, ctx, channel, d, { eventType, kind, key, createdBy });
+    if (row) created.push(row);
   }
   return created;
+}
+
+/**
+ * Mensaje manual desde el centro de comunicaciones: una plantilla, un canal, una cita. Aplica las MISMAS reglas que los
+ * automáticos; si no se puede enviar, lanza 409 con el motivo y NO guarda nada. Idempotente por `key`.
+ */
+export async function enqueueManual(db, { appointmentId, channel, templateCode, key, userId }) {
+  const ctx = await loadContext(db, appointmentId);
+  if (!ctx) throw new HttpError(404, 'Solicitud no encontrada');
+  const idempotencyKey = `MAN:${key}`;
+  const { rows: [existing] } = await db.query('SELECT id, channel, status FROM communications WHERE idempotency_key = $1', [idempotencyKey]);
+  if (existing) return { ...existing, replayed: true };
+  const d = await decide(db, ctx, channel, templateCode);
+  if (d.status !== 'PENDIENTE') {
+    const err = new HttpError(409, d.reason ?? 'No se puede enviar este mensaje');
+    err.code = d.status === 'SIN_CANAL' ? 'CANAL_NO_CONFIGURADO' : 'NO_ENVIABLE';
+    throw err;
+  }
+  return insertMessage(db, ctx, channel, d, { eventType: templateCode, kind: 'MANUAL', key: idempotencyKey, createdBy: userId });
 }
 
 // ---------------------------------------------------------------- envío

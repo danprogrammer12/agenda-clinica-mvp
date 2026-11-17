@@ -91,6 +91,8 @@ after(async () => {
   Object.assign(config.resend, original.resend);
   config.publicBaseUrl = original.publicBaseUrl;
   await updateSettings({ auto_channels: ['WHATSAPP'], reminder_hours: [24, 2] }, null);
+  // Estado limpio para las demás pruebas: ninguna plantilla de WhatsApp queda «aprobada» con un nombre inventado.
+  await pool.query("UPDATE message_templates SET provider_template_name = NULL, provider_approved = FALSE WHERE channel = 'WHATSAPP'");
   await fake.close();
   await stop();
 });

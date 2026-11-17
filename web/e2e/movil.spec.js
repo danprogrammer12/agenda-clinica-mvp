@@ -31,7 +31,7 @@ test('panel administrativo en móvil: menú desplegable y páginas sin desbordes
 
   const menu = page.getByRole('button', { name: 'Menú' });
   await expect(menu).toBeVisible();
-  for (const [link, heading] of [['Solicitudes y citas', /Solicitudes/], ['Pacientes', /Pacientes/], ['Calendario', /Calendario/], ['Usuarios y permisos', /Usuarios/]]) {
+  for (const [link, heading] of [['Solicitudes y citas', /Solicitudes/], ['Pacientes', /Pacientes/], ['Calendario', /Calendario/], ['Usuarios y permisos', /Usuarios/], ['Comunicaciones', /Centro de comunicaciones/]]) {
     await menu.click();
     await page.getByRole('link', { name: link }).click();
     await expect(page.locator('h1').first()).toHaveText(heading);
