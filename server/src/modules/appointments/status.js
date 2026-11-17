@@ -1,27 +1,71 @@
+/**
+ * Estados de una solicitud de cita.
+ *
+ * Una solicitud enviada por el paciente SIEMPRE nace en PENDIENTE (pendiente de revisión).
+ * Solo una acción de un usuario administrativo la convierte en cita CONFIRMADA.
+ */
 export const Status = Object.freeze({
-  PENDIENTE: 'PENDIENTE',
-  EN_GESTION: 'EN_GESTION',
-  CONFIRMADA: 'CONFIRMADA',
-  REPROGRAMADA: 'REPROGRAMADA',
+  PENDIENTE: 'PENDIENTE',                 // Solicitud recibida, pendiente de revisión
+  EN_GESTION: 'EN_GESTION',               // Un usuario la tomó y la está revisando
+  INFO_SOLICITADA: 'INFO_SOLICITADA',     // Se pidió información adicional al paciente
+  CONFIRMADA: 'CONFIRMADA',               // Cita aprobada y confirmada por el personal
+  REPROGRAMADA: 'REPROGRAMADA',           // Cambió de fecha/hora; debe reconfirmarse
+  REGISTRADA_EN_SALUDSYSTEM12: 'REGISTRADA_EN_SALUDSYSTEM12', // Confirmada y digitada en SaludSystem12
+  ATENDIDA: 'ATENDIDA',
+  RECHAZADA: 'RECHAZADA',
   CANCELADA: 'CANCELADA',
-  REGISTRADA_EN_SALUDSYSTEM12: 'REGISTRADA_EN_SALUDSYSTEM12',
 });
 
-/** Estados que ocupan un turno y cuentan como solicitud activa del paciente. */
-export const ACTIVE_STATUSES = [
-  Status.PENDIENTE, Status.EN_GESTION, Status.CONFIRMADA, Status.REPROGRAMADA, Status.REGISTRADA_EN_SALUDSYSTEM12,
-];
+/** Estados cerrados sin atención (no se muestran como vigentes en agendas). */
+export const RELEASED_STATUSES = [Status.CANCELADA, Status.RECHAZADA];
+export const RELEASED_SQL = "('CANCELADA','RECHAZADA')";
+
+/**
+ * Estados que OCUPAN el turno del profesional: solo citas confirmadas por el personal.
+ * Una solicitud pendiente, en revisión, con información solicitada o reprogramada (por reconfirmar)
+ * expresa una preferencia y no bloquea el horario.
+ * Mantener igual al índice appointments_no_double_booking (migración 004).
+ */
+export const BLOCKING_STATUSES = ['CONFIRMADA', 'REGISTRADA_EN_SALUDSYSTEM12', 'ATENDIDA'];
+export const BLOCKING_SQL = "('CONFIRMADA','REGISTRADA_EN_SALUDSYSTEM12','ATENDIDA')";
+
+/** Estados finales: no admiten más cambios. */
+export const FINAL_STATUSES = [Status.CANCELADA, Status.RECHAZADA, Status.ATENDIDA];
+
+/** Estados vigentes: cuentan como solicitud activa del paciente y admiten acciones. */
+export const ACTIVE_STATUSES = Object.values(Status).filter((s) => !FINAL_STATUSES.includes(s));
+
+/** Estados en los que la cita ya fue aprobada por el personal. */
+export const CONFIRMED_STATUSES = [Status.CONFIRMADA, Status.REGISTRADA_EN_SALUDSYSTEM12];
+
+/** Estados que aún requieren una acción administrativa. */
+export const UNRESOLVED_STATUSES = [Status.PENDIENTE, Status.EN_GESTION, Status.INFO_SOLICITADA, Status.REPROGRAMADA];
 
 /** Máquina de estados: acción → estados de origen permitidos → estado destino. */
 export const TRANSITIONS = Object.freeze({
-  TOMAR: { from: [Status.PENDIENTE], to: Status.EN_GESTION },
-  CONFIRMAR: { from: [Status.EN_GESTION, Status.REPROGRAMADA], to: Status.CONFIRMADA },
-  REPROGRAMAR: {
-    from: [Status.EN_GESTION, Status.CONFIRMADA, Status.REPROGRAMADA, Status.REGISTRADA_EN_SALUDSYSTEM12],
-    to: Status.REPROGRAMADA,
+  TOMAR: { from: [Status.PENDIENTE, Status.INFO_SOLICITADA], to: Status.EN_GESTION },
+  SOLICITAR_INFO: { from: [Status.PENDIENTE, Status.EN_GESTION], to: Status.INFO_SOLICITADA },
+  CONFIRMAR: {
+    from: [Status.PENDIENTE, Status.EN_GESTION, Status.INFO_SOLICITADA, Status.REPROGRAMADA],
+    to: Status.CONFIRMADA,
   },
+  RECHAZAR: { from: [Status.PENDIENTE, Status.EN_GESTION, Status.INFO_SOLICITADA], to: Status.RECHAZADA },
+  REPROGRAMAR: { from: ACTIVE_STATUSES, to: Status.REPROGRAMADA },
   CANCELAR: { from: ACTIVE_STATUSES, to: Status.CANCELADA },
   REGISTRAR_SALUDSYSTEM12: { from: [Status.CONFIRMADA], to: Status.REGISTRADA_EN_SALUDSYSTEM12 },
+  ATENDER: { from: CONFIRMED_STATUSES, to: Status.ATENDIDA },
+});
+
+/** Permiso que exige cada acción. */
+export const ACTION_PERMISSION = Object.freeze({
+  TOMAR: 'appointments:manage',
+  SOLICITAR_INFO: 'appointments:manage',
+  CONFIRMAR: 'appointments:manage',
+  RECHAZAR: 'appointments:manage',
+  REPROGRAMAR: 'appointments:manage',
+  CANCELAR: 'appointments:manage',
+  REGISTRAR_SALUDSYSTEM12: 'appointments:manage',
+  ATENDER: 'appointments:attend',
 });
 
 export function allowedActions(status) {
@@ -29,13 +73,15 @@ export function allowedActions(status) {
 }
 
 /**
- * Reglas para el paciente que gestiona su cita desde el enlace privado.
- * Una solicitud PENDIENTE se mueve de horario y sigue PENDIENTE; las demás quedan REPROGRAMADA
- * para que Admisiones las reconfirme.
+ * Reglas para el paciente que gestiona su solicitud desde el enlace privado.
+ * Si aún no había sido confirmada, se mueve de horario y sigue PENDIENTE; si ya estaba
+ * confirmada queda REPROGRAMADA para que el personal la reconfirme. Nunca queda confirmada sola.
  */
 export const PATIENT_TRANSITIONS = Object.freeze({
   REPROGRAMAR: {
-    from: [Status.PENDIENTE, ...TRANSITIONS.REPROGRAMAR.from],
-    to: (current) => (current === Status.PENDIENTE ? Status.PENDIENTE : Status.REPROGRAMADA),
+    from: ACTIVE_STATUSES,
+    to: (current) => (
+      [Status.PENDIENTE, Status.EN_GESTION, Status.INFO_SOLICITADA].includes(current) ? Status.PENDIENTE : Status.REPROGRAMADA
+    ),
   },
 });

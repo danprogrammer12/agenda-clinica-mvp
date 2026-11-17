@@ -1,0 +1,129 @@
+// Utilidades de las pruebas de integración: levantan la API real contra la base de datos de pruebas.
+// Cada archivo crea su propio catálogo (sede, servicio, profesional, horarios) con nombres únicos,
+// usando la misma API de administración que usa el panel: no dependen de datos precargados.
+import assert from 'node:assert/strict';
+import bcrypt from 'bcryptjs';
+import { createApp } from '../../src/app.js';
+import { pool } from '../../src/db/pool.js';
+import { addDays, localDate } from '../../src/lib/time.js';
+
+export { pool, addDays, localDate };
+export const PASSWORD = 'Prueba*12345';
+
+let server;
+let base;
+
+export async function start() {
+  server = createApp().listen(0);
+  base = `http://127.0.0.1:${server.address().port}/api`;
+  await ensureUsers();
+}
+
+export async function stop() {
+  await new Promise((resolve) => server.close(resolve));
+  await pool.end();
+}
+
+export async function api(path, { method = 'GET', body, cookie, headers } = {}) {
+  const res = await fetch(base + path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...headers },
+    body: body === undefined ? (method === 'GET' ? undefined : '{}') : typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let parsed = null;
+  try { parsed = text ? JSON.parse(text) : null; } catch { parsed = text; }
+  return { status: res.status, body: parsed, headers: res.headers };
+}
+
+/** Exige un estado HTTP y devuelve el cuerpo; si falla muestra la respuesta completa. */
+export function expect(res, status) {
+  assert.equal(res.status, status, `esperaba ${status}, llegó ${res.status}: ${JSON.stringify(res.body)}`);
+  return res.body;
+}
+
+export const ROLES = {
+  admin: ['qa_admin', 'ADMINISTRADOR'],
+  coordinador: ['qa_coordinador', 'COORDINADOR'],
+  recepcion: ['qa_recepcion', 'ADMISIONISTA'],
+  profesional: ['qa_profesional', 'PROFESIONAL'],
+  consulta: ['qa_consulta', 'CONSULTA'],
+};
+
+async function ensureUsers() {
+  const hash = await bcrypt.hash(PASSWORD, 4); // costo bajo: solo pruebas
+  for (const [username, role] of Object.values(ROLES)) {
+    await pool.query(
+      `INSERT INTO users (username, full_name, password_hash, role_id)
+       VALUES ($1, $2, $3, (SELECT id FROM roles WHERE code = $4))
+       ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, role_id = EXCLUDED.role_id, active = TRUE`,
+      [username, `Usuario QA ${role}`, hash, role],
+    );
+  }
+}
+
+export async function login(roleKey, password = PASSWORD) {
+  const [username] = ROLES[roleKey] ?? [roleKey];
+  const res = await api('/auth/login', { method: 'POST', body: { username, password } });
+  expect(res, 200);
+  return res.headers.get('set-cookie').split(';')[0];
+}
+
+const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
+
+/** Documento ficticio único por ejecución. */
+export const newDocument = () => `98${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+
+export function patient(over = {}) {
+  return {
+    documentType: 'CC', documentNumber: newDocument(), firstNames: 'Paciente', lastNames: 'De Prueba',
+    phone: '3000000000', email: 'paciente.qa@ejemplo.test', dataConsent: true, ...over,
+  };
+}
+
+const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
+
+/** Crea sede + servicio + profesional + horario semanal usando la API de administración. */
+export async function fixture(cookie, {
+  slotMinutes = 30, start = '08:00', end = '12:00', days = ALL_DAYS, site: existingSite, service: existingService,
+} = {}) {
+  const tag = uid();
+  const site = existingSite ?? { id: expect(await api('/staff/catalog/sites', { method: 'POST', cookie, body: { name: `Sede QA ${tag}` } }), 201).id, name: `Sede QA ${tag}` };
+  const service = existingService ?? {
+    id: expect(await api('/staff/catalog/services', { method: 'POST', cookie, body: { name: `Servicio QA ${tag}`, slotMinutes } }), 201).id,
+    name: `Servicio QA ${tag}`,
+  };
+  const fullName = `Profesional QA ${tag}`;
+  const professional = {
+    id: expect(await api('/staff/catalog/professionals', {
+      method: 'POST', cookie, body: { fullName, serviceIds: [service.id], siteIds: [site.id] },
+    }), 201).id,
+    fullName,
+  };
+  for (const weekday of days) {
+    expect(await api(`/staff/catalog/professionals/${professional.id}/schedules`, {
+      method: 'POST', cookie, body: { siteId: site.id, weekday, start, end },
+    }), 201);
+  }
+  return { site, service, professional };
+}
+
+export async function slotsFor(fx, date, extra = '') {
+  return expect(await api(`/catalog/availability?specialtyId=${fx.service.id}&date=${date}${extra}`), 200);
+}
+
+/** Envía una solicitud desde el portal público (sin sesión). */
+export function request(fx, date, time, over = {}) {
+  return api('/public/requests', {
+    method: 'POST',
+    body: { ...patient(), specialtyId: fx.service.id, siteId: fx.site.id, professionalId: fx.professional.id, date, time, ...over },
+  });
+}
+
+export async function appointmentId(code) {
+  const { rows } = await pool.query('SELECT id FROM appointments WHERE code = $1', [code]);
+  return rows[0].id;
+}
+
+/** Día futuro (n ≥ 1) dentro de la ventana de agendamiento. */
+export const day = (n) => addDays(localDate(), n);

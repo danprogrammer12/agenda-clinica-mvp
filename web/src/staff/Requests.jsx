@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorText } from '../api.js';
-import { fmtDate, fmtDateTime, fmtTime, STATUS } from '../format.js';
-import { Alert, Spinner, StatusBadge } from '../ui.jsx';
+import { fmtDate, fmtDateTime, fmtTime, STATUS, UNRESOLVED } from '../format.js';
+import { Alert, Pager, Spinner, StatusBadge } from '../ui.jsx';
 import { useAuth } from './StaffApp.jsx';
-import { useCatalog } from './useCatalog.js';
+import { professionalsFor, useCatalog } from './useCatalog.js';
 
-const FILTER_KEYS = ['q', 'status', 'specialtyId', 'professionalId', 'dateFrom', 'dateTo', 'sort'];
+const FILTER_KEYS = ['q', 'status', 'specialtyId', 'siteId', 'professionalId', 'dateFrom', 'dateTo', 'sort'];
+const UNRESOLVED_VALUE = UNRESOLVED.join(',');
 
 export default function Requests() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { can } = useAuth();
-  const { specialties, professionals } = useCatalog();
+  const { services, sites, professionals } = useCatalog();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [q, setQ] = useState(params.get('q') || '');
@@ -22,7 +23,8 @@ export default function Requests() {
 
   useEffect(() => {
     setData(null);
-    api('/staff/appointments', { params: { ...filters, page, pageSize: 20 } })
+    setError('');
+    api('/staff/appointments', { params: { ...filters, page, pageSize: 25 } })
       .then(setData)
       .catch((e) => setError(errorText(e)));
   }, [params.toString()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -34,82 +36,80 @@ export default function Requests() {
     setParams(next);
   }
 
-  const profOptions = professionals.filter((p) => !filters.specialtyId || String(p.specialtyId) === filters.specialtyId);
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const profOptions = professionalsFor(professionals, filters.specialtyId, filters.siteId);
+  const knownStatus = !filters.status || STATUS[filters.status] || filters.status === UNRESOLVED_VALUE;
 
   return (
     <div>
       <div className="page-head">
-        <h1>Solicitudes</h1>
-        {can('appointments:manage') && <Link className="btn" to="/admisiones/solicitudes/nueva">+ Nueva cita</Link>}
+        <h1>Solicitudes y citas</h1>
+        {can('appointments:manage') && <Link className="btn" to="/admisiones/solicitudes/nueva">Nueva cita</Link>}
       </div>
 
       <form className="filters" onSubmit={(e) => { e.preventDefault(); update({ q }); }}>
-        <input type="search" placeholder="Buscar paciente, documento o código…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
+        <input type="search" placeholder="Buscar por paciente, documento o código" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
         <select value={filters.status} onChange={(e) => update({ status: e.target.value })} aria-label="Estado">
           <option value="">Todos los estados</option>
+          <option value={UNRESOLVED_VALUE}>Por gestionar (todas)</option>
           {Object.entries(STATUS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
+          {!knownStatus && <option value={filters.status}>Selección combinada</option>}
         </select>
-        <select value={filters.specialtyId} onChange={(e) => update({ specialtyId: e.target.value, professionalId: '' })} aria-label="Especialidad">
-          <option value="">Todas las especialidades</option>
-          {specialties.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        <select value={filters.specialtyId} onChange={(e) => update({ specialtyId: e.target.value, professionalId: '' })} aria-label="Servicio">
+          <option value="">Todos los servicios</option>
+          {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <select value={filters.siteId} onChange={(e) => update({ siteId: e.target.value, professionalId: '' })} aria-label="Sede">
+          <option value="">Todas las sedes</option>
+          {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
         <select value={filters.professionalId} onChange={(e) => update({ professionalId: e.target.value })} aria-label="Profesional">
           <option value="">Todos los profesionales</option>
           {profOptions.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
         </select>
-        <label className="inline-label">Cita desde <input type="date" value={filters.dateFrom} onChange={(e) => update({ dateFrom: e.target.value })} /></label>
+        <label className="inline-label">Fecha desde <input type="date" value={filters.dateFrom} onChange={(e) => update({ dateFrom: e.target.value })} /></label>
         <label className="inline-label">hasta <input type="date" value={filters.dateTo} onChange={(e) => update({ dateTo: e.target.value })} /></label>
         <select value={filters.sort || 'created'} onChange={(e) => update({ sort: e.target.value })} aria-label="Orden">
-          <option value="created">Más recientes primero</option>
+          <option value="created">Recibidas más recientes</option>
           <option value="start">Por fecha de la cita</option>
         </select>
         <button className="btn btn-sm" type="submit">Buscar</button>
         {FILTER_KEYS.some((k) => params.get(k)) && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setQ(''); setParams({}); }}>Limpiar</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setQ(''); setParams({}); }}>Limpiar filtros</button>
         )}
       </form>
 
       <Alert>{error}</Alert>
-      {!data ? <Spinner /> : data.items.length === 0 ? <p className="empty">No hay solicitudes con esos filtros.</p> : (
+      {error ? null : !data ? <Spinner /> : data.items.length === 0 ? <p className="empty">No hay solicitudes con esos filtros.</p> : (
         <>
           <div className="table-wrap">
             <table className="table responsive">
               <thead>
                 <tr>
-                  <th>Código</th><th>Paciente</th><th>Documento</th><th>Especialidad</th><th>Profesional</th>
-                  <th>Fecha solicitada</th><th>Hora</th><th>Estado</th><th>Fecha de solicitud</th><th>Responsable</th><th />
+                  <th>Código</th><th>Estado</th><th>Paciente</th><th>Documento</th><th>Servicio</th><th>Profesional</th><th>Sede</th>
+                  <th>Fecha y hora</th><th>Recibida</th><th>Responsable</th>
                 </tr>
               </thead>
               <tbody>
                 {data.items.map((a) => (
                   <tr key={a.id} onClick={() => navigate(`/admisiones/solicitudes/${a.id}`)} className="clickable">
-                    <td data-label="Código" className="mono">{a.code}</td>
+                    <td data-label="Código" className="mono">
+                      <Link to={`/admisiones/solicitudes/${a.id}`} onClick={(e) => e.stopPropagation()}>{a.code}</Link>
+                    </td>
+                    <td data-label="Estado"><StatusBadge status={a.status} short /></td>
                     <td data-label="Paciente"><strong>{a.patientName}</strong></td>
                     <td data-label="Documento">{a.documentType} {a.documentNumber}</td>
-                    <td data-label="Especialidad">{a.specialtyName}</td>
+                    <td data-label="Servicio">{a.specialtyName}</td>
                     <td data-label="Profesional">{a.professionalName}</td>
-                    <td data-label="Fecha solicitada">{fmtDate(a.startAt)}</td>
-                    <td data-label="Hora">{fmtTime(a.startAt)}</td>
-                    <td data-label="Estado"><StatusBadge status={a.status} /></td>
-                    <td data-label="Fecha de solicitud">{fmtDateTime(a.createdAt)}</td>
+                    <td data-label="Sede">{a.siteName}</td>
+                    <td data-label="Fecha y hora">{fmtDate(a.startAt)} · {fmtTime(a.startAt)}</td>
+                    <td data-label="Recibida">{fmtDateTime(a.createdAt)}</td>
                     <td data-label="Responsable">{a.assignedUsername || <span className="muted">Sin asignar</span>}</td>
-                    <td data-label="">
-                      <Link className="btn btn-sm btn-ghost" to={`/admisiones/solicitudes/${a.id}`} onClick={(e) => e.stopPropagation()}>
-                        {a.status === 'PENDIENTE' ? 'Gestionar' : 'Ver'}
-                      </Link>
-                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <div className="pager">
-            <span className="muted">{data.total} solicitud{data.total === 1 ? '' : 'es'}</span>
-            <button className="btn btn-ghost btn-sm" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })}>Anterior</button>
-            <span>Página {page} de {totalPages}</span>
-            <button className="btn btn-ghost btn-sm" disabled={page >= totalPages} onClick={() => update({ page: String(page + 1) })}>Siguiente</button>
-          </div>
+          <Pager page={page} total={data.total} pageSize={data.pageSize} noun="solicitud" plural="solicitudes" onPage={(p) => update({ page: String(p) })} />
         </>
       )}
     </div>

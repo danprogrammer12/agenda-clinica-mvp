@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, errorText } from '../api.js';
-import { addDays, fmtPlainDate, isoDate } from '../format.js';
+import { addDays, fmtClock, fmtPlainDate, isoDate, LONG_DATE } from '../format.js';
 import { Alert, Field, Spinner, StatusBadge } from '../ui.jsx';
-import { EXPLAIN } from './StatusLookup.jsx';
+import { DATE_LABEL, EXPLAIN } from './StatusLookup.jsx';
 
 const DAYS_SHOWN = 21;
 
@@ -35,8 +35,9 @@ export default function ManageAppointment() {
 
   if (!appt) {
     return (
+      <div className="page-narrow">
       <section className="card narrow">
-        <h1>Gestionar mi cita</h1>
+        <h1>Gestionar mi solicitud</h1>
         <p className="muted">Por seguridad, escriba el número de documento del paciente.</p>
         <form onSubmit={(e) => { e.preventDefault(); call('view', {}, ''); }}>
           <Field label="Número de documento" htmlFor="doc">
@@ -46,13 +47,17 @@ export default function ManageAppointment() {
         </form>
         <Alert>{error}</Alert>
       </section>
+      </div>
     );
   }
 
+  const [dateLabel, timeLabel] = DATE_LABEL(appt.status);
+
   return (
+    <div className="page-narrow">
     <section className="card narrow manage">
       <div className="lookup-head">
-        <h1>Mi cita <span className="mono">{appt.code}</span></h1>
+        <h1>Mi solicitud <span className="mono">{appt.code}</span></h1>
         <StatusBadge status={appt.status} />
       </div>
       <Alert kind="success">{notice}</Alert>
@@ -60,39 +65,41 @@ export default function ManageAppointment() {
       <p>{EXPLAIN[appt.status]}</p>
       <dl className="summary">
         <dt>Paciente</dt><dd>{appt.patientName}</dd>
-        <dt>Especialidad</dt><dd>{appt.specialty}</dd>
+        <dt>Servicio</dt><dd>{appt.specialty}</dd>
+        <dt>Sede</dt><dd>{appt.site}</dd>
         <dt>Profesional</dt><dd>{appt.professional}</dd>
-        <dt>Fecha</dt><dd>{fmtPlainDate(appt.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</dd>
-        <dt>Hora</dt><dd>{appt.time}</dd>
+        <dt>{dateLabel}</dt><dd>{fmtPlainDate(appt.date, LONG_DATE)}</dd>
+        <dt>{timeLabel}</dt><dd>{fmtClock(appt.time)}</dd>
       </dl>
 
       {appt.tooLate && (
         <Alert kind="info">
-          Faltan menos de {appt.minHours} horas para su cita. Si necesita cambiarla, escríbale a Admisiones por WhatsApp.
+          Faltan menos de {appt.minHours} horas para la cita. Si necesita cambiarla, comuníquese con la sede.
         </Alert>
       )}
 
       {!mode && (appt.canReschedule || appt.canCancel) && (
         <div className="row-actions">
           {appt.canReschedule && <button className="btn" onClick={() => { setMode('reschedule'); setNotice(''); }}>Cambiar fecha u hora</button>}
-          {appt.canCancel && <button className="btn btn-danger-ghost" onClick={() => { setMode('cancel'); setNotice(''); }}>Cancelar cita</button>}
+          {appt.canCancel && <button className="btn btn-danger-ghost" onClick={() => { setMode('cancel'); setNotice(''); }}>Cancelar solicitud</button>}
         </div>
       )}
 
       {mode === 'reschedule' && (
         <Reschedule appt={appt} busy={busy} onBack={() => setMode(null)}
-          onSubmit={(body) => call('reschedule', body, 'Su cita cambió de horario. Admisiones se lo confirmará pronto.')} />
+          onSubmit={(body) => call('reschedule', body, 'El horario cambió. La Clínica debe revisar y confirmar el nuevo horario.')} />
       )}
 
       {mode === 'cancel' && (
         <CancelForm busy={busy} onBack={() => setMode(null)}
-          onSubmit={(reason) => call('cancel', { reason }, 'Su cita fue cancelada y el horario quedó libre para otro paciente.')} />
+          onSubmit={(reason) => call('cancel', { reason }, 'Su solicitud fue cancelada.')} />
       )}
 
-      {appt.status === 'CANCELADA' && (
+      {['CANCELADA', 'RECHAZADA'].includes(appt.status) && (
         <div className="row-actions"><Link className="btn" to="/agendar">Solicitar una nueva cita</Link></div>
       )}
     </section>
+    </div>
   );
 }
 
@@ -105,14 +112,14 @@ function Reschedule({ appt, busy, onBack, onSubmit }) {
   const days = useMemo(() => Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(isoDate(), i)), []);
 
   useEffect(() => {
-    api('/catalog/professionals', { params: { specialtyId: appt.specialtyId } }).then(setProfessionals).catch(() => {});
+    api('/catalog/professionals', { params: { specialtyId: appt.specialtyId, siteId: appt.siteId } }).then(setProfessionals).catch(() => {});
   }, [appt.specialtyId]);
 
   useEffect(() => {
     if (!date) return;
     setSlots(null);
     setTime('');
-    api('/catalog/availability', { params: { specialtyId: appt.specialtyId, professionalId, date } })
+    api('/catalog/availability', { params: { specialtyId: appt.specialtyId, siteId: appt.siteId, professionalId, date } })
       .then(setSlots)
       .catch(() => setSlots([]));
   }, [date, professionalId, appt.specialtyId]);
@@ -128,7 +135,7 @@ function Reschedule({ appt, busy, onBack, onSubmit }) {
       <h2>Elija el nuevo horario</h2>
       <Field label="Profesional" htmlFor="mp">
         <select id="mp" value={professionalId} onChange={(e) => setProfessionalId(e.target.value)}>
-          <option value="">Cualquier profesional disponible</option>
+          <option value="">Sin preferencia</option>
           {professionals.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
         </select>
       </Field>
@@ -149,14 +156,14 @@ function Reschedule({ appt, busy, onBack, onSubmit }) {
         <div className="slot-grid">
           {visible.map((s) => (
             <button key={`${s.time}-${s.professionalId}`} type="button" className={`slot ${time === s.time ? 'selected' : ''}`}
-              onClick={() => setTime(s.time)}>{s.time}</button>
+              onClick={() => setTime(s.time)}>{fmtClock(s.time)}</button>
           ))}
         </div>
       )}
       <div className="wizard-nav">
         <button className="btn btn-ghost" onClick={onBack} disabled={busy}>Volver</button>
         <button className="btn" disabled={busy || !time}
-          onClick={() => onSubmit({ professionalId: professionalId ? Number(professionalId) : null, date, time })}>
+          onClick={() => onSubmit({ professionalId: professionalId ? Number(professionalId) : null, siteId: appt.siteId, date, time })}>
           {busy ? 'Guardando…' : 'Confirmar cambio'}
         </button>
       </div>
@@ -168,14 +175,14 @@ function CancelForm({ busy, onBack, onSubmit }) {
   const [reason, setReason] = useState('');
   return (
     <div className="manage-panel">
-      <h2>Cancelar la cita</h2>
+      <h2>Cancelar la solicitud</h2>
       <Field label="Motivo" htmlFor="cr" hint="Por ejemplo: «ya no puedo asistir». No incluya información clínica.">
         <textarea id="cr" rows={3} maxLength={150} value={reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
       <div className="wizard-nav">
         <button className="btn btn-ghost" onClick={onBack} disabled={busy}>Volver</button>
         <button className="btn btn-danger" disabled={busy || reason.trim().length < 3} onClick={() => onSubmit(reason.trim())}>
-          {busy ? 'Cancelando…' : 'Cancelar cita'}
+          {busy ? 'Cancelando…' : 'Cancelar solicitud'}
         </button>
       </div>
     </div>

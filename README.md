@@ -1,247 +1,153 @@
-# Portal de Agendamiento de Citas — Prototipo técnico preliminar
+# SALUTIS — Portal de citas
 
-**Clínica Salud Divina de la Costa S.A.S.** · Consulta Externa
+**Clínica Salud Divina de la Costa S.A.S.** · Consulta externa odontológica · Proyecto del Área de Sistemas
 
-> ⚠️ **PROTOTIPO PARA EVALUACIÓN INTERNA.** No es un sistema listo para producción ni un sistema clínico
-> certificado. **Todos los datos son ficticios. No ingrese datos reales de pacientes.** No hay integración
-> con SaludSystem12 ni con WhatsApp.
+Dos entornos sobre una misma API:
 
-Concepto: **Portal = autogestión** · **WhatsApp = comunicación y soporte** · **SaludSystem12 = sistema institucional**.
+- **Portal público** (`/`): el paciente consulta los servicios, diligencia el formulario y envía una **solicitud** de cita.
+- **Panel administrativo** (`/admisiones`): el personal autorizado revisa cada solicitud y la confirma, reprograma, rechaza o pide información.
 
-Análisis, riesgos, arquitectura y modelo de datos en detalle: [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md).
+> **Regla central:** el paciente no reserva ni confirma. Toda solicitud nace *Pendiente de revisión* y solo se
+> convierte en cita cuando un usuario administrativo la confirma.
+
+> ⚠️ **Estado actual:** el código está implementado y compila, pero **aún no se ha ejecutado contra una base de
+> datos** (el proyecto de Supabase configurado ya no existe). No usar con datos reales de pacientes.
+> Detalle en [`docs/SEGUIMIENTO.md`](docs/SEGUIMIENTO.md).
+
+| Documento | Contenido |
+|---|---|
+| [`docs/SEGUIMIENTO.md`](docs/SEGUIMIENTO.md) | Fases, tareas, estado, bloqueos y criterios de aceptación |
+| [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) | Arquitectura, modelo de datos, estados, disponibilidad, API, roles, seguridad, despliegue |
+| [`docs/PENDIENTES.md`](docs/PENDIENTES.md) | Definiciones institucionales pendientes y limitaciones conocidas |
+| [`docs/DECISIONES.md`](docs/DECISIONES.md) | Decisiones técnicas y su motivo |
 
 ---
 
-## 1. Ejecución local
+## 1. Requisitos
 
-### Requisitos
-- Node.js 22 o superior (probado con 24.19 LTS).
-- Un proyecto de **Supabase** (PostgreSQL). Cualquier PostgreSQL 14+ también sirve.
+- Node.js 22 o superior.
+- PostgreSQL 14 o superior. Opciones:
+  - un proyecto de **Supabase** (Connect → *Session pooler*), o
+  - cualquier PostgreSQL propio, o
+  - para desarrollo, un PostgreSQL local sin instalar nada en el equipo:
+    `npm --prefix server install --save-dev embedded-postgres` y luego `npm run db:local`.
 
-### Configurar Supabase
-1. Crear un proyecto en Supabase (región sugerida: *South America (São Paulo)*).
-2. En el proyecto: **Connect → Session pooler** y copiar la cadena de conexión (puerto 5432, compatible con IPv4).
-3. Copiar `server/.env.example` como `server/.env` y completar:
-   - `DATABASE_URL` = la cadena del paso 2 (con la contraseña de la base de datos).
-   - `JWT_SECRET` = un valor aleatorio largo:
-     `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
+## 2. Instalación
 
-> El frontend **no** usa las llaves `anon`/`service_role` de Supabase ni se conecta a la base de datos.
-> Solo el backend tiene la cadena de conexión.
-
-### Instalar, crear tablas y cargar datos ficticios
 ```powershell
 npm run install:all
-npm run db:reset        # crea las tablas y carga los datos ficticios (BORRA los datos del prototipo)
+Copy-Item server/.env.example server/.env      # y completar DATABASE_URL y JWT_SECRET
 ```
 
-### Modo desarrollo (dos terminales)
+`JWT_SECRET`: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
+
+El frontend no conoce la base de datos ni ningún secreto: solo el backend tiene la cadena de conexión.
+
+## 3. Base de datos
+
 ```powershell
-npm run dev:api         # API en http://localhost:4000
-npm run dev:web         # Interfaz en http://localhost:5173
+npm run db:status        # solo lectura: migraciones aplicadas y registros por tabla
+npm run db:migrate       # crea o actualiza las tablas, roles y permisos
 ```
 
-### Modo "demo" (un solo proceso)
+**Ambiente real (sin datos ficticios):** crear el primer administrador y registrar todo desde el panel.
+
 ```powershell
-npm run build           # compila la interfaz
-npm start               # API + interfaz en http://localhost:4000
+$env:ADMIN_USERNAME="..."; $env:ADMIN_FULL_NAME="..."; $env:ADMIN_PASSWORD="..."
+npm run db:create-admin
 ```
 
-### Pruebas automatizadas
+**Ambiente de demostración:** recrea las tablas y carga datos ficticios marcados como «(ejemplo)» / «Demo».
+Borra todo lo anterior y no se ejecuta en producción.
+
 ```powershell
-npm test                # recorre el flujo principal completo contra la API y la BD configurada
+npm run db:reset         # y en server/.env: DEMO_MODE=true para mostrar el aviso en el portal
 ```
-Crea solicitudes adicionales de prueba; ejecute `npm run db:reset` después si quiere volver a los datos iniciales.
+
+## 4. Ejecución
+
+```powershell
+npm run dev:api          # API en http://localhost:4000
+npm run dev:web          # interfaz en http://localhost:5173 (otra terminal)
+```
+
+Un solo proceso (demostración o producción): `npm run build` y luego `npm start` → http://localhost:4000
 
 | URL | Uso |
 |---|---|
-| `/` | Portal del paciente |
-| `/agendar` | Agendar cita |
-| `/consultar` | Consultar estado de una solicitud |
-| `/cita/<enlace>` | Enlace privado del paciente: ver, cambiar o cancelar su cita |
-| `/admisiones` | Panel de Admisiones (requiere inicio de sesión) |
+| `/` | Landing institucional |
+| `/agendar` | Formulario de solicitud de cita |
+| `/consultar` | Consultar el estado de una solicitud (código + documento) |
+| `/cita/<enlace>` | Enlace privado del paciente: ver, cambiar o cancelar |
+| `/privacidad`, `/terminos` | Aviso de privacidad y términos (borradores) |
+| `/admisiones` | Panel administrativo |
 
-## 2. Usuarios de prueba (solo desarrollo)
+## 5. Pruebas
+
+```powershell
+npm test
+```
+
+- **Unitarias (21)**: cálculo de turnos y máquina de estados. No necesitan base de datos.
+- **Integración (31)**: flujo de solicitud, disponibilidad, permisos, pacientes, enlace privado, trazabilidad y sesiones. Usan una base
+  **desechable**: `TEST_DATABASE_URL` o un PostgreSQL temporal si está instalado `embedded-postgres`. Nunca usan
+  `DATABASE_URL`. Si no hay ninguna, se omiten y el ejecutor lo dice (con `REQUIRE_INTEGRATION=true`, falla).
+
+## 6. Usuarios de demostración
+
+Solo existen después de `npm run db:reset`. Deben eliminarse en cualquier ambiente compartido.
 
 | Rol | Usuario | Contraseña |
 |---|---|---|
-| Admisionista | `admision01` | `Admision01*Demo` |
-| Admisionista | `admision02` | `Admision02*Demo` |
 | Administrador | `admin01` | `Admin01*Demo` |
+| Coordinador | `coord01` | `Coord01*Demo` |
+| Recepción | `admision01`, `admision02` | `Admision01*Demo`, `Admision02*Demo` |
+| Profesional | `prof01` | `Prof01*Demo` |
+| Consulta | `consulta01` | `Consulta01*Demo` |
 
-Pacientes ficticios: documentos `99000001` a `99000020`, teléfonos `300000xxxx`, correos `@ejemplo.test`.
-Las contraseñas se guardan con bcrypt; las de arriba solo existen en el script de datos ficticios
-(`server/src/db/seed.js`) y **deben cambiarse o eliminarse** en cualquier ambiente compartido.
+Pacientes ficticios: documentos `99000001` a `99000020`.
 
-## 3. Flujo completo de prueba (paso a paso)
+## 7. Puesta en marcha con datos reales (orden)
 
-1. Abrir `/` → **Agendar una cita**.
-2. Elegir *Medicina General* y un profesional (o "Cualquier profesional disponible") → Continuar.
-3. Elegir un día y un horario libre → Continuar.
-4. Datos ficticios: CC `99300001`, "Paciente Prueba Demo", teléfono `3001112233`; aceptar el tratamiento de datos → Revisar.
-5. **Confirmar solicitud** → el sistema muestra el código `SOL-0000NN`. El horario queda reservado.
-6. **Consultar estado** con ese código y el documento → estado *Pendiente*.
-7. Abrir `/admisiones` e ingresar como `admision01`.
-8. En **Inicio** la solicitud aparece en *Solicitudes pendientes*. Abrirla.
-9. **Tomar para gestión** → *En gestión* (queda como responsable).
-10. **Confirmar cita** (nota opcional) → *Confirmada*.
-11. **Calendario**: la cita aparece en su día/hora (vistas Día/Semana/Mes y filtros).
-12. En el detalle, **Copiar datos** para digitarlos en SaludSystem12 (proceso manual real).
-13. **Registrar en SaludSystem12**: digitar opcionalmente el Nº que dio SaludSystem12, marcar la casilla
-    de confirmación → *Registrada en SaludSystem12*.
-14. El **Historial de la solicitud** muestra cada paso con usuario, fecha/hora, estado anterior y nuevo.
-15. Ingresar como `admin01` → **Auditoría** → buscar el código: aparecen creación, consultas, cambios de estado,
-    inicios de sesión y accesos denegados.
-16. **Nueva cita por Admisiones** (paciente que llama o escribe): en *Solicitudes* → **+ Nueva cita**.
-    Buscar por documento (p. ej. CC `99000003`: carga sus datos), elegir especialidad, fecha y horario,
-    marcar la autorización verbal de datos → **Crear cita**. Queda *Confirmada* (o *En gestión* si se desmarca
-    la casilla), con canal *Admisiones* y el admisionista como responsable.
-17. **Enlace privado del paciente:** en el detalle de una cita activa → *Enlace para el paciente* →
-    **Generar enlace** → **Copiar mensaje para WhatsApp**. Abrir el enlace, escribir el documento del paciente
-    y probar *Cambiar fecha u hora* o *Cancelar cita*. El historial muestra la acción como "Paciente".
-    (Al agendar desde el portal, el enlace también aparece en la pantalla de confirmación.)
-18. Probar RBAC: como `admision01`, abrir `/admisiones/auditoria` → no está disponible, y la API responde 403.
+1. **Sedes** → crear la sede y su horario de atención.
+2. **Servicios** → registrar el catálogo odontológico (nombre, descripción, duración).
+3. **Profesionales** → crear, asociar servicios y sedes, y definir su horario semanal.
+4. **Disponibilidad** → festivos, días no laborables, ausencias.
+5. **Usuarios y permisos** → un usuario por persona.
+6. Copiar el **logotipo oficial** en `web/public/brand/` (ver `LEEME.md` en esa carpeta).
 
-## 4. Arquitectura y stack
+Mientras falte algo de lo anterior, el portal no ofrece horarios y lo indica; el Inicio del panel muestra qué falta.
 
-Monolito modular: **React (Vite) → API Node.js/Express → PostgreSQL (Supabase)**.
+## 8. Recorrido de demostración
+
+1. `/` → *Solicitar una cita* → datos → servicio → sede y profesional → fecha y horario → enviar.
+2. El comprobante muestra el código `SOL-000NNN` y el estado **Pendiente de revisión**.
+3. `/consultar` con el código y el documento → sigue *Pendiente de revisión*.
+4. `/admisiones` como `admision01` → la solicitud aparece en *Solicitudes pendientes de revisión* y en el **Calendario** (con trama: sin confirmar).
+5. Abrirla → **Aprobar y confirmar** → ahora es *Confirmada*; el historial muestra quién y cuándo.
+6. Probar *Reprogramar*, *Solicitar información*, *Rechazar*, *Cancelar* y *Observación* en otras solicitudes.
+7. Como `admin01`: *Disponibilidad* → registrar un festivo y ver que el portal deja de ofrecer ese día; *Auditoría* → cada acción con su autor.
+8. Como `prof01`: solo ve su propia agenda. Como `consulta01`: ve pero no modifica.
+
+## 9. Stack
 
 | Capa | Tecnología |
 |---|---|
-| Interfaz | React 18, React Router, FullCalendar 6 (MIT), CSS propio |
-| API | Node.js + Express, Zod (validación), helmet, express-rate-limit |
-| Autenticación | JWT en cookie `httpOnly` + `SameSite=Strict`, contraseñas con bcrypt |
-| Autorización | RBAC con tablas `roles` / `permissions` / `role_permissions`, verificado en cada endpoint |
-| Base de datos | PostgreSQL (Supabase) con driver `pg` y migraciones SQL |
-| Auditoría | Tabla `audit_logs` + `appointment_status_history` |
-| WhatsApp (futuro) | Tabla `notification_outbox` (eventos en estado `SIMULADO`, nada se envía) |
-| SaludSystem12 (futuro) | Adaptador `MANUAL` en `server/src/modules/integrations/saludsystem12.adapter.js` |
+| Interfaz | React 18, React Router, FullCalendar 6, CSS propio |
+| API | Node.js, Express, Zod, helmet, express-rate-limit |
+| Autenticación | JWT en cookie `httpOnly` + `SameSite=Strict`; contraseñas con bcrypt |
+| Base de datos | PostgreSQL con driver `pg` y migraciones SQL |
 
-## 5. Estructura del proyecto
+## 10. Integraciones
 
-```
-agenda-clinica-mvp/
-├── README.md
-├── docs/ARQUITECTURA.md            análisis, riesgos, arquitectura, modelo de datos, alcance
-├── server/                         API (Node.js + Express)
-│   ├── .env.example
-│   ├── src/
-│   │   ├── index.js / app.js       arranque, seguridad HTTP, rutas, manejo de errores
-│   │   ├── config.js
-│   │   ├── db/                     pool, migrate.js, seed.js, migrations/001_init.sql
-│   │   ├── lib/                    errores, fechas (America/Bogota)
-│   │   ├── middleware/auth.js      sesión JWT + RBAC (requirePermission)
-│   │   └── modules/
-│   │       ├── auth/               login, logout, sesión
-│   │       ├── public/             portal del paciente (crear solicitud, consultar estado)
-│   │       ├── catalog/            especialidades, profesionales, cálculo de disponibilidad
-│   │       ├── appointments/       máquina de estados, gestión, calendario, dashboard
-│   │       ├── admin/              usuarios, roles, consulta de auditoría
-│   │       ├── audit/              servicio de auditoría
-│   │       └── integrations/       saludsystem12 (manual) y notificaciones (outbox)
-│   └── test/flujo-principal.test.js
-└── web/                            Interfaz (React + Vite)
-    └── src/
-        ├── patient/                Inicio, Agendar (4 pasos), Consultar estado
-        └── staff/                  Login, Inicio, Solicitudes, Detalle, Calendario, Usuarios, Auditoría
-```
+| Sistema | Estado |
+|---|---|
+| WhatsApp | **No integrado.** Los eventos quedan en cola (`SIN_CANAL`); no se envía ni se simula ningún mensaje |
+| SaludSystem12 / Infotec | **No integrado.** El personal digita la cita en SaludSystem12 y deja constancia en SALUTIS |
 
-## 6. Modelo de datos
+Qué definir con INFOTEC y para WhatsApp: [`docs/PENDIENTES.md`](docs/PENDIENTES.md) §4.
 
-`roles`, `permissions`, `role_permissions`, `users`, `specialties`, `professionals`, `schedules`,
-`patients`, `appointments`, `appointment_status_history`, `audit_logs`, `notification_outbox`,
-`appointment_access_links` (enlaces del paciente: solo se guarda el hash SHA-256 del token).
+## 11. Material de referencia en el repositorio
 
-Reglas en la propia base de datos: documento único por paciente; código `SOL-000001` por secuencia;
-**índice único parcial que impide la doble reserva** de un profesional a la misma hora; `CHECK` de estados
-válidos; motivo limitado a 200 caracteres. **Ninguna tabla contiene información clínica.**
-Detalle y diagrama en [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md#5-modelo-de-datos).
-
-Estados: `PENDIENTE → EN_GESTION → CONFIRMADA → REGISTRADA_EN_SALUDSYSTEM12`, con `REPROGRAMADA`
-(requiere reconfirmación) y `CANCELADA` (libera el horario). Las transiciones inválidas se rechazan (409).
-
-## 7. Funcionalidades terminadas
-
-**Paciente:** agendamiento en 4 pasos (especialidad → profesional opcional → día/hora con cupos reales →
-datos + autorización de datos → confirmación), código de solicitud, consulta de estado con código + documento
-(datos mínimos y nombre enmascarado), motivo solo en especialidades que lo requieren. **Enlace privado por cita**
-(`/cita/<token>`): con su número de documento, el paciente ve su cita, la cambia de horario (si estaba confirmada
-queda *Reprogramada* para que Admisiones la reconfirme; si estaba pendiente sigue *Pendiente*) o la cancela.
-No se permiten cambios con menos de 2 horas de anticipación (`patientChangeMinHours`). Un solo enlace vigente
-por cita: Admisiones puede generar uno nuevo, que invalida el anterior; deja de funcionar cuando la cita pasa.
-
-**Admisiones:** creación de citas para pacientes que llaman o escriben (búsqueda por documento, canal
-`ADMISIONES`, queda *Confirmada* o *En gestión*, autorización verbal de datos registrada y auditada); inicio con pendientes, citas del día, próximas citas y cupos libres; bandeja con búsqueda,
-filtros (estado, especialidad, profesional, rango de fechas), orden y paginación; detalle con acciones
-tomar / confirmar / reprogramar (con disponibilidad) / cancelar (motivo obligatorio) / registrar en
-SaludSystem12; historial; "copiar datos"; calendario día/semana/mes con filtros y panel de disponibilidad.
-
-**Administrador:** todo lo anterior + gestión de usuarios (crear, activar/desactivar, rol, contraseña) y
-consulta de auditoría con filtros.
-
-**Seguridad:** RBAC por permisos en cada endpoint; permisos releídos en cada petición; bcrypt; cookie
-httpOnly/SameSite=Strict; límite de intentos de login y de solicitudes públicas; validación de entradas;
-errores sin detalles internos; auditoría de logins (éxito/fallo), accesos denegados, consultas de detalle,
-cambios de estado y acciones administrativas; tablas no expuestas por la Data API de Supabase (RLS + revoke).
-
-**Verificación realizada:** prueba automatizada del flujo completo (incluye doble reserva, 401/403,
-transición inválida, historial y auditoría) y recorrido manual en navegador del portal y del panel.
-
-## 8. Funcionalidades pendientes (fuera del alcance del MVP)
-
-- Integración real con SaludSystem12 y con WhatsApp.
-- Administración de agendas desde la interfaz (horarios, festivos, ausencias, bloqueos).
-- Verificación de identidad del paciente con OTP (hoy el enlace exige el número de documento).
-- Envío automático del enlace por WhatsApp (hoy Admisiones copia el mensaje y lo pega).
-- Convenios/EPS/autorizaciones, si Admisiones los requiere.
-- Reportes e indicadores; exportación de auditoría.
-- Aviso de privacidad y texto de autorización definitivos aprobados por la clínica.
-- Pruebas de interfaz automatizadas, de carga y de accesibilidad formal; migración a TypeScript.
-
-## 9. Riesgos para pasar a producción
-
-1. **Protección de datos (Ley 1581/2012, Decreto 1377/2013):** política de tratamiento, aviso de privacidad,
-   registro de la base ante la SIC si aplica, y evaluar la **transferencia internacional** si Supabase aloja
-   los datos fuera de Colombia (contrato de transmisión, DPA con el proveedor, región).
-2. **Doble fuente de verdad** con SaludSystem12 mientras el registro sea manual: riesgo de citas desalineadas.
-3. **Identidad del paciente:** hoy cualquiera que conozca un documento puede crear solicitudes y actualizar
-   los datos de contacto de ese paciente (queda auditado). Se requiere OTP u otra verificación.
-   El enlace de gestión depende de que solo el paciente lo tenga, más su número de documento: quien tenga
-   ambos puede cancelar o mover la cita. Para producción, agregar OTP al celular registrado.
-4. **Abuso del portal** (bots que bloquean cupos): hoy solo hay límite por IP y máximo 3 solicitudes activas
-   por paciente; evaluar CAPTCHA, verificación y expiración de reservas no gestionadas.
-5. **Seguridad operativa:** HTTPS obligatorio, secretos en gestor de secretos, validar certificado TLS de la BD
-   (`DB_SSL_CA`), eliminar usuarios de prueba, política de contraseñas, MFA para personal, bloqueo por intentos,
-   copias de seguridad, monitoreo y retención de logs, pruebas de penetración.
-6. **Continuidad:** plan de contingencia si el portal o Supabase no están disponibles (volver a WhatsApp/teléfono).
-7. **Gestión del cambio:** capacitación de Admisiones y comunicación a pacientes del nuevo canal.
-
-## 10. Información a solicitar a INFOTEC (SaludSystem12)
-
-1. ¿Existe un mecanismo **oficial y soportado** de integración (API REST/SOAP, servicios web, HL7 v2, FHIR,
-   archivos planos, base intermedia)? Documentación técnica y ambiente de pruebas (sandbox).
-2. Operaciones disponibles: consultar agendas/disponibilidad por profesional, crear, reprogramar y cancelar
-   citas, consultar pacientes, crear pacientes.
-3. Identificadores: cómo se identifican pacientes, profesionales, especialidades, sedes y citas; tablas de
-   homologación (códigos de especialidad, tipos de documento).
-4. Reglas de negocio que SaludSystem12 aplica al asignar citas (convenios, autorizaciones, tipos de cita,
-   primera vez/control, duración por especialidad).
-5. Autenticación y seguridad del mecanismo (credenciales de servicio, certificados, IPs permitidas, VPN).
-6. Límites de uso, horarios de ventana de mantenimiento, disponibilidad y SLA de soporte.
-7. Posibilidad de notificaciones/eventos (webhooks) cuando una cita cambia en SaludSystem12.
-8. Costos, licenciamiento y condiciones contractuales para la integración.
-9. Si no hay integración: ¿se puede exportar la agenda periódicamente para evitar la doble fuente de verdad?
-
-## 11. Definiciones pendientes para integrar WhatsApp
-
-1. Usar la **WhatsApp Business Platform (Cloud API)** oficial, directamente o vía un **BSP** aprobado por Meta,
-   en lugar de la app de WhatsApp Business (que es lo que hoy se bloquea por volumen).
-2. Número a usar (¿el actual de Admisiones o uno nuevo?), verificación del negocio en Meta Business Manager y
-   nombre visible.
-3. **Plantillas** a aprobar por Meta: solicitud recibida, cita confirmada, recordatorio (¿24 h antes?),
-   reprogramación, cancelación. Los eventos ya quedan en `notification_outbox` con los datos necesarios.
-4. **Consentimiento (opt-in)** del paciente para recibir mensajes por WhatsApp y texto legal asociado.
-5. Qué respuestas del paciente se automatizan (confirmar/cancelar con botón) y cuáles pasan a un agente humano;
-   herramienta de bandeja compartida para Admisiones.
-6. Costos por conversación, presupuesto y responsable de la cuenta.
-7. Horarios de atención, tiempos de respuesta y manejo de casos especiales.
+`SALUTIS/` y `Salud Divina — Citas.html` son un prototipo visual estático anterior (sin backend). No forman parte
+del sistema y no se modificaron.

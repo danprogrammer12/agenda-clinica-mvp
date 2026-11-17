@@ -6,11 +6,23 @@ import { asyncHandler, parse, conflict, notFound, badRequest } from '../../lib/e
 import { requireAuth, requirePermission } from '../../middleware/auth.js';
 import { audit } from '../audit/audit.service.js';
 
-// Administración: exclusivo del rol ADMINISTRADOR (permisos users:manage y audit:read).
+// Administración de usuarios (users:manage) y consulta de auditoría (audit:read).
 const router = Router();
 router.use(requireAuth);
 
-const password = z.string().min(10, 'La contraseña debe tener al menos 10 caracteres').max(100);
+// Política mínima de contraseñas: longitud y variedad. bcrypt solo usa los primeros 72 bytes.
+const password = z.string().min(10, 'La contraseña debe tener al menos 10 caracteres').max(72)
+  .refine((v) => /[a-z]/.test(v) && /[A-Z]/.test(v) && /\d/.test(v), 'La contraseña debe incluir mayúsculas, minúsculas y números');
+const roleCode = z.string().trim().toUpperCase().regex(/^[A-Z_]{3,30}$/, 'Rol inválido');
+const professionalId = z.number().int().positive().nullable().optional();
+
+/** El rol PROFESIONAL exige vincular el usuario a un profesional; los demás roles no lo usan. */
+async function resolveRole(role, linkedProfessionalId) {
+  const { rows } = await query('SELECT id FROM roles WHERE code = $1', [role]);
+  if (!rows[0]) throw badRequest('El rol indicado no existe');
+  if (role === 'PROFESIONAL' && !linkedProfessionalId) throw badRequest('Indique a qué profesional corresponde este usuario');
+  return { roleId: rows[0].id, professionalId: role === 'PROFESIONAL' ? linkedProfessionalId : null };
+}
 
 router.get('/roles', requirePermission('users:manage'), asyncHandler(async (_req, res) => {
   const { rows } = await query(
@@ -23,9 +35,11 @@ router.get('/roles', requirePermission('users:manage'), asyncHandler(async (_req
 
 router.get('/users', requirePermission('users:manage'), asyncHandler(async (_req, res) => {
   const { rows } = await query(
-    `SELECT u.id, u.username, u.full_name AS "fullName", u.active, r.code AS role,
+    `SELECT u.id, u.username, u.full_name AS "fullName", u.active, r.code AS role, r.name AS "roleName",
+            u.professional_id AS "professionalId", p.full_name AS "professionalName",
             u.last_login_at AS "lastLoginAt", u.created_at AS "createdAt"
-       FROM users u JOIN roles r ON r.id = u.role_id ORDER BY u.username`,
+       FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN professionals p ON p.id = u.professional_id
+      ORDER BY u.username`,
   );
   res.json(rows);
 }));
@@ -34,20 +48,23 @@ router.post('/users', requirePermission('users:manage'), asyncHandler(async (req
   const body = parse(z.object({
     username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,40}$/, 'Usuario: 3-40 caracteres a-z, 0-9, . _ -'),
     fullName: z.string().trim().min(3).max(120),
-    role: z.enum(['ADMISIONISTA', 'ADMINISTRADOR']),
+    role: roleCode,
+    professionalId,
     password,
   }), req.body);
+  const link = await resolveRole(body.role, body.professionalId);
   const hash = await bcrypt.hash(body.password, 12);
   try {
     const { rows } = await query(
-      `INSERT INTO users (username, full_name, password_hash, role_id)
-       VALUES ($1, $2, $3, (SELECT id FROM roles WHERE code = $4)) RETURNING id`,
-      [body.username, body.fullName, hash, body.role],
+      `INSERT INTO users (username, full_name, password_hash, role_id, professional_id)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+      [body.username, body.fullName, hash, link.roleId, link.professionalId],
     );
     await audit(req, { action: 'CREAR_USUARIO', module: 'admin', entity: 'user', entityId: body.username, detail: { role: body.role } });
     res.status(201).json({ id: rows[0].id });
   } catch (err) {
     if (err.code === '23505') throw conflict('Ese nombre de usuario ya existe');
+    if (err.code === '23503') throw badRequest('El profesional indicado no existe');
     throw err;
   }
 }));
@@ -56,7 +73,8 @@ router.patch('/users/:id', requirePermission('users:manage'), asyncHandler(async
   const { id } = parse(z.object({ id: z.coerce.number().int().positive() }), req.params);
   const body = parse(z.object({
     active: z.boolean().optional(),
-    role: z.enum(['ADMISIONISTA', 'ADMINISTRADOR']).optional(),
+    role: roleCode.optional(),
+    professionalId,
     password: password.optional(),
   }), req.body);
   if (id === req.user.id && (body.active === false || (body.role && body.role !== req.user.role))) {
@@ -65,15 +83,22 @@ router.patch('/users/:id', requirePermission('users:manage'), asyncHandler(async
   const sets = [];
   const params = [id];
   if (body.active !== undefined) { params.push(body.active); sets.push(`active = $${params.length}`); }
-  if (body.role) { params.push(body.role); sets.push(`role_id = (SELECT id FROM roles WHERE code = $${params.length})`); }
-  if (body.password) { params.push(await bcrypt.hash(body.password, 12)); sets.push(`password_hash = $${params.length}`); }
+  if (body.role) {
+    const link = await resolveRole(body.role, body.professionalId);
+    params.push(link.roleId); sets.push(`role_id = $${params.length}`);
+    params.push(link.professionalId); sets.push(`professional_id = $${params.length}`);
+  }
+  if (body.password) {
+    params.push(await bcrypt.hash(body.password, 12));
+    sets.push(`password_hash = $${params.length}`, 'session_version = session_version + 1'); // cierra sus sesiones abiertas
+  }
   if (!sets.length) throw badRequest('Nada que actualizar');
 
   const { rows } = await query(`UPDATE users SET ${sets.join(', ')} WHERE id = $1 RETURNING username`, params);
   if (!rows[0]) throw notFound('Usuario no encontrado');
   await audit(req, {
     action: 'ACTUALIZAR_USUARIO', module: 'admin', entity: 'user', entityId: rows[0].username,
-    detail: { active: body.active, role: body.role, passwordChanged: Boolean(body.password) },
+    detail: { active: body.active, role: body.role, professionalId: body.professionalId, passwordChanged: Boolean(body.password) },
   });
   res.json({ ok: true });
 }));

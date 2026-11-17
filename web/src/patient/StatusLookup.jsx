@@ -1,17 +1,25 @@
 import { useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api, errorText } from '../api.js';
-import { fmtPlainDate } from '../format.js';
+import { fmtClock, fmtDateTime, fmtPlainDate, LONG_DATE } from '../format.js';
 import { Alert, Field, StatusBadge } from '../ui.jsx';
 
+// Qué significa cada estado para el paciente. Solo CONFIRMADA (y registrada) equivale a tener cita.
 export const EXPLAIN = {
-  PENDIENTE: 'Recibimos su solicitud y su horario está reservado. Admisiones la revisará pronto.',
-  EN_GESTION: 'Admisiones está gestionando su solicitud.',
-  CONFIRMADA: 'Su cita está confirmada. Por favor llegue 20 minutos antes.',
-  REGISTRADA_EN_SALUDSYSTEM12: 'Su cita está confirmada y registrada en el sistema de la clínica. Por favor llegue 20 minutos antes.',
-  REPROGRAMADA: 'Su cita cambió de fecha u hora. Admisiones se comunicará con usted para confirmarla.',
-  CANCELADA: 'Esta solicitud fue cancelada. Si lo necesita, puede solicitar una nueva cita.',
+  PENDIENTE: 'Recibimos su solicitud y está pendiente de revisión. Todavía no es una cita confirmada.',
+  EN_GESTION: 'El personal de la Clínica está revisando su solicitud. Todavía no es una cita confirmada.',
+  INFO_SOLICITADA: 'La Clínica necesita información adicional para continuar con su solicitud.',
+  CONFIRMADA: 'Su cita está confirmada para la fecha y la hora indicadas.',
+  REGISTRADA_EN_SALUDSYSTEM12: 'Su cita está confirmada para la fecha y la hora indicadas.',
+  REPROGRAMADA: 'Su solicitud cambió de fecha u hora. La Clínica debe confirmarla nuevamente.',
+  ATENDIDA: 'Esta cita ya fue atendida.',
+  RECHAZADA: 'No fue posible atender esta solicitud. Si lo necesita, puede enviar una nueva.',
+  CANCELADA: 'Esta solicitud fue cancelada. Si lo necesita, puede enviar una nueva.',
 };
+
+export const DATE_LABEL = (status) => (
+  ['CONFIRMADA', 'REGISTRADA_EN_SALUDSYSTEM12', 'ATENDIDA'].includes(status) ? ['Fecha', 'Hora'] : ['Fecha solicitada', 'Horario solicitado']
+);
 
 export default function StatusLookup() {
   const location = useLocation();
@@ -35,35 +43,45 @@ export default function StatusLookup() {
     }
   }
 
+  const [dateLabel, timeLabel] = DATE_LABEL(result?.status);
+
   return (
-    <section className="card narrow">
-      <h1>Consultar mi solicitud</h1>
-      <form onSubmit={submit}>
-        <Field label="Número de solicitud" htmlFor="code" hint="Ejemplo: SOL-000123">
-          <input id="code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="SOL-000000" autoComplete="off" />
-        </Field>
-        <Field label="Número de documento del paciente" htmlFor="doc">
-          <input id="doc" value={documentNumber} onChange={(e) => setDocumentNumber(e.target.value)} inputMode="numeric" autoComplete="off" />
-        </Field>
-        <button className="btn btn-block" disabled={loading || !code || !documentNumber}>{loading ? 'Consultando…' : 'Consultar'}</button>
-      </form>
-      <Alert>{error}</Alert>
-      {result && (
-        <div className="lookup-result">
-          <div className="lookup-head">
-            <strong>{result.code}</strong>
-            <StatusBadge status={result.status} />
+    <div className="page-narrow">
+      <section className="card narrow">
+        <h1>Consultar mi solicitud</h1>
+        <p className="muted">Escriba el código que recibió al enviar la solicitud y el número de documento del paciente.</p>
+        <form onSubmit={submit}>
+          <Field label="Código de solicitud" htmlFor="code" hint="Ejemplo: SOL-000123">
+            <input id="code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="SOL-000000" autoComplete="off" aria-describedby="code-hint" />
+          </Field>
+          <Field label="Número de documento del paciente" htmlFor="doc">
+            <input id="doc" value={documentNumber} onChange={(e) => setDocumentNumber(e.target.value)} inputMode="numeric" autoComplete="off" />
+          </Field>
+          <button className="btn btn-block" disabled={loading || !code || !documentNumber}>{loading ? 'Consultando…' : 'Consultar'}</button>
+        </form>
+        <Alert>{error}</Alert>
+        {result && (
+          <div className="lookup-result" aria-live="polite">
+            <div className="lookup-head">
+              <strong className="mono">{result.code}</strong>
+              <StatusBadge status={result.status} />
+            </div>
+            <p>{EXPLAIN[result.status]}</p>
+            {result.infoRequest && (
+              <Alert kind="warning"><strong>Mensaje de la Clínica:</strong> {result.infoRequest}</Alert>
+            )}
+            <dl className="summary">
+              <dt>Paciente</dt><dd>{result.patientName}</dd>
+              <dt>Servicio</dt><dd>{result.service}</dd>
+              <dt>Sede</dt><dd>{result.site}</dd>
+              <dt>Profesional</dt><dd>{result.professional}</dd>
+              <dt>{dateLabel}</dt><dd>{fmtPlainDate(result.date, LONG_DATE)}</dd>
+              <dt>{timeLabel}</dt><dd>{fmtClock(result.time)}</dd>
+              <dt>Solicitud recibida</dt><dd>{fmtDateTime(result.receivedAt)}</dd>
+            </dl>
           </div>
-          <p>{EXPLAIN[result.status]}</p>
-          <dl className="summary">
-            <dt>Paciente</dt><dd>{result.patientName}</dd>
-            <dt>Especialidad</dt><dd>{result.specialty}</dd>
-            <dt>Profesional</dt><dd>{result.professional}</dd>
-            <dt>Fecha</dt><dd>{fmtPlainDate(result.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</dd>
-            <dt>Hora</dt><dd>{result.time}</dd>
-          </dl>
-        </div>
-      )}
-    </section>
+        )}
+      </section>
+    </div>
   );
 }

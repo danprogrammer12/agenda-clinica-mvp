@@ -4,7 +4,7 @@ import { fmtDateTime } from '../format.js';
 import { Alert, Spinner } from '../ui.jsx';
 
 const RESULT_TONE = { EXITO: 'green', FALLO: 'amber', DENEGADO: 'red' };
-const MODULES = ['auth', 'portal', 'appointments', 'admin', 'sistema'];
+const MODULES = { auth: 'Acceso', portal: 'Portal del paciente', appointments: 'Solicitudes y citas', patients: 'Pacientes', catalog: 'Catálogo', availability: 'Disponibilidad', admin: 'Usuarios', sistema: 'Sistema' };
 
 export default function AuditLog() {
   const [filters, setFilters] = useState({ q: '', module: '', result: '' });
@@ -33,7 +33,7 @@ export default function AuditLog() {
         <input type="search" placeholder="Usuario, acción o código (SOL-…)" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />
         <select value={filters.module} onChange={set('module')} aria-label="Módulo">
           <option value="">Todos los módulos</option>
-          {MODULES.map((m) => <option key={m} value={m}>{m}</option>)}
+          {Object.entries(MODULES).map(([m, label]) => <option key={m} value={m}>{label}</option>)}
         </select>
         <select value={filters.result} onChange={set('result')} aria-label="Resultado">
           <option value="">Todos los resultados</option>

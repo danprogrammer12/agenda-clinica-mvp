@@ -1,13 +1,15 @@
 import { config } from '../../config.js';
 import { query, withTransaction } from '../../db/pool.js';
 import { conflict, HttpError, notFound, badRequest } from '../../lib/errors.js';
-import { localDate, localTime, toInstant } from '../../lib/time.js';
+import { addDays, localDate, localTime, toInstant } from '../../lib/time.js';
 import { audit } from '../audit/audit.service.js';
-import { getAvailability, assertBookableDate } from '../catalog/availability.service.js';
-import { enqueueNotification, NotificationEvent } from '../integrations/notifications.service.js';
+import { getAvailability, assertBookableDate, reserveSlot, validateForConfirmation } from '../catalog/availability.service.js';
+import { enqueueNotification, NotificationEvent, notificationChannelStatus } from '../integrations/notifications.service.js';
 import { saludSystem12 } from '../integrations/saludsystem12.adapter.js';
 import { activeLinkInfo, issuePatientLink } from '../patient-links/patient-links.service.js';
-import { allowedActions, TRANSITIONS, Status } from './status.js';
+import { ACTION_PERMISSION, allowedActions, BLOCKING_SQL, RELEASED_SQL, TRANSITIONS, Status, UNRESOLVED_STATUSES } from './status.js';
+
+const FINAL_SQL = "('CANCELADA','RECHAZADA','ATENDIDA')";
 
 const SELECT_APPOINTMENT = `
   SELECT a.id, a.code, a.status, a.start_at AS "startAt", a.end_at AS "endAt", a.reason, a.channel,
@@ -15,38 +17,66 @@ const SELECT_APPOINTMENT = `
          a.saludsystem_ref AS "saludsystemRef", a.saludsystem_reg_at AS "saludsystemRegAt",
          a.specialty_id AS "specialtyId", sp.name AS "specialtyName",
          a.professional_id AS "professionalId", pr.full_name AS "professionalName",
+         a.site_id AS "siteId", si.name AS "siteName",
          a.patient_id AS "patientId", pa.full_name AS "patientName",
          pa.document_type AS "documentType", pa.document_number AS "documentNumber",
          pa.phone, pa.email,
+         a.contact_name AS "contactName", a.contact_phone AS "contactPhone", a.contact_email AS "contactEmail",
          a.assigned_to AS "assignedTo", au.username AS "assignedUsername"
     FROM appointments a
     JOIN patients pa ON pa.id = a.patient_id
     JOIN specialties sp ON sp.id = a.specialty_id
     JOIN professionals pr ON pr.id = a.professional_id
+    JOIN sites si ON si.id = a.site_id
     LEFT JOIN users au ON au.id = a.assigned_to`;
 
 function isUniqueViolation(err) {
   return err.code === '23505';
 }
 
+/**
+ * Contexto de acceso del usuario. `professionalId` restringe todo a la agenda propia
+ * (rol PROFESIONAL); `permissions` filtra las acciones que se le ofrecen.
+ */
+const NO_CONTEXT = Object.freeze({ professionalId: null, permissions: null });
+
+/** ¿El usuario puede ver los datos de identificación y contacto del paciente? */
+const seesPatientData = (ctx) => !ctx.permissions || ctx.permissions.includes('patients:read');
+
+/**
+ * Mínimo privilegio: quien no tiene `patients:read` (roles Profesional y Consulta) ve el nombre del
+ * paciente pero no su documento completo ni sus datos de contacto.
+ */
+export function redactPatient(row, ctx = NO_CONTEXT) {
+  if (seesPatientData(ctx)) return row;
+  const doc = row.documentNumber ? `••••${String(row.documentNumber).slice(-3)}` : row.documentNumber;
+  return { ...row, documentNumber: doc, phone: null, email: null, contactName: null, contactPhone: null, contactEmail: null, patientRestricted: true };
+}
+
 // ---------------------------------------------------------------- consultas
 
-export async function listAppointments(f) {
+export async function listAppointments(f, ctx = NO_CONTEXT) {
   const where = [];
   const params = [];
   const add = (sql, value) => {
     params.push(value);
     where.push(sql.replace('?', `$${params.length}`));
   };
+  if (ctx.professionalId) add('a.professional_id = ?', ctx.professionalId);
   if (f.status?.length) add('a.status = ANY(?::text[])', f.status);
   if (f.specialtyId) add('a.specialty_id = ?', f.specialtyId);
   if (f.professionalId) add('a.professional_id = ?', f.professionalId);
+  if (f.siteId) add('a.site_id = ?', f.siteId);
+  if (f.patientId) add('a.patient_id = ?', f.patientId);
   if (f.dateFrom) add('a.start_at >= ?', toInstant(f.dateFrom, '00:00'));
   if (f.dateTo) add("a.start_at < (?::timestamptz + interval '1 day')", toInstant(f.dateTo, '00:00'));
   if (f.q) {
     params.push(`%${f.q}%`);
     const p = `$${params.length}`;
-    where.push(`(pa.full_name ILIKE ${p} OR pa.document_number ILIKE ${p} OR a.code ILIKE ${p})`);
+    // Sin permiso sobre pacientes no se permite buscar por documento (evita sondear documentos).
+    where.push(seesPatientData(ctx)
+      ? `(pa.full_name ILIKE ${p} OR pa.document_number ILIKE ${p} OR a.code ILIKE ${p})`
+      : `(pa.full_name ILIKE ${p} OR a.code ILIKE ${p})`);
   }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const order = f.sort === 'start' ? 'a.start_at ASC' : 'a.created_at DESC';
@@ -57,18 +87,21 @@ export async function listAppointments(f) {
   );
   params.push(f.pageSize, (f.page - 1) * f.pageSize);
   const { rows } = await query(
-    `${SELECT_APPOINTMENT} ${whereSql} ORDER BY ${order} LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    `${SELECT_APPOINTMENT} ${whereSql} ORDER BY ${order}, a.id LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params,
   );
-  return { items: rows, total: count.rows[0].total, page: f.page, pageSize: f.pageSize };
+  return { items: rows.map((r) => redactPatient(r, ctx)), total: count.rows[0].total, page: f.page, pageSize: f.pageSize };
 }
 
-export async function getAppointmentDetail(id) {
+export async function getAppointmentDetail(id, ctx = NO_CONTEXT) {
   const { rows } = await query(`${SELECT_APPOINTMENT} WHERE a.id = $1`, [id]);
   const appointment = rows[0];
-  if (!appointment) throw notFound('Solicitud no encontrada');
+  // Un profesional solo ve su propia agenda: una cita ajena responde igual que una inexistente.
+  if (!appointment || (ctx.professionalId && appointment.professionalId !== ctx.professionalId)) {
+    throw notFound('Solicitud no encontrada');
+  }
 
-  const [history, notifications, patientLink] = await Promise.all([
+  const [history, notifications, patientLink, duplicates, overlapping] = await Promise.all([
     query(
       `SELECT h.id, h.action, h.from_status AS "fromStatus", h.to_status AS "toStatus", h.note,
               h.previous_start_at AS "previousStartAt", h.new_start_at AS "newStartAt",
@@ -78,74 +111,141 @@ export async function getAppointmentDetail(id) {
       [id],
     ),
     query(
-      `SELECT id, channel, event_type AS "eventType", status, payload, created_at AS "createdAt"
+      `SELECT id, channel, event_type AS "eventType", status, created_at AS "createdAt"
          FROM notification_outbox WHERE appointment_id = $1 ORDER BY created_at, id`,
       [id],
     ),
     activeLinkInfo(id),
+    query(
+      `SELECT id, code, status, start_at AS "startAt" FROM appointments
+        WHERE patient_id = $1 AND specialty_id = $2 AND id <> $3
+          AND status NOT IN ${FINAL_SQL} AND end_at > now()
+        ORDER BY start_at`,
+      [appointment.patientId, appointment.specialtyId, id],
+    ),
+    // Otras solicitudes o citas vigentes del mismo profesional que se cruzan con este horario.
+    query(
+      `SELECT id, code, status, status IN ${BLOCKING_SQL} AS confirmed FROM appointments
+        WHERE professional_id = $1 AND id <> $2 AND status NOT IN ${FINAL_SQL}
+          AND start_at < $4 AND end_at > $3
+        ORDER BY confirmed DESC, created_at`,
+      [appointment.professionalId, id, appointment.startAt, appointment.endAt],
+    ),
   ]);
+  const unresolved = UNRESOLVED_STATUSES.includes(appointment.status);
+
+  const actions = allowedActions(appointment.status)
+    .filter((action) => !ctx.permissions || ctx.permissions.includes(ACTION_PERMISSION[action]));
   return {
-    ...appointment,
-    allowedActions: allowedActions(appointment.status),
+    ...redactPatient(appointment, ctx),
+    allowedActions: actions,
     history: history.rows,
     notifications: notifications.rows,
+    notificationChannel: notificationChannelStatus(),
     patientLink,
+    possibleDuplicates: duplicates.rows,
+    // Solo para solicitudes sin confirmar: si el horario preferido ya está ocupado y quién más lo pide.
+    slotStatus: unresolved ? {
+      takenBy: overlapping.rows.find((r) => r.confirmed)?.code ?? null,
+      competing: overlapping.rows.filter((r) => !r.confirmed).map(({ id: rid, code, status }) => ({ id: rid, code, status })),
+    } : null,
+    contactDiffers: seesPatientData(ctx) && appointment.channel === 'PORTAL'
+      && (appointment.contactPhone !== appointment.phone || (appointment.contactEmail || null) !== (appointment.email || null)),
   };
 }
 
-export async function calendarEvents({ from, to, specialtyId, professionalId, status }) {
-  const statuses = status?.length ? status : Object.values(Status).filter((s) => s !== Status.CANCELADA);
+export async function calendarEvents({ from, to, specialtyId, professionalId, siteId, status }, ctx = NO_CONTEXT) {
+  const statuses = status?.length ? status : Object.values(Status).filter((s) => s !== Status.CANCELADA && s !== Status.RECHAZADA);
   const { rows } = await query(
     `SELECT a.id, a.code, a.status, a.start_at AS "startAt", a.end_at AS "endAt",
             pa.full_name AS "patientName", sp.name AS "specialtyName", pr.full_name AS "professionalName",
-            a.professional_id AS "professionalId", a.specialty_id AS "specialtyId"
+            si.name AS "siteName", a.professional_id AS "professionalId", a.specialty_id AS "specialtyId",
+            a.site_id AS "siteId"
        FROM appointments a
        JOIN patients pa ON pa.id = a.patient_id
        JOIN specialties sp ON sp.id = a.specialty_id
        JOIN professionals pr ON pr.id = a.professional_id
+       JOIN sites si ON si.id = a.site_id
       WHERE a.start_at >= $1 AND a.start_at < $2 AND a.status = ANY($3::text[])
         AND ($4::int IS NULL OR a.specialty_id = $4) AND ($5::int IS NULL OR a.professional_id = $5)
+        AND ($6::int IS NULL OR a.site_id = $6) AND ($7::int IS NULL OR a.professional_id = $7)
       ORDER BY a.start_at`,
-    [new Date(from), new Date(to), statuses, specialtyId ?? null, professionalId ?? null],
+    [new Date(from), new Date(to), statuses, specialtyId ?? null, professionalId ?? null, siteId ?? null,
+      ctx.professionalId ?? null],
   );
   return rows;
 }
 
-export async function dashboard() {
+/** Indicadores del tablero. Todas las cifras salen de la base de datos. */
+export async function dashboard(ctx = NO_CONTEXT) {
   const today = localDate();
   const dayStart = toInstant(today, '00:00');
-  const [counts, todayList, pending, upcoming, specialties] = await Promise.all([
-    query('SELECT status, count(*)::int AS total FROM appointments GROUP BY status'),
+  const scope = ctx.professionalId ?? null;
+  const scoped = '($1::int IS NULL OR a.professional_id = $1)';
+
+  const [counts, received, todayList, pending, upcoming, byService, byProfessional, services] = await Promise.all([
+    query(`SELECT a.status, count(*)::int AS total FROM appointments a WHERE ${scoped} GROUP BY a.status`, [scope]),
     query(
-      `${SELECT_APPOINTMENT}
-        WHERE a.start_at >= $1 AND a.start_at < $1::timestamptz + interval '1 day' AND a.status <> 'CANCELADA'
-        ORDER BY a.start_at`,
-      [dayStart],
+      `SELECT count(*) FILTER (WHERE a.created_at >= $2)::int AS today,
+              count(*) FILTER (WHERE a.created_at >= $2::timestamptz - interval '6 days')::int AS "last7Days",
+              count(*)::int AS total
+         FROM appointments a WHERE ${scoped}`,
+      [scope, dayStart],
     ),
-    query(`${SELECT_APPOINTMENT} WHERE a.status = 'PENDIENTE' ORDER BY a.created_at LIMIT 8`),
     query(
       `${SELECT_APPOINTMENT}
-        WHERE a.start_at >= $1::timestamptz + interval '1 day' AND a.start_at < $1::timestamptz + interval '8 days'
+        WHERE ${scoped} AND a.start_at >= $2 AND a.start_at < $2::timestamptz + interval '1 day'
+          AND a.status NOT IN ${RELEASED_SQL}
+        ORDER BY a.start_at`,
+      [scope, dayStart],
+    ),
+    query(`${SELECT_APPOINTMENT} WHERE ${scoped} AND a.status = 'PENDIENTE' ORDER BY a.created_at LIMIT 8`, [scope]),
+    query(
+      `${SELECT_APPOINTMENT}
+        WHERE ${scoped} AND a.start_at >= $2::timestamptz + interval '1 day'
+          AND a.start_at < $2::timestamptz + interval '8 days'
           AND a.status IN ('CONFIRMADA','REGISTRADA_EN_SALUDSYSTEM12','REPROGRAMADA')
         ORDER BY a.start_at LIMIT 8`,
-      [dayStart],
+      [scope, dayStart],
+    ),
+    query(
+      `SELECT sp.id, sp.name, count(*)::int AS total
+         FROM appointments a JOIN specialties sp ON sp.id = a.specialty_id
+        WHERE ${scoped} AND a.created_at >= $2::timestamptz - interval '29 days'
+        GROUP BY sp.id, sp.name ORDER BY total DESC, sp.name`,
+      [scope, dayStart],
+    ),
+    query(
+      `SELECT pr.id, pr.full_name AS name, count(*)::int AS total
+         FROM appointments a JOIN professionals pr ON pr.id = a.professional_id
+        WHERE ${scoped} AND a.created_at >= $2::timestamptz - interval '29 days'
+        GROUP BY pr.id, pr.full_name ORDER BY total DESC, pr.full_name`,
+      [scope, dayStart],
     ),
     query('SELECT id, name FROM specialties WHERE active ORDER BY name'),
   ]);
-  const availabilityToday = await Promise.all(
-    specialties.rows.map(async (s) => ({
+
+  const availabilityToday = [];
+  for (const s of services.rows) {
+    availabilityToday.push({
       specialtyId: s.id,
       specialtyName: s.name,
-      freeSlots: (await getAvailability({ specialtyId: s.id, date: today })).length,
-    })),
-  );
+      freeSlots: (await getAvailability({ specialtyId: s.id, professionalId: scope, date: today })).length,
+    });
+  }
+
   return {
     today,
     counts: Object.fromEntries(counts.rows.map((r) => [r.status, r.total])),
-    todayAppointments: todayList.rows,
-    pending: pending.rows,
-    upcoming: upcoming.rows,
+    received: received.rows[0],
+    todayAppointments: todayList.rows.map((r) => redactPatient(r, ctx)),
+    pending: pending.rows.map((r) => redactPatient(r, ctx)),
+    upcoming: upcoming.rows.map((r) => redactPatient(r, ctx)),
+    byService: byService.rows,
+    byProfessional: byProfessional.rows,
+    distributionDays: 30,
     availabilityToday,
+    notificationChannel: notificationChannelStatus(),
   };
 }
 
@@ -159,16 +259,21 @@ export async function dashboard() {
  */
 export async function transition(req, id, action, {
   note = null, extraUpdate, historyExtra = {}, notification, rule = TRANSITIONS[action], auditModule = 'appointments',
+  guard,
 } = {}) {
   const userId = req.user?.id ?? null;
+  const ctx = req.accessContext ?? NO_CONTEXT;
   try {
     await withTransaction(async (db) => {
       const { rows } = await db.query('SELECT * FROM appointments WHERE id = $1 FOR UPDATE', [id]);
       const current = rows[0];
-      if (!current) throw notFound('Solicitud no encontrada');
+      if (!current || (ctx.professionalId && current.professional_id !== ctx.professionalId)) {
+        throw notFound('Solicitud no encontrada');
+      }
       if (!rule.from.includes(current.status)) {
         throw conflict(`No se puede ${action.toLowerCase().replaceAll('_', ' ')} una solicitud en estado ${current.status}`);
       }
+      await guard?.(current, db);
       const to = typeof rule.to === 'function' ? rule.to(current.status) : rule.to;
 
       const sets = ['status = $2', 'updated_at = now()', 'assigned_to = COALESCE(assigned_to, $3)'];
@@ -197,7 +302,7 @@ export async function transition(req, id, action, {
         detail: { from: current.status, to, note, ...historyExtra },
       }, db);
     });
-    return await getAppointmentDetail(id);
+    return await getAppointmentDetail(id, ctx);
   } catch (err) {
     const httpErr = isUniqueViolation(err) ? conflict('El horario seleccionado ya está ocupado') : err;
     await audit(req, {
@@ -211,7 +316,28 @@ export async function transition(req, id, action, {
 export const takeAppointment = (req, id, { note }) => transition(req, id, 'TOMAR', { note });
 
 export const confirmAppointment = (req, id, { note }) =>
-  transition(req, id, 'CONFIRMAR', { note, notification: NotificationEvent.CITA_CONFIRMADA });
+  transition(req, id, 'CONFIRMAR', {
+    note,
+    notification: NotificationEvent.CITA_CONFIRMADA,
+    // Validación obligatoria de disponibilidad en el backend (dentro de la misma transacción).
+    guard: async (current, db) => {
+      if (new Date(current.start_at) <= new Date()) {
+        throw conflict('La fecha solicitada ya pasó: reprograme la solicitud antes de confirmarla');
+      }
+      await validateForConfirmation(db, current);
+    },
+  });
+
+/** El mensaje queda visible para el paciente cuando consulta el estado de su solicitud. */
+export const requestInfo = (req, id, { message }) =>
+  transition(req, id, 'SOLICITAR_INFO', { note: message, notification: NotificationEvent.INFORMACION_SOLICITADA });
+
+export const rejectAppointment = (req, id, { reason }) =>
+  transition(req, id, 'RECHAZAR', {
+    note: reason,
+    extraUpdate: () => ({ cancel_reason: reason }),
+    notification: NotificationEvent.SOLICITUD_RECHAZADA,
+  });
 
 export const cancelAppointment = (req, id, { reason }, options = {}) =>
   transition(req, id, 'CANCELAR', {
@@ -219,6 +345,14 @@ export const cancelAppointment = (req, id, { reason }, options = {}) =>
     note: reason,
     extraUpdate: () => ({ cancel_reason: reason }),
     notification: NotificationEvent.CITA_CANCELADA,
+  });
+
+export const markAttended = (req, id, { note }) =>
+  transition(req, id, 'ATENDER', {
+    note,
+    guard: (current) => {
+      if (new Date(current.start_at) > new Date()) throw conflict('No se puede marcar como atendida una cita que aún no ha ocurrido');
+    },
   });
 
 export const registerInSaludSystem12 = (req, id, { externalRef, note }) =>
@@ -231,7 +365,7 @@ export const registerInSaludSystem12 = (req, id, { externalRef, note }) =>
   });
 
 /** `options` (rule, auditModule) permite reutilizarla para la reprogramación hecha por el paciente. */
-export async function rescheduleAppointment(req, id, { professionalId, date, time, note }, options = {}) {
+export async function rescheduleAppointment(req, id, { professionalId = null, siteId = null, date, time, note }, options = {}) {
   assertBookableDate(date);
   const historyExtra = {};
   return transition(req, id, 'REPROGRAMAR', {
@@ -240,78 +374,145 @@ export async function rescheduleAppointment(req, id, { professionalId, date, tim
     historyExtra,
     notification: NotificationEvent.CITA_REPROGRAMADA,
     extraUpdate: async (db, current) => {
-      const slots = await getAvailability(
-        { specialtyId: current.specialty_id, professionalId, date, excludeAppointmentId: current.id }, db,
-      );
-      const slot = slots.find((s) => s.time === time);
-      if (!slot) throw conflict('El horario seleccionado no está disponible para ese profesional');
+      const slot = await reserveSlot(db, {
+        specialtyId: current.specialty_id, siteId, professionalId, date, time, excludeAppointmentId: current.id,
+      });
       if (new Date(slot.startAt).getTime() === new Date(current.start_at).getTime()
-        && slot.professionalId === current.professional_id) {
+        && slot.professionalId === current.professional_id && slot.siteId === current.site_id) {
         throw badRequest('La nueva fecha/hora es igual a la actual');
       }
       historyExtra.previousStartAt = new Date(current.start_at).toISOString();
       historyExtra.newStartAt = slot.startAt;
-      return { professional_id: slot.professionalId, start_at: slot.startAt, end_at: slot.endAt };
+      return { professional_id: slot.professionalId, site_id: slot.siteId, start_at: slot.startAt, end_at: slot.endAt };
     },
   });
+}
+
+/**
+ * Reprogramar y confirmar en un solo paso (el personal acordó el nuevo horario con el paciente).
+ * Son dos transiciones registradas por separado en el historial; la confirmación vuelve a validar
+ * la disponibilidad. Si fallara, la solicitud queda reprogramada y se informa el motivo.
+ */
+export async function rescheduleAndConfirm(req, id, body) {
+  await rescheduleAppointment(req, id, body);
+  return confirmAppointment(req, id, { note: 'Confirmada en el nuevo horario' });
+}
+
+/** Observación administrativa: queda en el historial con autor y fecha, sin cambiar el estado. */
+export async function addObservation(req, id, { note }) {
+  const ctx = req.accessContext ?? NO_CONTEXT;
+  await withTransaction(async (db) => {
+    const { rows } = await db.query('SELECT code, status, professional_id FROM appointments WHERE id = $1 FOR UPDATE', [id]);
+    const current = rows[0];
+    if (!current || (ctx.professionalId && current.professional_id !== ctx.professionalId)) {
+      throw notFound('Solicitud no encontrada');
+    }
+    await db.query(
+      `INSERT INTO appointment_status_history (appointment_id, action, from_status, to_status, changed_by, note)
+       VALUES ($1, 'OBSERVACION', $2, $2, $3, $4)`,
+      [id, current.status, req.user.id, note],
+    );
+    await db.query('UPDATE appointments SET updated_at = now() WHERE id = $1', [id]);
+    await audit(req, { action: 'OBSERVACION', module: 'appointments', entity: 'appointment', entityId: current.code }, db);
+  });
+  return getAppointmentDetail(id, ctx);
 }
 
 // ---------------------------------------------------------------- creación de solicitudes
 
 /**
- * Crea una solicitud en una transacción: valida el turno, crea/actualiza el paciente,
- * inserta la cita, el historial, la notificación y la auditoría.
+ * Crea una solicitud en una transacción: reserva el turno, identifica al paciente (sin duplicarlo),
+ * registra la solicitud, los consentimientos, el historial, la notificación y la auditoría.
  * `channel`: PORTAL (paciente, sin sesión) o ADMISIONES (personal que atiende una llamada o mensaje).
  */
 async function createAppointment(req, input, {
-  channel, status, assignedTo = null, historyNote, auditAction, auditModule, enforceActiveLimit,
+  channel, status, assignedTo = null, historyNote, auditAction, auditModule, publicRules,
 }) {
-  const { specialtyId, professionalId, date, time } = input;
+  const { specialtyId, siteId, professionalId, date, time } = input;
   assertBookableDate(date);
+  const fullName = `${input.firstNames} ${input.lastNames}`.replace(/\s+/g, ' ').trim();
+  const email = input.email || null;
+  const userId = req.user?.id ?? null;
+
   try {
     return await withTransaction(async (db) => {
-      const slots = await getAvailability({ specialtyId, professionalId: professionalId ?? null, date }, db);
-      const slot = slots.find((s) => s.time === time); // si no eligió profesional: el primero libre
-      if (!slot) throw conflict('El horario seleccionado ya no está disponible. Por favor elija otro.');
-
-      const { rows: specialtyRows } = await db.query('SELECT requires_reason FROM specialties WHERE id = $1', [specialtyId]);
-      if (specialtyRows[0]?.requires_reason && !input.reason) {
-        throw badRequest('Esta especialidad requiere indicar el motivo de la consulta');
+      const { rows: serviceRows } = await db.query(
+        'SELECT name, requires_reason FROM specialties WHERE id = $1 AND active', [specialtyId],
+      );
+      if (!serviceRows[0]) throw badRequest('El servicio seleccionado no está disponible');
+      if (serviceRows[0].requires_reason && !input.reason) {
+        throw badRequest('Este servicio requiere indicar el motivo de la consulta');
       }
 
-      // Paciente: se identifica por tipo + número de documento. Se actualizan datos de contacto.
+      // Paciente: un solo registro por tipo + número de documento. El INSERT ... ON CONFLICT
+      // deja la fila bloqueada, de modo que dos solicitudes simultáneas del mismo paciente
+      // se procesan una después de la otra (límite y detección de duplicados confiables).
       const { rows: patientRows } = await db.query(
-        `INSERT INTO patients (document_type, document_number, full_name, phone, email, data_consent_at, consent_version)
-         VALUES ($1,$2,$3,$4,$5, now(), $6)
+        `INSERT INTO patients (document_type, document_number, full_name, first_names, last_names, phone, email,
+                               data_consent_at, consent_version)
+         VALUES ($1,$2,$3,$4,$5,$6,$7, now(), $8)
          ON CONFLICT (document_type, document_number) DO UPDATE
-           SET full_name = EXCLUDED.full_name, phone = EXCLUDED.phone, email = EXCLUDED.email,
-               data_consent_at = now(), consent_version = EXCLUDED.consent_version, updated_at = now()
+           SET data_consent_at = now(), consent_version = EXCLUDED.consent_version
          RETURNING id, (xmax = 0) AS inserted`,
-        [input.documentType, input.documentNumber, input.fullName, input.phone, input.email || null, input.consentVersion],
+        [input.documentType, input.documentNumber, fullName, input.firstNames, input.lastNames, input.phone, email,
+          input.consentVersion],
       );
       const patient = patientRows[0];
+      // El personal habló con el paciente y puede corregir su registro; el portal público no.
+      const patientUpdated = !patient.inserted && channel === 'ADMISIONES';
+      if (patientUpdated) {
+        await db.query(
+          `UPDATE patients SET full_name = $2, first_names = $3, last_names = $4, phone = $5, email = $6, updated_at = now()
+            WHERE id = $1`,
+          [patient.id, fullName, input.firstNames, input.lastNames, input.phone, email],
+        );
+      }
 
       const { rows: activeRows } = await db.query(
         `SELECT count(*)::int AS n FROM appointments
-          WHERE patient_id = $1 AND status <> 'CANCELADA' AND start_at > now()`,
+          WHERE patient_id = $1 AND status NOT IN ${FINAL_SQL} AND start_at > now()`,
         [patient.id],
       );
-      if (enforceActiveLimit && activeRows[0].n >= config.maxActiveRequestsPerPatient) {
-        throw conflict('Ya tiene el máximo de solicitudes activas. Comuníquese con Admisiones para gestionarlas.');
+      if (publicRules) {
+        if (activeRows[0].n >= config.maxActiveRequestsPerPatient) {
+          throw conflict('Ya tiene el máximo de solicitudes activas. Comuníquese con la Clínica para gestionarlas.');
+        }
+        const { rows: dup } = await db.query(
+          `SELECT 1 FROM appointments
+            WHERE patient_id = $1 AND specialty_id = $2 AND status NOT IN ${FINAL_SQL}
+              AND start_at >= $3 AND start_at < $4 LIMIT 1`,
+          [patient.id, specialtyId, toInstant(date, '00:00'), toInstant(addDays(date, 1), '00:00')],
+        );
+        if (dup.length) {
+          throw conflict('Ya tiene una solicitud activa de este servicio para ese día. Consulte su estado con el código que recibió.');
+        }
       }
+
+      const slot = await reserveSlot(db, { specialtyId, siteId, professionalId: professionalId ?? null, date, time });
 
       const { rows } = await db.query(
         `INSERT INTO appointments
-           (patient_id, specialty_id, professional_id, start_at, end_at, status, reason, channel, assigned_to)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, code, start_at`,
-        [patient.id, specialtyId, slot.professionalId, slot.startAt, slot.endAt, status, input.reason || null,
-          channel, assignedTo],
+           (patient_id, specialty_id, professional_id, site_id, start_at, end_at, status, reason, channel, assigned_to,
+            contact_name, contact_phone, contact_email)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, code, start_at, created_at`,
+        [patient.id, specialtyId, slot.professionalId, slot.siteId, slot.startAt, slot.endAt, status, input.reason || null,
+          channel, assignedTo, fullName, input.phone, email],
       );
       const appt = rows[0];
+
+      const consents = [['TRATAMIENTO_DATOS', true], ['CONTACTO_NOTIFICACIONES', Boolean(input.contactConsent)]];
+      for (const [type, granted] of consents) {
+        await db.query(
+          `INSERT INTO consent_records (patient_id, appointment_id, consent_type, granted, text_version, channel, recorded_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [patient.id, appt.id, type, granted, input.consentVersion, channel, userId],
+        );
+      }
+
       await db.query(
         `INSERT INTO appointment_status_history (appointment_id, action, from_status, to_status, changed_by, note)
          VALUES ($1, 'CREAR', NULL, $2, $3, $4)`,
-        [appt.id, status, req.user?.id ?? null, historyNote],
+        [appt.id, status, userId, historyNote],
       );
       await enqueueNotification(db, {
         appointmentId: appt.id,
@@ -321,19 +522,22 @@ async function createAppointment(req, input, {
       await audit(req, {
         action: auditAction, module: auditModule, entity: 'appointment', entityId: appt.code,
         detail: {
-          canal: channel, estado: status, pacienteNuevo: patient.inserted,
-          datosContactoActualizados: !patient.inserted, solicitudesActivasPrevias: activeRows[0].n,
+          canal: channel, estado: status, pacienteNuevo: patient.inserted, registroPacienteActualizado: patientUpdated,
+          solicitudesActivasPrevias: activeRows[0].n, autorizaContacto: Boolean(input.contactConsent),
         },
       }, db);
-      const managePath = await issuePatientLink(db, appt.id, req.user?.id ?? null);
+      const managePath = await issuePatientLink(db, appt.id, userId);
 
       return {
         id: appt.id,
         code: appt.code,
         status,
+        receivedAt: appt.created_at,
         date: localDate(appt.start_at),
         time: localTime(appt.start_at),
+        serviceName: serviceRows[0].name,
         professionalName: slot.professionalName,
+        siteName: slot.siteName,
         managePath, // enlace privado del paciente: solo se entrega en esta respuesta
       };
     });
@@ -343,50 +547,52 @@ async function createAppointment(req, input, {
   }
 }
 
-/** Portal del paciente: la solicitud queda PENDIENTE para que Admisiones la gestione. */
+/**
+ * Portal del paciente: la solicitud queda PENDIENTE de revisión. Nunca se confirma sola:
+ * solo un usuario administrativo puede convertirla en una cita confirmada.
+ */
 export async function createPublicRequest(req, input) {
   const { id: _id, ...result } = await createAppointment(req, input, {
     channel: 'PORTAL',
     status: Status.PENDIENTE,
-    historyNote: 'Solicitud creada por el paciente desde el portal',
+    historyNote: 'Solicitud enviada por el paciente desde el portal',
     auditAction: 'CREAR_SOLICITUD',
     auditModule: 'portal',
-    enforceActiveLimit: true,
+    publicRules: true,
   });
   return result; // el id interno no se expone al portal
 }
 
 /**
- * Admisiones registra una cita para un paciente que llamó o escribió. Como el admisionista habla
- * directamente con el paciente, por defecto queda CONFIRMADA; si falta algo por validar, queda
- * EN_GESTION. En ambos casos el admisionista queda como responsable.
- * No aplica el límite de solicitudes activas del portal (protección contra abuso anónimo);
- * el número de solicitudes activas previas queda en la auditoría.
+ * El personal registra una cita para un paciente que llamó o escribió. Como habla directamente
+ * con el paciente, por defecto queda CONFIRMADA; si falta algo por validar, queda EN_GESTION.
+ * No aplican las protecciones contra abuso anónimo del portal (límite y duplicados):
+ * los posibles duplicados se muestran en el detalle y en el asistente de gestión.
  */
 export async function createStaffAppointment(req, { confirmNow, note, ...input }) {
   return createAppointment(req, input, {
     channel: 'ADMISIONES',
     status: confirmNow ? Status.CONFIRMADA : Status.EN_GESTION,
     assignedTo: req.user.id,
-    historyNote: note || 'Cita creada por Admisiones (llamada o mensaje del paciente)',
+    historyNote: note || 'Cita creada por el personal (llamada o mensaje del paciente)',
     auditAction: 'CREAR_CITA_ADMISIONES',
     auditModule: 'appointments',
-    enforceActiveLimit: false,
+    publicRules: false,
   });
 }
 
-/** Busca un paciente por documento para prellenar el formulario de Admisiones. Se audita. */
+/** Busca un paciente por documento para prellenar el formulario del personal. Se audita. */
 export async function findPatient(req, { documentType, documentNumber }) {
   const { rows } = await query(
-    `SELECT p.full_name AS "fullName", p.phone, p.email,
+    `SELECT p.id, p.full_name AS "fullName", p.first_names AS "firstNames", p.last_names AS "lastNames", p.phone, p.email,
             (SELECT count(*)::int FROM appointments a
-              WHERE a.patient_id = p.id AND a.status <> 'CANCELADA' AND a.start_at > now()) AS "activeAppointments"
+              WHERE a.patient_id = p.id AND a.status NOT IN ${FINAL_SQL} AND a.start_at > now()) AS "activeAppointments"
        FROM patients p WHERE p.document_type = $1 AND p.document_number = $2`,
     [documentType, documentNumber],
   );
   await audit(req, {
     action: 'BUSCAR_PACIENTE', module: 'appointments', entity: 'patient',
-    entityId: `${documentType} ${documentNumber}`, result: rows[0] ? 'EXITO' : 'FALLO',
+    entityId: rows[0] ? rows[0].id : null, result: rows[0] ? 'EXITO' : 'FALLO',
   });
   return { found: Boolean(rows[0]), patient: rows[0] ?? null };
 }
@@ -394,12 +600,14 @@ export async function findPatient(req, { documentType, documentNumber }) {
 /** Consulta pública: exige código + documento y devuelve solo datos mínimos. */
 export async function lookupPublic(req, { code, documentNumber }) {
   const { rows } = await query(
-    `SELECT a.code, a.status, a.start_at, sp.name AS specialty, pr.full_name AS professional, pa.full_name
+    `SELECT a.id, a.code, a.status, a.start_at, a.created_at, sp.name AS service, pr.full_name AS professional,
+            si.name AS site, pa.full_name
        FROM appointments a
        JOIN patients pa ON pa.id = a.patient_id
        JOIN specialties sp ON sp.id = a.specialty_id
        JOIN professionals pr ON pr.id = a.professional_id
-      WHERE a.code = $1 AND pa.document_number = $2`,
+       JOIN sites si ON si.id = a.site_id
+      WHERE a.code = $1 AND upper(pa.document_number) = upper($2)`,
     [code, documentNumber],
   );
   const found = rows[0];
@@ -409,19 +617,32 @@ export async function lookupPublic(req, { code, documentNumber }) {
   });
   // Mismo mensaje si el código no existe o el documento no coincide (no revela cuál falló).
   if (!found) throw new HttpError(404, 'No encontramos una solicitud con esos datos');
+
+  let infoRequest = null;
+  if (found.status === Status.INFO_SOLICITADA) {
+    const { rows: notes } = await query(
+      `SELECT note FROM appointment_status_history
+        WHERE appointment_id = $1 AND action = 'SOLICITAR_INFO' ORDER BY id DESC LIMIT 1`,
+      [found.id],
+    );
+    infoRequest = notes[0]?.note ?? null;
+  }
   return {
     code: found.code,
     status: found.status,
+    receivedAt: found.created_at,
     date: localDate(found.start_at),
     time: localTime(found.start_at),
-    specialty: found.specialty,
+    service: found.service,
     professional: found.professional,
+    site: found.site,
     patientName: maskName(found.full_name),
+    infoRequest,
   };
 }
 
 /** "María Ficticio Demo" → "María F. D." */
 export function maskName(fullName) {
-  const [first, ...rest] = fullName.split(' ');
+  const [first, ...rest] = fullName.split(' ').filter(Boolean);
   return `${first} ${rest.map((w) => `${w[0]}.`).join(' ')}`.trim();
 }

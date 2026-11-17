@@ -1,53 +1,81 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
-import { addDays, DOC_TYPES, fmtPlainDate, isoDate } from '../format.js';
-import { Alert, Field, Spinner } from '../ui.jsx';
+import { addDays, DOC_TYPES, fmtClock, fmtDateTime, fmtPlainDate, isoDate, LONG_DATE, minutesLabel } from '../format.js';
+import { Alert, Field, Spinner, StatusBadge, usePublicConfig } from '../ui.jsx';
 
-const STEPS = ['Especialidad', 'Fecha y hora', 'Sus datos', 'Confirmar'];
-const DAYS_SHOWN = 21;
+const STEPS = ['Sus datos', 'Servicio', 'Sede y profesional', 'Fecha y horario', 'Confirmación'];
+const DAYS_SHOWN = 28;
+const NAME_RE = /^[\p{L}][\p{L}\p{M}' .-]*$/u;
 
-const emptyPatient = { documentType: 'CC', documentNumber: '', fullName: '', phone: '', email: '', reason: '', dataConsent: false };
+const emptyPatient = { documentType: 'CC', documentNumber: '', firstNames: '', lastNames: '', phone: '', email: '' };
+// Campo con error devuelto por el servidor → paso del formulario donde se corrige.
+const FIELD_STEP = { documentType: 0, documentNumber: 0, firstNames: 0, lastNames: 0, phone: 0, email: 0, specialtyId: 1, siteId: 2, professionalId: 2, date: 3, time: 3, reason: 4 };
 
 export default function Booking() {
+  const config = usePublicConfig();
   const [step, setStep] = useState(0);
-  const [specialties, setSpecialties] = useState(null);
+  const [patient, setPatient] = useState(emptyPatient);
+  const [services, setServices] = useState(null);
+  const [serviceId, setServiceId] = useState(null);
+  const [sites, setSites] = useState(null);
+  const [siteId, setSiteId] = useState(null);
   const [professionals, setProfessionals] = useState([]);
-  const [specialtyId, setSpecialtyId] = useState(null);
   const [professionalId, setProfessionalId] = useState('');
   const [date, setDate] = useState(null);
   const [slots, setSlots] = useState(null);
   const [slot, setSlot] = useState(null);
-  const [patient, setPatient] = useState(emptyPatient);
+  const [reason, setReason] = useState('');
+  const [dataConsent, setDataConsent] = useState(false);
+  const [contactConsent, setContactConsent] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState(null);
+  const headingRef = useRef(null);
 
-  const specialty = specialties?.find((s) => s.id === specialtyId);
-  const days = useMemo(() => Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(isoDate(), i)), []);
+  const service = services?.find((s) => s.id === serviceId);
+  const site = sites?.find((s) => s.id === siteId);
+  const days = useMemo(
+    () => Array.from({ length: Math.min(DAYS_SHOWN, (config?.bookingWindowDays ?? DAYS_SHOWN) + 1) }, (_, i) => addDays(isoDate(), i)),
+    [config],
+  );
 
   useEffect(() => {
-    api('/catalog/specialties').then(setSpecialties).catch((e) => setError(errorText(e)));
+    api('/catalog/services', { params: { bookable: 'true' } }).then(setServices).catch((e) => { setServices([]); setError(errorText(e)); });
   }, []);
 
+  // Sedes que prestan el servicio elegido.
   useEffect(() => {
-    if (!specialtyId) return;
+    if (!serviceId) return;
+    setSites(null);
+    setSiteId(null);
+    api('/catalog/sites', { params: { specialtyId: serviceId } })
+      .then((rows) => { setSites(rows); if (rows.length === 1) setSiteId(rows[0].id); })
+      .catch((e) => { setSites([]); setError(errorText(e)); });
+  }, [serviceId]);
+
+  // Profesionales que prestan el servicio en la sede elegida.
+  useEffect(() => {
     setProfessionalId('');
-    api('/catalog/professionals', { params: { specialtyId } }).then(setProfessionals).catch((e) => setError(errorText(e)));
-  }, [specialtyId]);
+    if (!serviceId || !siteId) return setProfessionals([]);
+    api('/catalog/professionals', { params: { specialtyId: serviceId, siteId } }).then(setProfessionals).catch((e) => setError(errorText(e)));
+  }, [serviceId, siteId]);
 
   function loadSlots(d = date) {
     if (!d) return;
     setSlots(null);
     setSlot(null);
-    api('/catalog/availability', { params: { specialtyId, professionalId, date: d } })
+    api('/catalog/availability', { params: { specialtyId: serviceId, siteId, professionalId, date: d } })
       .then(setSlots)
       .catch((e) => { setSlots([]); setError(errorText(e)); });
   }
-  useEffect(() => { if (step === 1) loadSlots(); }, [date, professionalId, specialtyId, step]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (step === 3) loadSlots(); }, [date, professionalId, siteId, serviceId, step]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Con "cualquier profesional" se muestra cada hora una sola vez.
+  // Al cambiar de paso, el foco va al título del paso (lectores de pantalla y teclado).
+  useEffect(() => { headingRef.current?.focus(); }, [step, result]);
+
+  // Sin profesional elegido se muestra cada hora una sola vez.
   const visibleSlots = useMemo(() => {
     if (!slots) return null;
     if (professionalId) return slots;
@@ -56,19 +84,36 @@ export default function Booking() {
     return [...byTime.values()];
   }, [slots, professionalId]);
 
+  const set = (k) => (e) => setPatient((p) => ({ ...p, [k]: e.target.value }));
+  const go = (n) => { setError(''); setStep(n); };
+
   function validatePatient() {
     const e = {};
-    if (!/^[A-Za-z0-9]{3,20}$/.test(patient.documentNumber.trim())) e.documentNumber = 'Solo letras y números, sin puntos ni espacios';
-    if (patient.fullName.trim().split(/\s+/).length < 2) e.fullName = 'Escriba nombre y apellido';
-    if (!/^\+?\d{7,15}$/.test(patient.phone.trim())) e.phone = 'Solo números, por ejemplo 3001234567';
-    if (patient.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patient.email.trim())) e.email = 'Correo inválido';
-    if (specialty?.requiresReason && patient.reason.trim().length < 3) e.reason = 'Indique brevemente el motivo';
-    if (!patient.dataConsent) e.dataConsent = 'Debe aceptar para continuar';
+    const p = Object.fromEntries(Object.entries(patient).map(([k, v]) => [k, v.trim()]));
+    if (!/^[A-Za-z0-9]{3,20}$/.test(p.documentNumber)) e.documentNumber = 'Escriba solo letras y números, sin puntos ni espacios';
+    if (p.firstNames.length < 2 || !NAME_RE.test(p.firstNames)) e.firstNames = 'Escriba sus nombres (solo letras)';
+    if (p.lastNames.length < 2 || !NAME_RE.test(p.lastNames)) e.lastNames = 'Escriba sus apellidos (solo letras)';
+    if (!/^\+?\d{7,15}$/.test(p.phone)) e.phone = 'Escriba solo números, por ejemplo 3001234567';
+    if (p.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)) e.email = 'Revise el correo, por ejemplo nombre@correo.com';
+    setFieldErrors(e);
+    if (Object.keys(e).length) {
+      document.getElementById({ documentNumber: 'dn', firstNames: 'fn', lastNames: 'ln', phone: 'ph', email: 'em' }[Object.keys(e)[0]])?.focus();
+      return false;
+    }
+    setPatient(p);
+    return true;
+  }
+
+  function validateConfirm() {
+    const e = {};
+    if (service?.requiresReason && reason.trim().length < 3) e.reason = 'Indique brevemente el motivo';
+    if (!dataConsent) e.dataConsent = 'Debe autorizar el tratamiento de sus datos para enviar la solicitud';
     setFieldErrors(e);
     return Object.keys(e).length === 0;
   }
 
   async function submit() {
+    if (!validateConfirm()) return;
     setSending(true);
     setError('');
     try {
@@ -76,200 +121,318 @@ export default function Booking() {
         method: 'POST',
         body: {
           ...patient,
-          reason: specialty?.requiresReason ? patient.reason.trim() : undefined,
-          specialtyId,
+          specialtyId: serviceId,
+          siteId,
           professionalId: professionalId ? Number(professionalId) : null,
           date,
           time: slot.time,
+          reason: service?.requiresReason ? reason.trim() : undefined,
+          dataConsent,
+          contactConsent,
         },
       });
       setResult(res);
     } catch (e) {
       setError(errorText(e));
       if (e.status === 409 && /horario/i.test(e.message)) {
-        setStep(1);
+        setStep(3);
         loadSlots();
+      } else if (e.details?.length) {
+        const target = Math.min(...e.details.map((d) => FIELD_STEP[d.field] ?? 4));
+        setFieldErrors(Object.fromEntries(e.details.map((d) => [d.field, d.message])));
+        setStep(target);
       }
     } finally {
       setSending(false);
     }
   }
 
-  const set = (k) => (e) => setPatient((p) => ({ ...p, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  if (result) return <Receipt result={result} patient={patient} contactConsent={contactConsent} headingRef={headingRef} />;
 
-  if (result) {
-    return (
-      <section className="card success-card">
-        <div className="success-icon" aria-hidden="true">✓</div>
-        <h1>Solicitud recibida</h1>
-        <p>Su número de solicitud es:</p>
-        <p className="big-code">{result.code}</p>
-        <p className="muted">Guárdelo. Lo necesitará junto con su documento para consultar el estado.</p>
-        <dl className="summary">
-          <dt>Especialidad</dt><dd>{specialty?.name}</dd>
-          <dt>Profesional</dt><dd>{result.professionalName}</dd>
-          <dt>Fecha</dt><dd>{fmtPlainDate(result.date, { weekday: 'long', day: 'numeric', month: 'long' })}</dd>
-          <dt>Hora</dt><dd>{result.time}</dd>
-        </dl>
-        <Alert kind="info">
-          Su horario queda <strong>reservado</strong> y en estado <strong>Pendiente</strong>. Admisiones revisará la solicitud y
-          confirmará la cita. Más adelante recibirá la confirmación por WhatsApp.
-        </Alert>
-        <Alert kind="info">
-          Con este enlace privado puede ver, cambiar o cancelar su cita. Guárdelo y no lo comparta:
-          <br /><strong className="mono break">{window.location.origin}{result.managePath}</strong>
-        </Alert>
-        <div className="row-actions">
-          <Link className="btn" to={result.managePath}>Gestionar mi cita</Link>
-          <Link className="btn btn-ghost" to="/consultar" state={{ code: result.code }}>Consultar estado</Link>
-          <Link className="btn btn-ghost" to="/">Volver al inicio</Link>
-        </div>
+  const professionalName = professionalId ? professionals.find((p) => String(p.id) === professionalId)?.fullName : null;
+
+  return (
+    <div className="page-narrow">
+      <section className="card booking" aria-labelledby="booking-title">
+        <h1 id="booking-title" className="sr-only">Solicitud de cita</h1>
+        <ol className="stepper" aria-label="Pasos de la solicitud">
+          {STEPS.map((s, i) => (
+            <li key={s} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
+              <b>Paso {i + 1}</b><span>{s}</span>
+            </li>
+          ))}
+        </ol>
+
+        <Alert>{error}</Alert>
+
+        {step === 0 && (
+          <form onSubmit={(e) => { e.preventDefault(); if (validatePatient()) go(1); }} noValidate>
+            <h2 ref={headingRef} tabIndex={-1}>Identificación del paciente</h2>
+            <p className="muted">Solo pedimos los datos necesarios para gestionar su solicitud. Los campos con * son obligatorios.</p>
+            <div className="form-grid">
+              <Field label="Tipo de documento" htmlFor="dt" required>
+                <select id="dt" value={patient.documentType} onChange={set('documentType')}>
+                  {DOC_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </Field>
+              <Field label="Número de documento" htmlFor="dn" error={fieldErrors.documentNumber} required>
+                <input id="dn" inputMode="numeric" autoComplete="off" value={patient.documentNumber} onChange={set('documentNumber')}
+                  aria-invalid={Boolean(fieldErrors.documentNumber)} aria-describedby={fieldErrors.documentNumber ? 'dn-err' : undefined} />
+              </Field>
+              <Field label="Nombres" htmlFor="fn" error={fieldErrors.firstNames} required>
+                <input id="fn" autoComplete="given-name" maxLength={60} value={patient.firstNames} onChange={set('firstNames')}
+                  aria-invalid={Boolean(fieldErrors.firstNames)} aria-describedby={fieldErrors.firstNames ? 'fn-err' : undefined} />
+              </Field>
+              <Field label="Apellidos" htmlFor="ln" error={fieldErrors.lastNames} required>
+                <input id="ln" autoComplete="family-name" maxLength={60} value={patient.lastNames} onChange={set('lastNames')}
+                  aria-invalid={Boolean(fieldErrors.lastNames)} aria-describedby={fieldErrors.lastNames ? 'ln-err' : undefined} />
+              </Field>
+              <Field label="Teléfono de contacto" htmlFor="ph" error={fieldErrors.phone} required hint="Celular, solo números">
+                <input id="ph" type="tel" inputMode="tel" autoComplete="tel" value={patient.phone} onChange={set('phone')}
+                  aria-invalid={Boolean(fieldErrors.phone)} aria-describedby={fieldErrors.phone ? 'ph-err' : 'ph-hint'} />
+              </Field>
+              <Field label="Correo electrónico" htmlFor="em" error={fieldErrors.email} hint="Opcional">
+                <input id="em" type="email" autoComplete="email" maxLength={120} value={patient.email} onChange={set('email')}
+                  aria-invalid={Boolean(fieldErrors.email)} aria-describedby={fieldErrors.email ? 'em-err' : 'em-hint'} />
+              </Field>
+            </div>
+            <div className="wizard-nav">
+              <Link to="/" className="btn btn-ghost">Cancelar</Link>
+              <button className="btn" type="submit">Continuar</button>
+            </div>
+          </form>
+        )}
+
+        {step === 1 && (
+          <div>
+            <h2 ref={headingRef} tabIndex={-1}>¿Qué servicio necesita?</h2>
+            {!services ? <Spinner /> : services.length === 0 ? (
+              <Alert kind="info">
+                Por ahora no hay servicios habilitados para solicitud en línea. Comuníquese con la Clínica por los
+                datos de contacto de la <Link to="/#sedes">sede</Link>.
+              </Alert>
+            ) : (
+              <div className="choice-grid" role="radiogroup" aria-label="Servicio">
+                {services.map((s) => (
+                  <button key={s.id} type="button" role="radio" aria-checked={s.id === serviceId}
+                    className={`choice ${s.id === serviceId ? 'selected' : ''}`}
+                    onClick={() => { setServiceId(s.id); setDate(null); setSlot(null); setError(''); }}>
+                    <strong>{s.name}</strong>
+                    {s.description && <small>{s.description}</small>}
+                    <small>Duración aproximada: {minutesLabel(s.slotMinutes)}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="wizard-nav">
+              <button type="button" className="btn btn-ghost" onClick={() => go(0)}>Atrás</button>
+              <button type="button" className="btn" disabled={!serviceId} onClick={() => go(2)}>Continuar</button>
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div>
+            <h2 ref={headingRef} tabIndex={-1}>Sede y profesional</h2>
+            <p className="muted">{service?.name}</p>
+            {!sites ? <Spinner /> : sites.length === 0 ? (
+              <Alert kind="info">Este servicio aún no tiene sedes con agenda configurada. Elija otro servicio o comuníquese con la Clínica.</Alert>
+            ) : (
+              <>
+                <h3 id="site-label">Sede</h3>
+                <div className="choice-grid" role="radiogroup" aria-labelledby="site-label">
+                  {sites.map((s) => (
+                    <button key={s.id} type="button" role="radio" aria-checked={s.id === siteId}
+                      className={`choice ${s.id === siteId ? 'selected' : ''}`}
+                      onClick={() => { setSiteId(s.id); setDate(null); setSlot(null); }}>
+                      <strong>{s.name}</strong>
+                      {s.address && <small>{s.address}{s.city ? `, ${s.city}` : ''}</small>}
+                    </button>
+                  ))}
+                </div>
+                {siteId && (
+                  <Field label="Profesional" htmlFor="prof" hint="Si no tiene preferencia, se le asigna el primero disponible en el horario que elija.">
+                    <select id="prof" value={professionalId} onChange={(e) => { setProfessionalId(e.target.value); setSlot(null); }} aria-describedby="prof-hint">
+                      <option value="">Sin preferencia</option>
+                      {professionals.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+                    </select>
+                  </Field>
+                )}
+              </>
+            )}
+            <div className="wizard-nav">
+              <button type="button" className="btn btn-ghost" onClick={() => go(1)}>Atrás</button>
+              <button type="button" className="btn" disabled={!siteId} onClick={() => go(3)}>Continuar</button>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div>
+            <h2 ref={headingRef} tabIndex={-1}>Fecha y horario de preferencia</h2>
+            <p className="muted">{service?.name} · {site?.name}{professionalName ? ` · ${professionalName}` : ''}</p>
+            <div className="day-strip" role="listbox" aria-label="Día">
+              {days.map((d) => (
+                <button key={d} type="button" role="option" aria-selected={d === date}
+                  aria-label={fmtPlainDate(d, { weekday: 'long', day: 'numeric', month: 'long' })}
+                  className={`day ${d === date ? 'selected' : ''}`} onClick={() => { setDate(d); setError(''); }}>
+                  <small>{fmtPlainDate(d, { weekday: 'short' })}</small>
+                  <strong>{fmtPlainDate(d, { day: 'numeric' })}</strong>
+                  <small>{fmtPlainDate(d, { month: 'short' })}</small>
+                </button>
+              ))}
+            </div>
+            <div aria-live="polite">
+              {!date && <p className="muted center">Seleccione un día para ver los horarios disponibles.</p>}
+              {date && !visibleSlots && <Spinner label="Buscando horarios…" />}
+              {date && visibleSlots?.length === 0 && (
+                <Alert kind="info">No hay horarios disponibles ese día. Pruebe otro día{professionalId ? ', otro profesional' : ''} u otra sede.</Alert>
+              )}
+            </div>
+            {visibleSlots?.length > 0 && (
+              <div className="slot-grid" role="radiogroup" aria-label="Horario">
+                {visibleSlots.map((s) => {
+                  const selected = slot?.time === s.time && (!professionalId || slot?.professionalId === s.professionalId);
+                  return (
+                    <button key={`${s.time}-${s.professionalId}`} type="button" role="radio" aria-checked={selected}
+                      className={`slot ${selected ? 'selected' : ''}`} onClick={() => setSlot(s)}>
+                      {fmtClock(s.time)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="wizard-nav">
+              <button type="button" className="btn btn-ghost" onClick={() => go(2)}>Atrás</button>
+              <button type="button" className="btn" disabled={!slot} onClick={() => go(4)}>Continuar</button>
+            </div>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div>
+            <h2 ref={headingRef} tabIndex={-1}>Revise y envíe su solicitud</h2>
+            <dl className="summary">
+              <dt>Paciente</dt><dd>{patient.firstNames} {patient.lastNames}</dd>
+              <dt>Documento</dt><dd>{patient.documentType} {patient.documentNumber}</dd>
+              <dt>Teléfono</dt><dd>{patient.phone}</dd>
+              <dt>Correo</dt><dd>{patient.email || 'No registrado'}</dd>
+              <dt>Servicio</dt><dd>{service?.name}</dd>
+              <dt>Sede</dt><dd>{site?.name}</dd>
+              <dt>Profesional</dt><dd>{professionalName || 'Sin preferencia'}</dd>
+              <dt>Fecha solicitada</dt><dd>{fmtPlainDate(date, LONG_DATE)}</dd>
+              <dt>Horario solicitado</dt><dd>{fmtClock(slot.time)}</dd>
+            </dl>
+            <p><button type="button" className="btn-link" onClick={() => go(0)}>Corregir mis datos</button></p>
+
+            {service?.requiresReason && (
+              <Field label="Motivo de la consulta" htmlFor="rs" error={fieldErrors.reason} required
+                hint="Una frase corta, por ejemplo «control» o «primera vez». No incluya diagnósticos ni información clínica.">
+                <input id="rs" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} aria-describedby={fieldErrors.reason ? 'rs-err' : 'rs-hint'} />
+              </Field>
+            )}
+
+            <div className={`consent ${fieldErrors.dataConsent ? 'has-error' : ''}`}>
+              <label>
+                <input type="checkbox" checked={dataConsent} onChange={(e) => setDataConsent(e.target.checked)} aria-describedby={fieldErrors.dataConsent ? 'dc-err' : undefined} />
+                <span>
+                  Autorizo a la Clínica Salud Divina de la Costa S.A.S. el tratamiento de mis datos personales para gestionar esta
+                  solicitud de cita, conforme a la Ley 1581 de 2012 y al{' '}
+                  <Link to="/privacidad" target="_blank" rel="noopener">aviso de privacidad</Link>, y acepto los{' '}
+                  <Link to="/terminos" target="_blank" rel="noopener">términos y condiciones</Link>. <span className="req">*</span>
+                </span>
+              </label>
+              {fieldErrors.dataConsent && <small className="field-error" id="dc-err" role="alert">{fieldErrors.dataConsent}</small>}
+            </div>
+            <div className="consent">
+              <label>
+                <input type="checkbox" checked={contactConsent} onChange={(e) => setContactConsent(e.target.checked)} />
+                <span>
+                  Autorizo que me contacten sobre esta solicitud por el teléfono y el correo que registré (llamada, mensaje de texto,
+                  WhatsApp o correo electrónico). <em>Opcional.</em>
+                </span>
+              </label>
+            </div>
+
+            <Alert kind="warning">
+              Al enviar, su solicitud queda <strong>pendiente de revisión</strong>. No es una cita confirmada hasta que el personal
+              de la Clínica la apruebe.
+            </Alert>
+            <div className="wizard-nav">
+              <button type="button" className="btn btn-ghost" onClick={() => go(3)} disabled={sending}>Atrás</button>
+              <button type="button" className="btn btn-success" onClick={submit} disabled={sending}>{sending ? 'Enviando…' : 'Enviar solicitud'}</button>
+            </div>
+          </div>
+        )}
       </section>
-    );
+    </div>
+  );
+}
+
+/** Comprobante de recepción. Deja claro que la solicitud está pendiente, no confirmada. */
+function Receipt({ result, patient, contactConsent, headingRef }) {
+  const config = usePublicConfig();
+  const [copied, setCopied] = useState(false);
+  const link = `${window.location.origin}${result.managePath}`;
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
   }
 
   return (
-    <section className="card booking">
-      <ol className="stepper" aria-label="Pasos">
-        {STEPS.map((s, i) => (
-          <li key={s} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
-            <span>{i + 1}</span>{s}
-          </li>
-        ))}
-      </ol>
-
-      <Alert>{error}</Alert>
-
-      {step === 0 && (
-        <div>
-          <h2>¿Qué especialidad necesita?</h2>
-          {!specialties ? <Spinner /> : (
-            <div className="choice-grid">
-              {specialties.map((s) => (
-                <button key={s.id} type="button" className={`choice ${s.id === specialtyId ? 'selected' : ''}`}
-                  onClick={() => { setSpecialtyId(s.id); setError(''); }}>
-                  {s.name}
-                </button>
-              ))}
-            </div>
-          )}
-          {specialtyId && (
-            <Field label="Profesional" htmlFor="prof" hint="Si no tiene preferencia, le asignamos el primero disponible.">
-              <select id="prof" value={professionalId} onChange={(e) => setProfessionalId(e.target.value)}>
-                <option value="">Cualquier profesional disponible</option>
-                {professionals.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
-              </select>
-            </Field>
-          )}
-          <div className="wizard-nav">
-            <Link to="/" className="btn btn-ghost">Cancelar</Link>
-            <button className="btn" disabled={!specialtyId} onClick={() => { setStep(1); setError(''); }}>Continuar</button>
+    <div className="page-narrow">
+      <section className="card receipt">
+        <div className="receipt-head">
+          <div className="receipt-icon" aria-hidden="true">✓</div>
+          <div>
+            <h1 ref={headingRef} tabIndex={-1}>Recibimos su solicitud</h1>
+            <StatusBadge status={result.status} />
           </div>
         </div>
-      )}
+        <Alert kind="warning">
+          Su solicitud está <strong>pendiente de revisión</strong>. Todavía <strong>no es una cita confirmada</strong>: el personal
+          de la Clínica la revisará y podrá confirmarla, proponerle otro horario o pedirle información adicional.
+        </Alert>
 
-      {step === 1 && (
-        <div>
-          <h2>Elija el día y la hora</h2>
-          <p className="muted">{specialty?.name}{professionalId ? ` · ${professionals.find((p) => String(p.id) === professionalId)?.fullName}` : ''}</p>
-          <div className="day-strip" role="listbox" aria-label="Días">
-            {days.map((d) => (
-              <button key={d} type="button" role="option" aria-selected={d === date}
-                className={`day ${d === date ? 'selected' : ''}`} onClick={() => { setDate(d); setError(''); }}>
-                <small>{fmtPlainDate(d, { weekday: 'short' })}</small>
-                <strong>{fmtPlainDate(d, { day: 'numeric' })}</strong>
-                <small>{fmtPlainDate(d, { month: 'short' })}</small>
-              </button>
-            ))}
-          </div>
-          {!date && <p className="muted center">Seleccione un día para ver los horarios.</p>}
-          {date && !visibleSlots && <Spinner label="Buscando horarios…" />}
-          {date && visibleSlots?.length === 0 && (
-            <Alert kind="info">No hay horarios disponibles ese día. Pruebe otro día{professionalId ? ' u otro profesional' : ''}.</Alert>
-          )}
-          {visibleSlots?.length > 0 && (
-            <div className="slot-grid">
-              {visibleSlots.map((s) => (
-                <button key={`${s.time}-${s.professionalId}`} type="button"
-                  className={`slot ${slot?.time === s.time && (!professionalId || slot?.professionalId === s.professionalId) ? 'selected' : ''}`}
-                  onClick={() => setSlot(s)}>
-                  {s.time}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="wizard-nav">
-            <button className="btn btn-ghost" onClick={() => setStep(0)}>Atrás</button>
-            <button className="btn" disabled={!slot} onClick={() => { setStep(2); setError(''); }}>Continuar</button>
-          </div>
-        </div>
-      )}
-
-      {step === 2 && (
-        <form onSubmit={(e) => { e.preventDefault(); if (validatePatient()) setStep(3); }} noValidate>
-          <h2>Sus datos</h2>
-          <div className="form-grid">
-            <Field label="Tipo de documento" htmlFor="dt">
-              <select id="dt" value={patient.documentType} onChange={set('documentType')}>
-                {DOC_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </Field>
-            <Field label="Número de documento" htmlFor="dn" error={fieldErrors.documentNumber}>
-              <input id="dn" inputMode="numeric" autoComplete="off" value={patient.documentNumber} onChange={set('documentNumber')} />
-            </Field>
-            <Field label="Nombre completo" htmlFor="fn" error={fieldErrors.fullName}>
-              <input id="fn" autoComplete="name" value={patient.fullName} onChange={set('fullName')} />
-            </Field>
-            <Field label="Teléfono celular (WhatsApp)" htmlFor="ph" error={fieldErrors.phone}>
-              <input id="ph" type="tel" inputMode="tel" autoComplete="tel" value={patient.phone} onChange={set('phone')} />
-            </Field>
-            <Field label="Correo electrónico (opcional)" htmlFor="em" error={fieldErrors.email}>
-              <input id="em" type="email" autoComplete="email" value={patient.email} onChange={set('email')} />
-            </Field>
-            {specialty?.requiresReason && (
-              <Field label="Motivo de la consulta" htmlFor="rs" error={fieldErrors.reason}
-                hint="Solo una frase corta (p. ej. «control», «primera vez»). No incluya diagnósticos ni datos clínicos.">
-                <input id="rs" maxLength={200} value={patient.reason} onChange={set('reason')} />
-              </Field>
-            )}
-          </div>
-          <div className={`consent ${fieldErrors.dataConsent ? 'has-error' : ''}`}>
-            <label>
-              <input type="checkbox" checked={patient.dataConsent} onChange={set('dataConsent')} />
-              <span>
-                Autorizo el tratamiento de mis datos personales para gestionar esta solicitud de cita, conforme a la
-                Ley 1581 de 2012. <em>(Texto de ejemplo del prototipo: el aviso de privacidad definitivo debe ser aprobado por la clínica.)</em>
-              </span>
-            </label>
-            {fieldErrors.dataConsent && <small className="field-error">{fieldErrors.dataConsent}</small>}
-          </div>
-          <div className="wizard-nav">
-            <button type="button" className="btn btn-ghost" onClick={() => setStep(1)}>Atrás</button>
-            <button className="btn" type="submit">Revisar</button>
-          </div>
-        </form>
-      )}
-
-      {step === 3 && (
-        <div>
-          <h2>Confirme su solicitud</h2>
+        <div className="receipt-box">
+          <p className="muted small" style={{ margin: 0 }}>Código de solicitud</p>
+          <p className="big-code" style={{ margin: 0 }}>{result.code}</p>
+          <p className="muted small" style={{ margin: 0 }}>Recibida el {fmtDateTime(result.receivedAt)}</p>
           <dl className="summary">
-            <dt>Especialidad</dt><dd>{specialty?.name}</dd>
-            <dt>Profesional</dt><dd>{slot.professionalName || 'Primero disponible'}</dd>
-            <dt>Fecha</dt><dd>{fmtPlainDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}</dd>
-            <dt>Hora</dt><dd>{slot.time}</dd>
-            <dt>Paciente</dt><dd>{patient.fullName}</dd>
-            <dt>Documento</dt><dd>{patient.documentType} {patient.documentNumber}</dd>
-            <dt>Teléfono</dt><dd>{patient.phone}</dd>
-            {patient.email && <><dt>Correo</dt><dd>{patient.email}</dd></>}
-            {specialty?.requiresReason && <><dt>Motivo</dt><dd>{patient.reason}</dd></>}
+            <dt>Paciente</dt><dd>{patient.firstNames} {patient.lastNames}</dd>
+            <dt>Servicio</dt><dd>{result.serviceName}</dd>
+            <dt>Sede</dt><dd>{result.siteName}</dd>
+            <dt>Profesional</dt><dd>{result.professionalName}</dd>
+            <dt>Fecha solicitada</dt><dd>{fmtPlainDate(result.date, LONG_DATE)}</dd>
+            <dt>Horario solicitado</dt><dd>{fmtClock(result.time)}</dd>
           </dl>
-          <div className="wizard-nav">
-            <button className="btn btn-ghost" onClick={() => setStep(2)} disabled={sending}>Atrás</button>
-            <button className="btn" onClick={submit} disabled={sending}>{sending ? 'Enviando…' : 'Confirmar solicitud'}</button>
-          </div>
         </div>
-      )}
-    </section>
+
+        <h2>Qué sigue</h2>
+        <ul>
+          <li>Guarde su código: con él y su número de documento puede <Link to="/consultar" state={{ code: result.code }}>consultar el estado</Link> cuando quiera.</li>
+          <li>
+            {config?.notificationsConfigured && contactConsent
+              ? 'Le avisaremos por los canales que autorizó cuando su solicitud sea gestionada.'
+              : 'Por ahora el portal no envía avisos automáticos: consulte el estado con su código.'}
+          </li>
+        </ul>
+
+        <h2>Enlace privado para cambiar o cancelar</h2>
+        <p className="muted small">Guárdelo y no lo comparta. Se muestra solo esta vez; para usarlo se le pedirá su número de documento.</p>
+        <p className="mono break">{link}</p>
+        <div className="row-actions">
+          <button type="button" className="btn btn-ghost" onClick={copyLink}>{copied ? 'Enlace copiado' : 'Copiar enlace'}</button>
+          <button type="button" className="btn btn-ghost" onClick={() => window.print()}>Imprimir comprobante</button>
+          <Link className="btn" to="/consultar" state={{ code: result.code }}>Consultar estado</Link>
+          <Link className="btn btn-ghost" to="/">Volver al inicio</Link>
+        </div>
+      </section>
+    </div>
   );
 }

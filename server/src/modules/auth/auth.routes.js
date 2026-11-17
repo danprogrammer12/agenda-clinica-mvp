@@ -11,7 +11,7 @@ const router = Router();
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 10,
+  limit: process.env.NODE_ENV === 'test' ? 100_000 : 10,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'Demasiados intentos de inicio de sesión. Intente de nuevo en unos minutos.' },
@@ -48,6 +48,8 @@ router.post('/login', loginLimiter, asyncHandler(async (req, res) => {
 }));
 
 router.post('/logout', requireAuth, asyncHandler(async (req, res) => {
+  // Invalida en el servidor todas las sesiones abiertas del usuario (no solo borra la cookie de este navegador).
+  await query('UPDATE users SET session_version = session_version + 1 WHERE id = $1', [req.user.id]);
   await audit(req, { action: 'LOGOUT', module: 'auth', entity: 'user', entityId: req.user.id });
   clearSession(res);
   res.status(204).end();

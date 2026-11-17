@@ -5,7 +5,7 @@ import { conflict, HttpError, notFound } from '../../lib/errors.js';
 import { localDate, localTime } from '../../lib/time.js';
 import { audit } from '../audit/audit.service.js';
 import { cancelAppointment, maskName, rescheduleAppointment } from '../appointments/appointments.service.js';
-import { ACTIVE_STATUSES, PATIENT_TRANSITIONS, Status } from '../appointments/status.js';
+import { ACTIVE_STATUSES, PATIENT_TRANSITIONS } from '../appointments/status.js';
 
 /**
  * Enlace privado para que el paciente gestione su cita sin usuario ni contraseña.
@@ -38,7 +38,7 @@ export async function generatePatientLink(req, appointmentId) {
     const { rows } = await db.query('SELECT code, status, start_at FROM appointments WHERE id = $1 FOR UPDATE', [appointmentId]);
     const appt = rows[0];
     if (!appt) throw notFound('Solicitud no encontrada');
-    if (appt.status === Status.CANCELADA || new Date(appt.start_at) <= new Date()) {
+    if (!ACTIVE_STATUSES.includes(appt.status) || new Date(appt.start_at) <= new Date()) {
       throw conflict('Solo se generan enlaces para citas activas y futuras');
     }
     const path = await issuePatientLink(db, appointmentId, req.user.id);
@@ -61,13 +61,14 @@ export async function activeLinkInfo(appointmentId) {
 /** Valida token + documento. Audita los intentos fallidos. */
 async function resolve(req, { token, documentNumber }, action) {
   const { rows } = await query(
-    `SELECT l.id AS "linkId", a.id, a.code, a.status, a.start_at, a.specialty_id, a.professional_id,
-            sp.name AS specialty, pr.full_name AS professional, pa.full_name, pa.document_number
+    `SELECT l.id AS "linkId", a.id, a.code, a.status, a.start_at, a.specialty_id, a.professional_id, a.site_id,
+            sp.name AS specialty, pr.full_name AS professional, si.name AS site, pa.full_name, pa.document_number
        FROM appointment_access_links l
        JOIN appointments a ON a.id = l.appointment_id
        JOIN patients pa ON pa.id = a.patient_id
        JOIN specialties sp ON sp.id = a.specialty_id
        JOIN professionals pr ON pr.id = a.professional_id
+       JOIN sites si ON si.id = a.site_id
       WHERE l.token_hash = $1 AND l.revoked_at IS NULL`,
     [hashToken(token)],
   );
@@ -99,10 +100,12 @@ function view(a) {
     specialty: a.specialty,
     professionalId: a.professional_id,
     professional: a.professional,
+    siteId: a.site_id,
+    site: a.site,
     patientName: maskName(a.full_name),
     canCancel: !tooLate && ACTIVE_STATUSES.includes(a.status),
     canReschedule: !tooLate && PATIENT_TRANSITIONS.REPROGRAMAR.from.includes(a.status),
-    tooLate: tooLate && a.status !== Status.CANCELADA,
+    tooLate: tooLate && ACTIVE_STATUSES.includes(a.status),
     minHours: config.patientChangeMinHours,
   };
 }
@@ -116,7 +119,7 @@ export async function viewByLink(req, input) {
 function assertAllowed(v, allowed) {
   if (allowed) return;
   if (v.tooLate) {
-    throw conflict(`Faltan menos de ${v.minHours} horas para la cita: comuníquese con Admisiones por WhatsApp`);
+    throw conflict(`Faltan menos de ${v.minHours} horas para la cita: comuníquese con la Clínica`);
   }
   throw conflict('Esta cita ya no se puede modificar desde el enlace');
 }
@@ -128,12 +131,12 @@ export async function cancelByLink(req, { reason, ...input }) {
   return view(await resolve(req, input, 'CANCELAR'));
 }
 
-export async function rescheduleByLink(req, { professionalId, date, time, ...input }) {
+export async function rescheduleByLink(req, { professionalId, siteId, date, time, ...input }) {
   const a = await resolve(req, input, 'REPROGRAMAR');
   assertAllowed(view(a), view(a).canReschedule);
   await rescheduleAppointment(
     req, a.id,
-    { professionalId: professionalId ?? null, date, time, note: 'Reprogramada por el paciente desde su enlace' },
+    { professionalId: professionalId ?? null, siteId: siteId ?? null, date, time, note: 'Reprogramada por el paciente desde su enlace' },
     { rule: PATIENT_TRANSITIONS.REPROGRAMAR, auditModule: 'portal' },
   );
   return view(await resolve(req, input, 'REPROGRAMAR'));

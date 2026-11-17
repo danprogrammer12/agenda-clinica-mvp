@@ -1,24 +1,25 @@
 // Ejecuta en orden los archivos de migrations/ que aún no se han aplicado.
 // Uso: npm run db:migrate            (aplica pendientes)
-//      npm run db:migrate -- --reset (BORRA todas las tablas del prototipo y vuelve a crearlas)
+//      npm run db:migrate -- --reset (BORRA todas las tablas y vuelve a crearlas; nunca en producción)
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pool } from './pool.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
 
-const PROTOTYPE_TABLES = [
+const TABLES = [
+  'consent_records', 'agenda_exceptions', 'professional_sites', 'professional_services', 'site_hours',
   'appointment_access_links', 'notification_outbox', 'audit_logs', 'appointment_status_history', 'appointments', 'patients',
-  'schedules', 'professionals', 'specialties', 'users', 'role_permissions', 'permissions', 'roles',
+  'schedules', 'professionals', 'specialties', 'sites', 'users', 'role_permissions', 'permissions', 'roles',
   'schema_migrations',
 ];
 
-async function main() {
-  if (process.argv.includes('--reset')) {
+export async function runMigrations({ reset = false, log = console.log } = {}) {
+  if (reset) {
     if (process.env.NODE_ENV === 'production') throw new Error('--reset no está permitido en producción');
-    console.log('Eliminando tablas del prototipo...');
-    await pool.query(`DROP TABLE IF EXISTS ${PROTOTYPE_TABLES.join(', ')} CASCADE`);
+    log('Eliminando tablas...');
+    await pool.query(`DROP TABLE IF EXISTS ${TABLES.join(', ')} CASCADE`);
     await pool.query('DROP SEQUENCE IF EXISTS appointment_code_seq');
   }
 
@@ -38,7 +39,7 @@ async function main() {
       await client.query(sql);
       await client.query('INSERT INTO schema_migrations(name) VALUES ($1)', [file]);
       await client.query('COMMIT');
-      console.log(`✔ ${file}`);
+      log(`✔ ${file}`);
     } catch (err) {
       await client.query('ROLLBACK');
       throw new Error(`Falló la migración ${file}: ${err.message}`);
@@ -46,12 +47,15 @@ async function main() {
       client.release();
     }
   }
-  console.log('Migraciones al día.');
+  log('Migraciones al día.');
 }
 
-main()
-  .catch((err) => {
-    console.error(err.message);
-    process.exitCode = 1;
-  })
-  .finally(() => pool.end());
+// Solo cuando se ejecuta como script (no al importarlo desde las pruebas).
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  runMigrations({ reset: process.argv.includes('--reset') })
+    .catch((err) => {
+      console.error(err.message);
+      process.exitCode = 1;
+    })
+    .finally(() => pool.end());
+}

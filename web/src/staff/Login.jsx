@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
-import { Alert, Field, PrototypeBanner } from '../ui.jsx';
+import { Alert, DemoBanner, Field, Logo } from '../ui.jsx';
 
 export default function Login({ onLogin }) {
   const [username, setUsername] = useState('');
@@ -24,12 +25,11 @@ export default function Login({ onLogin }) {
 
   return (
     <div className="login-page">
-      <PrototypeBanner />
+      <DemoBanner />
       <form className="card login-card" onSubmit={submit}>
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">+</span>
-          <span><strong>Panel de Admisiones</strong><small>Acceso exclusivo para personal de la clínica</small></span>
-        </div>
+        <Logo />
+        <h1>SALUTIS · Panel administrativo</h1>
+        <p className="muted small">Acceso exclusivo para personal autorizado de la Clínica.</p>
         <Field label="Usuario" htmlFor="u">
           <input id="u" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
         </Field>
@@ -38,6 +38,7 @@ export default function Login({ onLogin }) {
         </Field>
         <Alert>{error}</Alert>
         <button className="btn btn-block" disabled={loading || !username || !password}>{loading ? 'Ingresando…' : 'Ingresar'}</button>
+        <p className="small center" style={{ margin: '1rem 0 0' }}><Link to="/">Ir al portal de pacientes</Link></p>
       </form>
     </div>
   );

@@ -1,10 +1,12 @@
-import { config } from '../config.js';
+// Utilidades de fecha y hora. No depende de la configuración para poder probarse de forma aislada.
+export const TIMEZONE = 'America/Bogota';
+export const TZ_OFFSET = '-05:00'; // Colombia no tiene horario de verano
 
 const dateFmt = new Intl.DateTimeFormat('en-CA', {
-  timeZone: config.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+  timeZone: TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit',
 });
 const timeFmt = new Intl.DateTimeFormat('en-GB', {
-  timeZone: config.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  timeZone: TIMEZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
 
 /** Fecha local de Bogotá (YYYY-MM-DD) de un instante. */
@@ -19,7 +21,7 @@ export function localTime(d) {
 
 /** Instante correspondiente a una fecha y hora locales de Bogotá. */
 export function toInstant(date, time) {
-  return new Date(`${date}T${time.slice(0, 5)}:00${config.tzOffset}`);
+  return new Date(`${date}T${time.slice(0, 5)}:00${TZ_OFFSET}`);
 }
 
 /** Día ISO de la semana (1 = lunes ... 7 = domingo) de una fecha YYYY-MM-DD. */
@@ -41,4 +43,9 @@ export function minutesToTime(min) {
 export function timeToMinutes(time) {
   const [h, m] = time.split(':').map(Number);
   return h * 60 + m;
+}
+
+/** ¿Se cruzan los intervalos semiabiertos [aStart, aEnd) y [bStart, bEnd)? Acepta números o fechas. */
+export function overlaps(aStart, aEnd, bStart, bEnd) {
+  return +aStart < +bEnd && +bStart < +aEnd;
 }

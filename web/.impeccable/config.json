@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/styles.css"
+        ],
+        "createdAt": "2026-11-17T05:22:43.080Z",
+        "reason": "Claude: .timeline usa border-left como riel de una linea de tiempo (historial de cambios), no como acento lateral de tarjeta"
+      }
+    ]
+  }
+}

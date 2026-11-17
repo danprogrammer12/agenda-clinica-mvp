@@ -1,56 +1,50 @@
-// Datos de prueba 100% FICTICIOS. Borra y vuelve a cargar todas las tablas del prototipo.
-// Uso: npm run db:seed
+// DATOS DE DEMOSTRACIÓN 100% FICTICIOS — solo para desarrollo y demostraciones internas.
+// Borra el contenido operativo y lo vuelve a cargar. NO se ejecuta en producción.
+// Los nombres llevan la marca "(ejemplo)" o "Demo": NO son el catálogo real de la Clínica.
+// Los roles y permisos NO se tocan aquí: los define la migración 003.
+// Uso: npm run db:seed   (o npm run db:reset para recrear tablas + cargar)
 import bcrypt from 'bcryptjs';
 import { pool } from './pool.js';
 import { addDays, isoWeekday, localDate, minutesToTime, timeToMinutes, toInstant } from '../lib/time.js';
 
 if (process.env.NODE_ENV === 'production') {
-  console.error('El seed de datos ficticios no se ejecuta en producción.');
+  console.error('Los datos de demostración no se cargan en producción.');
   process.exit(1);
 }
 
 // Generador pseudoaleatorio determinístico: mismo resultado en cada ejecución.
-let s = 20260929;
+let s = 20261116;
 const rand = () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648);
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 const between = (a, b) => a + Math.floor(rand() * (b - a + 1));
 
-const PERMISSIONS = [
-  ['appointments:read', 'Ver solicitudes y citas'],
-  ['appointments:manage', 'Gestionar solicitudes (tomar, confirmar, reprogramar, cancelar, registrar)'],
-  ['calendar:read', 'Ver calendario y disponibilidad'],
-  ['users:manage', 'Administrar usuarios del personal'],
-  ['audit:read', 'Consultar el registro de auditoría'],
+export const DEV_USERS = [
+  { username: 'admin01', fullName: 'Administrador Demo', role: 'ADMINISTRADOR', password: 'Admin01*Demo' },
+  { username: 'coord01', fullName: 'Coordinador Demo', role: 'COORDINADOR', password: 'Coord01*Demo' },
+  { username: 'admision01', fullName: 'Recepción Demo Uno', role: 'ADMISIONISTA', password: 'Admision01*Demo' },
+  { username: 'admision02', fullName: 'Recepción Demo Dos', role: 'ADMISIONISTA', password: 'Admision02*Demo' },
+  { username: 'prof01', fullName: 'Profesional Demo Uno', role: 'PROFESIONAL', password: 'Prof01*Demo', professional: 0 },
+  { username: 'consulta01', fullName: 'Consulta Demo', role: 'CONSULTA', password: 'Consulta01*Demo' },
 ];
-const ROLE_PERMS = {
-  ADMISIONISTA: ['appointments:read', 'appointments:manage', 'calendar:read'],
-  ADMINISTRADOR: PERMISSIONS.map(([code]) => code),
+
+const SITE = {
+  code: 'SEDE-DEMO', name: 'Sede de demostración', address: 'Dirección de ejemplo', city: 'Ciudad de ejemplo',
+  phone: '6050000000', email: 'sede.demo@ejemplo.test',
+  hours: [1, 2, 3, 4, 5].map((d) => [d, '07:00', '18:00']).concat([[6, '08:00', '12:00']]),
 };
 
-export const DEV_USERS = [
-  { username: 'admision01', fullName: 'Admisionista Demo Uno', role: 'ADMISIONISTA', password: 'Admision01*Demo' },
-  { username: 'admision02', fullName: 'Admisionista Demo Dos', role: 'ADMISIONISTA', password: 'Admision02*Demo' },
-  { username: 'admin01', fullName: 'Administrador Demo', role: 'ADMINISTRADOR', password: 'Admin01*Demo' },
-];
-
-const SPECIALTIES = [
-  { code: 'MG', name: 'Medicina General', slot: 20, reason: false },
-  { code: 'PED', name: 'Pediatría', slot: 20, reason: false },
-  { code: 'GIN', name: 'Ginecología', slot: 30, reason: false },
-  { code: 'MI', name: 'Medicina Interna', slot: 30, reason: true },
-  { code: 'ORT', name: 'Ortopedia', slot: 20, reason: false },
+const SERVICES = [
+  { code: 'DEMO-VAL', name: 'Valoración odontológica (ejemplo)', slot: 30, description: 'Servicio de ejemplo para demostrar el portal. No corresponde al catálogo definitivo.' },
+  { code: 'DEMO-HIG', name: 'Higiene oral (ejemplo)', slot: 40, description: 'Servicio de ejemplo para demostrar el portal. No corresponde al catálogo definitivo.' },
+  { code: 'DEMO-CTL', name: 'Control odontológico (ejemplo)', slot: 20, description: 'Servicio de ejemplo para demostrar el portal. No corresponde al catálogo definitivo.' },
 ];
 
 // weekday ISO: 1 = lunes. Bloques [día, inicio, fin].
+const weekdays = (start, end, days = [1, 2, 3, 4, 5]) => days.map((d) => [d, start, end]);
 const PROFESSIONALS = [
-  { name: 'Dra. Elena Demo Salinas', sp: 'MG', blocks: [[1, '07:00', '12:00'], [2, '07:00', '12:00'], [3, '07:00', '12:00'], [4, '07:00', '12:00'], [5, '07:00', '12:00']] },
-  { name: 'Dr. Andrés Demo Coral', sp: 'MG', blocks: [[1, '14:00', '18:00'], [2, '14:00', '18:00'], [3, '14:00', '18:00'], [4, '14:00', '18:00'], [5, '14:00', '18:00'], [6, '08:00', '12:00']] },
-  { name: 'Dra. Sofía Demo Marea', sp: 'PED', blocks: [[1, '08:00', '12:00'], [3, '08:00', '12:00'], [5, '08:00', '12:00']] },
-  { name: 'Dr. Tomás Demo Arena', sp: 'PED', blocks: [[2, '14:00', '17:00'], [4, '14:00', '17:00'], [6, '08:00', '11:00']] },
-  { name: 'Dra. Valeria Demo Brisa', sp: 'GIN', blocks: [[1, '14:00', '17:00'], [2, '08:00', '12:00'], [4, '08:00', '12:00']] },
-  { name: 'Dr. Julián Demo Faro', sp: 'MI', blocks: [[1, '08:00', '12:00'], [3, '14:00', '17:00'], [5, '08:00', '12:00']] },
-  { name: 'Dra. Camila Demo Puerto', sp: 'MI', blocks: [[2, '08:00', '12:00'], [4, '14:00', '17:00']] },
-  { name: 'Dr. Mateo Demo Muelle', sp: 'ORT', blocks: [[2, '14:00', '18:00'], [3, '08:00', '12:00'], [5, '14:00', '18:00']] },
+  { name: 'Profesional Demo Uno', services: ['DEMO-VAL', 'DEMO-CTL'], blocks: weekdays('07:00', '12:00') },
+  { name: 'Profesional Demo Dos', services: ['DEMO-VAL', 'DEMO-HIG'], blocks: [...weekdays('14:00', '18:00'), [6, '08:00', '12:00']] },
+  { name: 'Profesional Demo Tres', services: ['DEMO-HIG', 'DEMO-CTL'], blocks: weekdays('08:00', '12:00', [1, 3, 5]) },
 ];
 
 const FIRST = ['Ana', 'Luis', 'María', 'Jorge', 'Paula', 'Diego', 'Lucía', 'Pedro', 'Carmen', 'Óscar',
@@ -59,173 +53,175 @@ const LAST = ['Prueba', 'Ejemplo', 'Ficticio', 'Simulado', 'Muestra'];
 
 const PATIENTS = FIRST.map((first, i) => ({
   documentType: i === 3 ? 'TI' : i === 11 ? 'CE' : 'CC',
-  documentNumber: String(99000001 + i),                     // rango ficticio
-  fullName: `${first} ${LAST[i % LAST.length]} Demo`,
-  phone: `300000${String(i + 1).padStart(4, '0')}`,          // teléfono ficticio
-  email: `paciente${String(i + 1).padStart(2, '0')}@ejemplo.test`, // dominio reservado .test
+  documentNumber: String(99000001 + i),                              // rango ficticio
+  firstNames: first,
+  lastNames: `${LAST[i % LAST.length]} Demo`,
+  phone: `300000${String(i + 1).padStart(4, '0')}`,                   // teléfono ficticio
+  email: `paciente${String(i + 1).padStart(2, '0')}@ejemplo.test`,    // dominio reservado .test
 }));
 
 const STATUS_PATHS = {
   PENDIENTE: ['CREAR'],
   EN_GESTION: ['CREAR', 'TOMAR'],
-  CONFIRMADA: ['CREAR', 'TOMAR', 'CONFIRMAR'],
-  REGISTRADA_EN_SALUDSYSTEM12: ['CREAR', 'TOMAR', 'CONFIRMAR', 'REGISTRAR_SALUDSYSTEM12'],
-  REPROGRAMADA: ['CREAR', 'TOMAR', 'CONFIRMAR', 'REPROGRAMAR'],
-  CANCELADA: ['CREAR', 'TOMAR', 'CANCELAR'],
+  CONFIRMADA: ['CREAR', 'CONFIRMAR'],
+  REPROGRAMADA: ['CREAR', 'CONFIRMAR', 'REPROGRAMAR'],
+  ATENDIDA: ['CREAR', 'CONFIRMAR', 'ATENDER'],
+  RECHAZADA: ['CREAR', 'RECHAZAR'],
+  CANCELADA: ['CREAR', 'CONFIRMAR', 'CANCELAR'],
 };
 const TO_STATUS = {
-  CREAR: 'PENDIENTE', TOMAR: 'EN_GESTION', CONFIRMAR: 'CONFIRMADA',
-  REGISTRAR_SALUDSYSTEM12: 'REGISTRADA_EN_SALUDSYSTEM12', REPROGRAMAR: 'REPROGRAMADA', CANCELAR: 'CANCELADA',
+  CREAR: 'PENDIENTE', TOMAR: 'EN_GESTION', CONFIRMAR: 'CONFIRMADA', REPROGRAMAR: 'REPROGRAMADA',
+  ATENDER: 'ATENDIDA', RECHAZAR: 'RECHAZADA', CANCELAR: 'CANCELADA',
+};
+const EVENT = {
+  CREAR: 'SOLICITUD_RECIBIDA', CONFIRMAR: 'CITA_CONFIRMADA', REPROGRAMAR: 'CITA_REPROGRAMADA',
+  CANCELAR: 'CITA_CANCELADA', RECHAZAR: 'SOLICITUD_RECHAZADA',
 };
 
 function statusFor(dayOffset) {
-  if (dayOffset < 0) return pick(['REGISTRADA_EN_SALUDSYSTEM12', 'REGISTRADA_EN_SALUDSYSTEM12', 'REGISTRADA_EN_SALUDSYSTEM12', 'CANCELADA']);
-  if (dayOffset <= 1) return pick(['REGISTRADA_EN_SALUDSYSTEM12', 'REGISTRADA_EN_SALUDSYSTEM12', 'CONFIRMADA', 'EN_GESTION', 'PENDIENTE']);
-  return pick(['PENDIENTE', 'PENDIENTE', 'EN_GESTION', 'CONFIRMADA', 'REGISTRADA_EN_SALUDSYSTEM12', 'REPROGRAMADA', 'CANCELADA']);
+  if (dayOffset < 0) return pick(['ATENDIDA', 'ATENDIDA', 'ATENDIDA', 'CANCELADA']);
+  return pick(['PENDIENTE', 'PENDIENTE', 'PENDIENTE', 'EN_GESTION', 'CONFIRMADA', 'CONFIRMADA', 'REPROGRAMADA', 'RECHAZADA', 'CANCELADA']);
 }
 
 async function main() {
   const db = await pool.connect();
   try {
     await db.query('BEGIN');
-    await db.query(`TRUNCATE notification_outbox, audit_logs, appointment_status_history, appointments, patients,
-                    schedules, professionals, specialties, users, role_permissions, permissions, roles RESTART IDENTITY CASCADE`);
+    await db.query(`TRUNCATE consent_records, agenda_exceptions, appointment_access_links, notification_outbox, audit_logs,
+                    appointment_status_history, appointments, patients, schedules, professional_services, professional_sites,
+                    professionals, specialties, site_hours, sites, users RESTART IDENTITY CASCADE`);
     await db.query('ALTER SEQUENCE appointment_code_seq RESTART WITH 1');
 
-    // RBAC
-    for (const [code, description] of PERMISSIONS) {
-      await db.query('INSERT INTO permissions (code, description) VALUES ($1,$2)', [code, description]);
+    // Sede
+    const { rows: siteRows } = await db.query(
+      'INSERT INTO sites (code, name, address, city, phone, email) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id',
+      [SITE.code, SITE.name, SITE.address, SITE.city, SITE.phone, SITE.email],
+    );
+    const siteId = siteRows[0].id;
+    for (const [weekday, open, close] of SITE.hours) {
+      await db.query('INSERT INTO site_hours (site_id, weekday, open_time, close_time) VALUES ($1,$2,$3,$4)', [siteId, weekday, open, close]);
     }
-    for (const [code, name] of [['ADMISIONISTA', 'Admisionista'], ['ADMINISTRADOR', 'Administrador']]) {
-      await db.query('INSERT INTO roles (code, name) VALUES ($1,$2)', [code, name]);
-      await db.query(
-        `INSERT INTO role_permissions (role_id, permission_id)
-         SELECT r.id, p.id FROM roles r, permissions p WHERE r.code = $1 AND p.code = ANY($2)`,
-        [code, ROLE_PERMS[code]],
+
+    // Servicios
+    const services = {};
+    for (const sv of SERVICES) {
+      const { rows } = await db.query(
+        'INSERT INTO specialties (code, name, description, slot_minutes) VALUES ($1,$2,$3,$4) RETURNING id',
+        [sv.code, sv.name, sv.description, sv.slot],
       );
+      services[sv.code] = { id: rows[0].id, slot: sv.slot };
     }
+
+    // Profesionales, asociaciones y horarios
+    const profs = [];
+    for (const p of PROFESSIONALS) {
+      const { rows } = await db.query('INSERT INTO professionals (full_name) VALUES ($1) RETURNING id', [p.name]);
+      const id = rows[0].id;
+      await db.query('INSERT INTO professional_sites (professional_id, site_id) VALUES ($1,$2)', [id, siteId]);
+      for (const code of p.services) {
+        await db.query('INSERT INTO professional_services (professional_id, specialty_id) VALUES ($1,$2)', [id, services[code].id]);
+      }
+      for (const [weekday, start, end] of p.blocks) {
+        await db.query(
+          'INSERT INTO schedules (professional_id, site_id, weekday, start_time, end_time) VALUES ($1,$2,$3,$4,$5)',
+          [id, siteId, weekday, start, end],
+        );
+      }
+      profs.push({ ...p, id });
+    }
+
+    // Usuarios de desarrollo (uno por rol)
     const userIds = {};
     for (const u of DEV_USERS) {
       const { rows } = await db.query(
-        `INSERT INTO users (username, full_name, password_hash, role_id)
-         VALUES ($1,$2,$3,(SELECT id FROM roles WHERE code = $4)) RETURNING id`,
-        [u.username, u.fullName, await bcrypt.hash(u.password, 12), u.role],
+        `INSERT INTO users (username, full_name, password_hash, role_id, professional_id)
+         VALUES ($1,$2,$3,(SELECT id FROM roles WHERE code = $4),$5) RETURNING id`,
+        [u.username, u.fullName, await bcrypt.hash(u.password, 12), u.role, u.professional === undefined ? null : profs[u.professional].id],
       );
       userIds[u.username] = rows[0].id;
     }
-    const admisionistas = [userIds.admision01, userIds.admision02];
-
-    // Catálogo
-    const spIds = {};
-    for (const sp of SPECIALTIES) {
-      const { rows } = await db.query(
-        'INSERT INTO specialties (code, name, slot_minutes, requires_reason) VALUES ($1,$2,$3,$4) RETURNING id',
-        [sp.code, sp.name, sp.slot, sp.reason],
-      );
-      spIds[sp.code] = { id: rows[0].id, slot: sp.slot };
-    }
-    const profs = [];
-    for (const p of PROFESSIONALS) {
-      const { rows } = await db.query(
-        'INSERT INTO professionals (full_name, specialty_id) VALUES ($1,$2) RETURNING id',
-        [p.name, spIds[p.sp].id],
-      );
-      for (const [weekday, start, end] of p.blocks) {
-        await db.query(
-          'INSERT INTO schedules (professional_id, weekday, start_time, end_time) VALUES ($1,$2,$3,$4)',
-          [rows[0].id, weekday, start, end],
-        );
-      }
-      profs.push({ ...p, id: rows[0].id, specialtyId: spIds[p.sp].id, slot: spIds[p.sp].slot });
-    }
+    const staff = [userIds.admision01, userIds.admision02];
 
     // Pacientes
-    const patientIds = [];
+    const patients = [];
     for (const p of PATIENTS) {
       const { rows } = await db.query(
-        `INSERT INTO patients (document_type, document_number, full_name, phone, email, data_consent_at, consent_version, created_at)
-         VALUES ($1,$2,$3,$4,$5, now() - interval '20 days', 'v0.1-prototipo', now() - interval '20 days') RETURNING id`,
-        [p.documentType, p.documentNumber, p.fullName, p.phone, p.email],
+        `INSERT INTO patients (document_type, document_number, full_name, first_names, last_names, phone, email,
+                               data_consent_at, consent_version, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7, now() - interval '20 days', 'demo', now() - interval '20 days') RETURNING id`,
+        [p.documentType, p.documentNumber, `${p.firstNames} ${p.lastNames}`, p.firstNames, p.lastNames, p.phone, p.email],
       );
-      patientIds.push(rows[0].id);
+      patients.push({ ...p, id: rows[0].id });
     }
 
-    // Citas en distintos estados, desde hace 5 días hasta dentro de 14 días
+    // Solicitudes en distintos estados, desde hace 5 días hasta dentro de 14 días.
     const today = localDate();
-    const used = new Set();
     const now = Date.now();
-    const randomSlot = (prof, date) => {
+    const busy = []; // { profId, start, end } para no solapar
+    const randomSlot = (prof, date, slot) => {
       const blocks = prof.blocks.filter(([wd]) => wd === isoWeekday(date));
       if (!blocks.length) return null;
-      const [, start, end] = pick(blocks);
-      const n = Math.floor((timeToMinutes(end) - timeToMinutes(start)) / prof.slot);
-      const time = minutesToTime(timeToMinutes(start) + between(0, n - 1) * prof.slot);
-      const key = `${prof.id}|${date}|${time}`;
-      if (used.has(key)) return null;
-      used.add(key);
-      return toInstant(date, time);
+      const [, startT, endT] = pick(blocks);
+      const n = Math.floor((timeToMinutes(endT) - timeToMinutes(startT)) / slot);
+      const start = toInstant(date, minutesToTime(timeToMinutes(startT) + between(0, n - 1) * slot)).getTime();
+      const end = start + slot * 60_000;
+      if (busy.some((b) => b.profId === prof.id && b.start < end && start < b.end)) return null;
+      busy.push({ profId: prof.id, start, end });
+      return { start: new Date(start), end: new Date(end) };
     };
 
     let created = 0;
     let guard = 0;
-    while (created < 42 && guard++ < 1000) {
+    while (created < 40 && guard++ < 2000) {
       const dayOffset = between(-5, 14);
       const date = addDays(today, dayOffset);
       const prof = pick(profs);
-      const start = randomSlot(prof, date);
-      if (!start) continue;
+      const service = services[pick(prof.services)];
+      const slot = randomSlot(prof, date, service.slot);
+      if (!slot) continue;
       let status = statusFor(dayOffset);
-      if (start.getTime() <= now && !['REGISTRADA_EN_SALUDSYSTEM12', 'CANCELADA'].includes(status)) {
-        status = 'REGISTRADA_EN_SALUDSYSTEM12';
-      }
-      const patientId = patientIds[created % patientIds.length];
-      const responsible = pick(admisionistas);
-      const end = new Date(start.getTime() + prof.slot * 60_000);
+      if (slot.start.getTime() <= now && !['ATENDIDA', 'CANCELADA', 'RECHAZADA'].includes(status)) status = 'ATENDIDA';
+      if (slot.start.getTime() > now && status === 'ATENDIDA') status = 'CONFIRMADA';
+      const patient = patients[created % patients.length];
+      const responsible = pick(staff);
 
-      // Línea de tiempo de la solicitud: creada 1-6 días antes de la cita (y siempre en el pasado)
-      let t = Math.min(start.getTime() - between(1, 6) * 86_400_000, now - between(2, 30) * 3_600_000);
-      t -= between(0, 300) * 60_000;
-      const steps = [];
-      let previousStart = null;
-      for (const action of STATUS_PATHS[status]) {
-        if (action !== 'CREAR') t += between(5, 45) * 60_000;
-        steps.push({ action, at: new Date(Math.min(t, now - 60_000)) });
-      }
-      if (status === 'REPROGRAMADA') previousStart = new Date(start.getTime() - 86_400_000);
+      // Línea de tiempo: recibida 1-6 días antes de la cita (y siempre en el pasado).
+      let t = Math.min(slot.start.getTime() - between(1, 6) * 86_400_000, now - between(2, 30) * 3_600_000);
+      const steps = STATUS_PATHS[status].map((action) => {
+        if (action !== 'CREAR') t += between(10, 90) * 60_000;
+        return { action, at: new Date(Math.min(action === 'ATENDER' ? slot.end.getTime() + 600_000 : t, now - 60_000)) };
+      });
+      const closeReason = { RECHAZADA: 'Motivo de ejemplo (dato ficticio)', CANCELADA: 'El paciente informó que no puede asistir (dato ficticio)' }[status] ?? null;
 
       const { rows } = await db.query(
-        `INSERT INTO appointments (patient_id, specialty_id, professional_id, start_at, end_at, status, channel,
-           assigned_to, saludsystem_ref, saludsystem_reg_at, saludsystem_reg_by, cancel_reason, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,'PORTAL',$7,$8,$9,$10,$11,$12,$13) RETURNING id, code`,
-        [
-          patientId, prof.specialtyId, prof.id, start, end, status,
-          status === 'PENDIENTE' ? null : responsible,
-          status === 'REGISTRADA_EN_SALUDSYSTEM12' ? `SS12-DEMO-${String(created + 1).padStart(4, '0')}` : null,
-          status === 'REGISTRADA_EN_SALUDSYSTEM12' ? steps.at(-1).at : null,
-          status === 'REGISTRADA_EN_SALUDSYSTEM12' ? responsible : null,
-          status === 'CANCELADA' ? 'Paciente informa por WhatsApp que no puede asistir (dato ficticio)' : null,
-          steps[0].at, steps.at(-1).at,
-        ],
+        `INSERT INTO appointments (patient_id, specialty_id, professional_id, site_id, start_at, end_at, status, channel,
+           assigned_to, cancel_reason, contact_name, contact_phone, contact_email, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'PORTAL',$8,$9,$10,$11,$12,$13,$14) RETURNING id, code`,
+        [patient.id, service.id, prof.id, siteId, slot.start, slot.end, status, status === 'PENDIENTE' ? null : responsible,
+          closeReason, `${patient.firstNames} ${patient.lastNames}`, patient.phone, patient.email, steps[0].at, steps.at(-1).at],
       );
       const appt = rows[0];
+      await db.query(
+        `INSERT INTO consent_records (patient_id, appointment_id, consent_type, granted, text_version, channel, created_at)
+         VALUES ($1,$2,'TRATAMIENTO_DATOS',TRUE,'demo','PORTAL',$3), ($1,$2,'CONTACTO_NOTIFICACIONES',TRUE,'demo','PORTAL',$3)`,
+        [patient.id, appt.id, steps[0].at],
+      );
       let from = null;
       for (const step of steps) {
         const to = TO_STATUS[step.action];
+        const reprog = step.action === 'REPROGRAMAR';
         await db.query(
           `INSERT INTO appointment_status_history
              (appointment_id, action, from_status, to_status, changed_by, note, previous_start_at, new_start_at, created_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
           [appt.id, step.action, from, to, step.action === 'CREAR' ? null : responsible,
-            step.action === 'CREAR' ? 'Solicitud creada por el paciente desde el portal' : null,
-            step.action === 'REPROGRAMAR' ? previousStart : null,
-            step.action === 'REPROGRAMAR' ? start : null,
-            step.at],
+            step.action === 'CREAR' ? 'Solicitud enviada por el paciente desde el portal' : (['RECHAZAR', 'CANCELAR'].includes(step.action) ? closeReason : null),
+            reprog ? new Date(slot.start.getTime() - 86_400_000) : null, reprog ? slot.start : null, step.at],
         );
-        if (['CONFIRMAR', 'REPROGRAMAR', 'CANCELAR'].includes(step.action)) {
-          const eventType = { CONFIRMAR: 'CITA_CONFIRMADA', REPROGRAMAR: 'CITA_REPROGRAMADA', CANCELAR: 'CITA_CANCELADA' }[step.action];
+        if (EVENT[step.action]) {
           await db.query(
-            `INSERT INTO notification_outbox (appointment_id, event_type, payload, created_at) VALUES ($1,$2,$3,$4)`,
-            [appt.id, eventType, JSON.stringify({ code: appt.code }), step.at],
+            'INSERT INTO notification_outbox (appointment_id, event_type, payload, created_at) VALUES ($1,$2,$3,$4)',
+            [appt.id, EVENT[step.action], JSON.stringify({ code: appt.code }), step.at],
           );
         }
         from = to;
@@ -234,14 +230,14 @@ async function main() {
     }
 
     await db.query(
-      `INSERT INTO audit_logs (action, module, result, detail) VALUES ('CARGA_DATOS_FICTICIOS', 'sistema', 'EXITO', $1)`,
-      [JSON.stringify({ citas: created, pacientes: PATIENTS.length, profesionales: PROFESSIONALS.length })],
+      `INSERT INTO audit_logs (action, module, result, detail) VALUES ('CARGA_DATOS_DEMOSTRACION', 'sistema', 'EXITO', $1)`,
+      [JSON.stringify({ solicitudes: created, pacientes: PATIENTS.length, profesionales: PROFESSIONALS.length })],
     );
     await db.query('COMMIT');
 
-    console.log(`✔ Datos ficticios cargados: ${SPECIALTIES.length} especialidades, ${PROFESSIONALS.length} profesionales, `
-      + `${PATIENTS.length} pacientes, ${created} citas.`);
-    console.log('\nUsuarios de desarrollo (solo para el prototipo):');
+    console.log(`✔ Datos de demostración cargados: 1 sede, ${SERVICES.length} servicios, ${PROFESSIONALS.length} profesionales, `
+      + `${PATIENTS.length} pacientes, ${created} solicitudes.`);
+    console.log('\nUsuarios de desarrollo (solo demostración; active DEMO_MODE=true para mostrar el aviso en el portal):');
     for (const u of DEV_USERS) console.log(`  ${u.role.padEnd(14)} ${u.username.padEnd(12)} ${u.password}`);
   } catch (err) {
     await db.query('ROLLBACK');

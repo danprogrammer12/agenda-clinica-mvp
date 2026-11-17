@@ -1,25 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, errorText } from '../api.js';
-import { ACTION_LABEL, addDays, fmtDate, fmtDateTime, fmtPlainDate, fmtTime, isoDate, STATUS } from '../format.js';
+import {
+  ACTION_LABEL, addDays, fmtClock, fmtDate, fmtDateTime, fmtPlainDate, fmtTime, isoDate, NOTIFICATION_LABEL,
+  NOTIFICATION_STATUS, STATUS,
+} from '../format.js';
 import { Alert, Field, Modal, Spinner, StatusBadge } from '../ui.jsx';
 import { useAuth } from './StaffApp.jsx';
-import { useCatalog } from './useCatalog.js';
+import { professionalsFor, useCatalog } from './useCatalog.js';
 
-export default function RequestDetail() {
-  const { id } = useParams();
+const BASE = '/admisiones';
+
+/**
+ * Detalle de una solicitud con sus acciones. Se usa como página (/solicitudes/:id) y también
+ * dentro del panel lateral del calendario (`embedded`), con la misma lógica.
+ */
+export default function RequestDetail({ id: idProp, embedded = false, onChanged }) {
+  const params = useParams();
+  const id = idProp ?? params.id;
   const location = useLocation();
   const { can } = useAuth();
   const [a, setA] = useState(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState(location.state?.notice || '');
+  const [notice, setNotice] = useState((!embedded && location.state?.notice) || '');
   const [modal, setModal] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  // Recargar no desmonta el contenido (el enlace recién generado debe seguir visible).
   const load = useCallback(() => {
     api(`/staff/appointments/${id}`).then(setA).catch((e) => setError(errorText(e)));
   }, [id]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    setA(null);
+    setError('');
+    load();
+  }, [load]);
 
   async function run(path, body, okMsg) {
     setBusy(true);
@@ -29,6 +44,7 @@ export default function RequestDetail() {
       setA(updated);
       setModal(null);
       setNotice(okMsg);
+      onChanged?.(updated);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -36,15 +52,16 @@ export default function RequestDetail() {
     }
   }
 
-  async function copyForSaludSystem() {
+  async function copyData() {
     const text = [
       `Solicitud: ${a.code}`,
       `Paciente: ${a.patientName}`,
       `Documento: ${a.documentType} ${a.documentNumber}`,
-      `Teléfono: ${a.phone}`,
-      a.email ? `Correo: ${a.email}` : null,
-      `Especialidad: ${a.specialtyName}`,
+      `Teléfono: ${a.contactPhone || a.phone}`,
+      (a.contactEmail || a.email) ? `Correo: ${a.contactEmail || a.email}` : null,
+      `Servicio: ${a.specialtyName}`,
       `Profesional: ${a.professionalName}`,
+      `Sede: ${a.siteName}`,
       `Fecha: ${fmtDate(a.startAt)}  Hora: ${fmtTime(a.startAt)}`,
     ].filter(Boolean).join('\n');
     try {
@@ -57,56 +74,75 @@ export default function RequestDetail() {
 
   if (!a) return error ? <Alert>{error}</Alert> : <Spinner />;
 
+  const has = (action) => a.allowedActions.includes(action);
   const manage = can('appointments:manage');
-  const has = (action) => manage && a.allowedActions.includes(action);
   const registered = a.status === 'REGISTRADA_EN_SALUDSYSTEM12';
+  const unconfirmed = ['PENDIENTE', 'EN_GESTION', 'INFO_SOLICITADA'].includes(a.status);
 
   return (
     <div className="detail">
-      <Link to="/admisiones/solicitudes" className="back">← Solicitudes</Link>
+      {!embedded && <Link to={`${BASE}/solicitudes`} className="back">← Solicitudes y citas</Link>}
       <div className="page-head">
         <div>
           <h1 className="mono">{a.code}</h1>
-          <p className="muted">Recibida {fmtDateTime(a.createdAt)} · Canal: {a.channel === 'PORTAL' ? 'Portal web' : 'Admisiones'}</p>
+          <p className="muted">Recibida {fmtDateTime(a.createdAt)} · Canal: {a.channel === 'PORTAL' ? 'Portal del paciente' : 'Registrada por el personal'}</p>
         </div>
         <StatusBadge status={a.status} />
       </div>
 
       <Alert kind="success">{notice}</Alert>
       <Alert>{error}</Alert>
+      {unconfirmed && (
+        <Alert kind="warning">
+          Esta solicitud <strong>no es una cita confirmada</strong>. El horario está reservado de forma provisional hasta que se gestione.
+        </Alert>
+      )}
+      {a.possibleDuplicates.length > 0 && (
+        <Alert kind="warning">
+          Posible duplicado: el paciente tiene otra solicitud activa de este servicio:{' '}
+          {a.possibleDuplicates.map((d, i) => (
+            <span key={d.id}>{i > 0 && ', '}<Link to={`${BASE}/solicitudes/${d.id}`}>{d.code}</Link> ({fmtDate(d.startAt)} {fmtTime(d.startAt)})</span>
+          ))}.
+        </Alert>
+      )}
 
-      {manage && a.allowedActions.length > 0 && (
+      {a.allowedActions.length > 0 && (
         <div className="action-bar">
-          {has('TOMAR') && <button className="btn" disabled={busy} onClick={() => run('take', {}, 'Solicitud tomada para gestión.')}>Tomar para gestión</button>}
-          {has('CONFIRMAR') && <button className="btn btn-success" onClick={() => setModal('confirm')}>Confirmar cita</button>}
-          {has('REGISTRAR_SALUDSYSTEM12') && <button className="btn btn-teal" onClick={() => setModal('register')}>Registrar en SaludSystem12</button>}
-          {has('REPROGRAMAR') && <button className="btn btn-ghost" onClick={() => setModal('reschedule')}>Reprogramar</button>}
-          {has('CANCELAR') && <button className="btn btn-danger-ghost" onClick={() => setModal('cancel')}>Cancelar</button>}
+          {has('CONFIRMAR') && <button type="button" className="btn btn-success" onClick={() => setModal('confirm')}>{a.status === 'REPROGRAMADA' ? 'Reconfirmar cita' : 'Aprobar y confirmar'}</button>}
+          {has('ATENDER') && <button type="button" className="btn btn-success" onClick={() => setModal('attend')}>Marcar atendida</button>}
+          {has('TOMAR') && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => run('take', {}, 'Solicitud tomada: usted quedó como responsable.')}>Tomar para revisión</button>}
+          {has('REPROGRAMAR') && <button type="button" className="btn btn-ghost" onClick={() => setModal('reschedule')}>Reprogramar</button>}
+          {has('SOLICITAR_INFO') && <button type="button" className="btn btn-ghost" onClick={() => setModal('info')}>Solicitar información</button>}
+          {has('REGISTRAR_SALUDSYSTEM12') && <button type="button" className="btn btn-ghost" onClick={() => setModal('register')}>Registrar en SaludSystem12</button>}
+          <span className="spacer" />
+          {has('RECHAZAR') && <button type="button" className="btn btn-danger-ghost" onClick={() => setModal('reject')}>Rechazar</button>}
+          {has('CANCELAR') && <button type="button" className="btn btn-danger-ghost" onClick={() => setModal('cancel')}>Cancelar</button>}
         </div>
       )}
-      {a.status === 'PENDIENTE' && manage && (
-        <p className="muted small">Tome la solicitud para indicar a sus compañeros que usted la está gestionando.</p>
-      )}
 
-      <div className="detail-grid">
+      <div className={`detail-grid ${embedded ? 'single' : ''}`}>
         <section className="panel">
-          <h2>Cita</h2>
+          <h2>{unconfirmed ? 'Solicitud' : 'Cita'}</h2>
           <dl className="summary">
-            <dt>Especialidad</dt><dd>{a.specialtyName}</dd>
+            <dt>Servicio</dt><dd>{a.specialtyName}</dd>
+            <dt>Sede</dt><dd>{a.siteName}</dd>
             <dt>Profesional</dt><dd>{a.professionalName}</dd>
-            <dt>Fecha</dt><dd>{fmtDate(a.startAt)}</dd>
-            <dt>Hora</dt><dd>{fmtTime(a.startAt)} – {fmtTime(a.endAt)}</dd>
+            <dt>{unconfirmed ? 'Fecha solicitada' : 'Fecha'}</dt><dd>{fmtDate(a.startAt)}</dd>
+            <dt>{unconfirmed ? 'Horario solicitado' : 'Hora'}</dt><dd>{fmtTime(a.startAt)} – {fmtTime(a.endAt)}</dd>
             {a.reason && <><dt>Motivo</dt><dd>{a.reason}</dd></>}
             <dt>Responsable</dt><dd>{a.assignedUsername || <span className="muted">Sin asignar</span>}</dd>
             {a.saludsystemRegAt && <><dt>SaludSystem12</dt><dd>Registrada {fmtDateTime(a.saludsystemRegAt)}{a.saludsystemRef && <> · Nº <span className="mono">{a.saludsystemRef}</span></>}</dd></>}
-            {a.cancelReason && <><dt>Motivo de cancelación</dt><dd>{a.cancelReason}</dd></>}
+            {a.cancelReason && <><dt>{a.status === 'RECHAZADA' ? 'Motivo del rechazo' : 'Motivo de cancelación'}</dt><dd>{a.cancelReason}</dd></>}
           </dl>
         </section>
 
         <section className="panel">
           <div className="panel-head">
             <h2>Paciente</h2>
-            <button className="btn btn-ghost btn-sm" onClick={copyForSaludSystem} title="Copia los datos para digitarlos en SaludSystem12">Copiar datos</button>
+            <div className="row-actions">
+              {can('patients:read') && <Link className="btn btn-ghost btn-sm" to={`${BASE}/pacientes?id=${a.patientId}`}>Ver paciente</Link>}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={copyData} title="Copia los datos para digitarlos en SaludSystem12">Copiar datos</button>
+            </div>
           </div>
           <dl className="summary">
             <dt>Nombre</dt><dd>{a.patientName}</dd>
@@ -114,12 +150,24 @@ export default function RequestDetail() {
             <dt>Teléfono</dt><dd>{a.phone}</dd>
             <dt>Correo</dt><dd>{a.email || '—'}</dd>
           </dl>
+          {a.contactDiffers && (
+            <Alert kind="warning">
+              En esta solicitud se digitaron datos distintos a los del registro del paciente:{' '}
+              <strong>{a.contactName}</strong> · {a.contactPhone}{a.contactEmail ? ` · ${a.contactEmail}` : ''}. Verifique con el
+              paciente antes de actualizar su registro.
+            </Alert>
+          )}
         </section>
 
-        <PatientLinkPanel appt={a} canManage={manage} initialPath={location.state?.managePath} onChanged={load} />
+        {manage && (
+          <section className="panel span-2">
+            <h2>Observaciones administrativas</h2>
+            <NoteForm busy={busy} onSubmit={(note) => run('notes', { note }, 'Observación registrada.')} />
+          </section>
+        )}
 
         <section className="panel span-2">
-          <h2>Historial de la solicitud</h2>
+          <h2>Historial de cambios</h2>
           <ol className="timeline">
             {a.history.map((h) => (
               <li key={h.id} style={{ '--dot': STATUS[h.toStatus]?.color }}>
@@ -128,54 +176,91 @@ export default function RequestDetail() {
                   <time>{fmtDateTime(h.createdAt)}</time>
                 </div>
                 <div className="tl-body">
-                  <span>{h.username ? <>Usuario: <strong>{h.username}</strong></> : 'Paciente'}</span>
-                  <span>
-                    {h.fromStatus && <><StatusBadge status={h.fromStatus} /> → </>}
-                    <StatusBadge status={h.toStatus} />
-                  </span>
+                  <span>{h.username ? <>Por <strong>{h.userFullName}</strong> ({h.username})</> : 'Por el paciente (portal)'}</span>
+                  {h.action !== 'OBSERVACION' && (
+                    <span>
+                      {h.fromStatus && <><StatusBadge status={h.fromStatus} short /> → </>}
+                      <StatusBadge status={h.toStatus} short />
+                    </span>
+                  )}
                   {h.previousStartAt && (
                     <span>De {fmtDate(h.previousStartAt)} {fmtTime(h.previousStartAt)} a {fmtDate(h.newStartAt)} {fmtTime(h.newStartAt)}</span>
                   )}
-                  {h.note && <span className="tl-note">“{h.note}”</span>}
+                  {h.note && <span className="tl-note">{h.note}</span>}
                 </div>
               </li>
             ))}
           </ol>
         </section>
 
+        <PatientLinkPanel appt={a} canManage={manage} initialPath={!embedded ? location.state?.managePath : null} onChanged={load} />
+
         <section className="panel span-2">
-          <h2>Notificaciones WhatsApp <small className="muted">(simuladas — no se envían)</small></h2>
+          <h2>Notificaciones al paciente</h2>
+          {!a.notificationChannel.configured && (
+            <p className="muted small">No hay un canal de notificaciones configurado: estos eventos quedaron registrados, pero no se envió ningún mensaje.</p>
+          )}
           {a.notifications.length === 0 ? <p className="empty">Sin eventos.</p> : (
             <ul className="notif-list">
               {a.notifications.map((n) => (
-                <li key={n.id}><span className="mono">{n.eventType}</span><span className="badge badge-gray">{n.status}</span><time>{fmtDateTime(n.createdAt)}</time></li>
+                <li key={n.id}>
+                  <span>{NOTIFICATION_LABEL[n.eventType] || n.eventType}</span>
+                  <span className="badge badge-gray">{NOTIFICATION_STATUS[n.status] || n.status}</span>
+                  <time>{fmtDateTime(n.createdAt)}</time>
+                </li>
               ))}
             </ul>
           )}
         </section>
       </div>
 
-      {modal === 'confirm' && <NoteModal title="Confirmar cita" label="Nota (opcional)" placeholder="Ej.: Confirmada con el paciente por llamada"
-        confirmText="Confirmar cita" busy={busy} onClose={() => setModal(null)}
+      {modal === 'confirm' && <NoteModal title="Aprobar y confirmar la cita" label="Nota (opcional)" placeholder="Ej.: Confirmada con el paciente por llamada"
+        intro={`${a.specialtyName} · ${fmtDate(a.startAt)} ${fmtTime(a.startAt)} · ${a.professionalName} · ${a.siteName}`}
+        confirmText="Confirmar cita" success busy={busy} error={error} onClose={() => setModal(null)}
         onSubmit={(note) => run('confirm', { note }, 'Cita confirmada.')} />}
 
-      {modal === 'cancel' && <NoteModal title="Cancelar cita" label="Motivo de la cancelación" required danger
-        warning={registered ? 'Esta cita ya está registrada en SaludSystem12: recuerde cancelarla también allí.' : null}
-        confirmText="Cancelar cita" busy={busy} onClose={() => setModal(null)}
-        onSubmit={(reason) => run('cancel', { reason }, 'Cita cancelada. El horario quedó libre.')} />}
+      {modal === 'attend' && <NoteModal title="Marcar como atendida" label="Nota (opcional)" confirmText="Marcar atendida" success
+        busy={busy} error={error} onClose={() => setModal(null)} onSubmit={(note) => run('attend', { note }, 'Cita marcada como atendida.')} />}
 
-      {modal === 'register' && <RegisterModal appt={a} busy={busy} onClose={() => setModal(null)}
+      {modal === 'info' && <NoteModal title="Solicitar información al paciente" label="Mensaje para el paciente" required max={300}
+        hint="El paciente verá este mensaje al consultar el estado de su solicitud. No incluya información clínica."
+        confirmText="Solicitar información" busy={busy} error={error} onClose={() => setModal(null)}
+        onSubmit={(message) => run('request-info', { message }, 'Se solicitó información al paciente.')} />}
+
+      {modal === 'reject' && <NoteModal title="Rechazar la solicitud" label="Motivo del rechazo" required danger
+        hint="Queda en el historial. El paciente verá la solicitud como rechazada."
+        confirmText="Rechazar solicitud" busy={busy} error={error} onClose={() => setModal(null)}
+        onSubmit={(reason) => run('reject', { reason }, 'Solicitud rechazada. El horario quedó libre.')} />}
+
+      {modal === 'cancel' && <NoteModal title="Cancelar" label="Motivo de la cancelación" required danger
+        warning={registered ? 'Esta cita ya está registrada en SaludSystem12: recuerde cancelarla también allí.' : null}
+        confirmText="Cancelar cita" busy={busy} error={error} onClose={() => setModal(null)}
+        onSubmit={(reason) => run('cancel', { reason }, 'Cancelada. El horario quedó libre.')} />}
+
+      {modal === 'register' && <RegisterModal appt={a} busy={busy} error={error} onClose={() => setModal(null)}
         onSubmit={(body) => run('register-saludsystem12', body, 'Registro en SaludSystem12 documentado.')} />}
 
-      {modal === 'reschedule' && <RescheduleModal appt={a} busy={busy} registered={registered} onClose={() => setModal(null)}
-        onSubmit={(body) => run('reschedule', body, 'Cita reprogramada. Debe confirmarse nuevamente con el paciente.')} />}
+      {modal === 'reschedule' && <RescheduleModal appt={a} busy={busy} error={error} registered={registered} onClose={() => setModal(null)}
+        onSubmit={(body) => run('reschedule', body, 'Reprogramada. Debe confirmarse nuevamente con el paciente.')} />}
     </div>
   );
 }
 
+function NoteForm({ busy, onSubmit }) {
+  const [note, setNote] = useState('');
+  return (
+    <form className="inline-form" onSubmit={(e) => { e.preventDefault(); onSubmit(note.trim()); setNote(''); }}>
+      <Field label="Nueva observación" htmlFor="obs" hint="Queda en el historial con su usuario y la fecha. No incluya información clínica.">
+        <input id="obs" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} aria-describedby="obs-hint" />
+      </Field>
+      <button className="btn btn-ghost" disabled={busy || note.trim().length < 3} style={{ marginBottom: '1.45rem' }}>Agregar</button>
+    </form>
+  );
+}
+
 /**
- * Enlace privado para que el paciente gestione su cita. La BD solo guarda el hash del token,
- * así que el enlace se ve únicamente al generarlo (o justo después de crear la cita).
+ * Enlace privado para que el paciente gestione su solicitud. La base de datos solo guarda el hash del
+ * token, así que el enlace se ve únicamente al generarlo (o justo después de crear la cita).
  */
 function PatientLinkPanel({ appt, canManage, initialPath, onChanged }) {
   const [path, setPath] = useState(initialPath || null);
@@ -183,13 +268,13 @@ function PatientLinkPanel({ appt, canManage, initialPath, onChanged }) {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const active = appt.status !== 'CANCELADA' && new Date(appt.startAt) > new Date();
+  const active = !['CANCELADA', 'RECHAZADA', 'ATENDIDA'].includes(appt.status) && new Date(appt.startAt) > new Date();
   const info = appt.patientLink;
   const firstName = appt.patientName.split(' ')[0];
   const message = path && [
-    `Hola ${firstName}, le escribimos de Admisiones de la Clínica Salud Divina de la Costa.`,
-    `Su cita de ${appt.specialtyName} es el ${fmtDate(appt.startAt)} a las ${fmtTime(appt.startAt)} con ${appt.professionalName}.`,
-    `Puede ver, cambiar o cancelar su cita aquí: ${window.location.origin}${path}`,
+    `Hola ${firstName}, le escribimos de la Clínica Salud Divina de la Costa.`,
+    `Su solicitud ${appt.code} de ${appt.specialtyName} es para el ${fmtDate(appt.startAt)} a las ${fmtTime(appt.startAt)} con ${appt.professionalName}, en ${appt.siteName}.`,
+    `Puede verla, cambiarla o cancelarla aquí: ${window.location.origin}${path}`,
     'Por seguridad le pediremos su número de documento.',
   ].join('\n');
 
@@ -219,26 +304,27 @@ function PatientLinkPanel({ appt, canManage, initialPath, onChanged }) {
   return (
     <section className="panel span-2">
       <div className="panel-head">
-        <h2>Enlace para el paciente</h2>
+        <h2>Enlace privado del paciente</h2>
         {canManage && active && (
-          <button className="btn btn-ghost btn-sm" onClick={generate} disabled={busy}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={generate} disabled={busy}>
             {busy ? 'Generando…' : info ? 'Generar enlace nuevo' : 'Generar enlace'}
           </button>
         )}
       </div>
       <p className="muted small">
-        {!active ? 'La cita está cancelada o ya pasó: el enlace ya no aplica.'
-          : info ? <>Enlace vigente generado {fmtDateTime(info.createdAt)}{info.createdBy ? ` por ${info.createdBy}` : ' al crear la cita'}
+        {!active ? 'La solicitud está cerrada o la fecha ya pasó: el enlace ya no aplica.'
+          : info ? <>Enlace vigente generado {fmtDateTime(info.createdAt)}{info.createdBy ? ` por ${info.createdBy}` : ' al recibir la solicitud'}
             {' · '}{info.lastUsedAt ? `último uso del paciente: ${fmtDateTime(info.lastUsedAt)}` : 'el paciente aún no lo ha abierto'}.
             {!path && ' Por seguridad no se puede volver a mostrar: genere uno nuevo si necesita enviarlo (el anterior deja de funcionar).'}</>
-            : 'Esta cita no tiene enlace vigente.'}
+            : 'Esta solicitud no tiene enlace vigente.'}
       </p>
       <Alert>{error}</Alert>
       {path && active && (
         <div className="link-box">
           <textarea readOnly rows={4} value={message} aria-label="Mensaje para el paciente" />
           <div className="row-actions">
-            <button className="btn btn-sm" onClick={copy}>{copied ? '✓ Copiado' : 'Copiar mensaje para WhatsApp'}</button>
+            <button type="button" className="btn btn-sm" onClick={copy}>{copied ? 'Mensaje copiado' : 'Copiar mensaje'}</button>
+            <span className="muted small">El envío es manual: el portal no envía mensajes.</span>
           </div>
         </div>
       )}
@@ -246,32 +332,35 @@ function PatientLinkPanel({ appt, canManage, initialPath, onChanged }) {
   );
 }
 
-function NoteModal({ title, label, placeholder, required, danger, warning, confirmText, busy, onClose, onSubmit }) {
+function NoteModal({ title, label, placeholder, hint, intro, required, danger, success, warning, confirmText, max, busy, error, onClose, onSubmit }) {
   const [note, setNote] = useState('');
   const valid = !required || note.trim().length >= 3;
   return (
     <Modal title={title} onClose={onClose} footer={<>
-      <button className="btn btn-ghost" onClick={onClose}>Volver</button>
-      <button className={`btn ${danger ? 'btn-danger' : ''}`} disabled={busy || !valid} onClick={() => onSubmit(note.trim())}>{busy ? 'Guardando…' : confirmText}</button>
+      <button type="button" className="btn btn-ghost" onClick={onClose}>Volver</button>
+      <button type="button" className={`btn ${danger ? 'btn-danger' : success ? 'btn-success' : ''}`} disabled={busy || !valid} onClick={() => onSubmit(note.trim())}>{busy ? 'Guardando…' : confirmText}</button>
     </>}>
+      <Alert>{error}</Alert>
       {warning && <Alert kind="warning">{warning}</Alert>}
-      <Field label={label} htmlFor="note">
-        <textarea id="note" rows={3} maxLength={required ? 200 : 300} placeholder={placeholder} value={note} onChange={(e) => setNote(e.target.value)} />
+      {intro && <p>{intro}</p>}
+      <Field label={label} htmlFor="note" hint={hint} required={required}>
+        <textarea id="note" rows={3} maxLength={max ?? (required ? 200 : 300)} placeholder={placeholder} value={note} onChange={(e) => setNote(e.target.value)} aria-describedby={hint ? 'note-hint' : undefined} />
       </Field>
     </Modal>
   );
 }
 
-function RegisterModal({ appt, busy, onClose, onSubmit }) {
+function RegisterModal({ appt, busy, error, onClose, onSubmit }) {
   const [externalRef, setExternalRef] = useState('');
   const [done, setDone] = useState(false);
   return (
     <Modal title="Registrar en SaludSystem12" onClose={onClose} footer={<>
-      <button className="btn btn-ghost" onClick={onClose}>Volver</button>
-      <button className="btn btn-teal" disabled={busy || !done} onClick={() => onSubmit({ externalRef: externalRef.trim() })}>{busy ? 'Guardando…' : 'Marcar como registrada'}</button>
+      <button type="button" className="btn btn-ghost" onClick={onClose}>Volver</button>
+      <button type="button" className="btn" disabled={busy || !done} onClick={() => onSubmit({ externalRef: externalRef.trim() })}>{busy ? 'Guardando…' : 'Marcar como registrada'}</button>
     </>}>
+      <Alert>{error}</Alert>
       <Alert kind="info">
-        Este prototipo <strong>no se conecta</strong> a SaludSystem12. Registre la cita directamente en SaludSystem12 y luego
+        SALUTIS <strong>no está integrado</strong> con SaludSystem12. Registre la cita directamente en SaludSystem12 y luego
         márquela aquí: quedará constancia de quién lo hizo y cuándo.
       </Alert>
       <dl className="summary compact">
@@ -290,50 +379,62 @@ function RegisterModal({ appt, busy, onClose, onSubmit }) {
   );
 }
 
-function RescheduleModal({ appt, busy, registered, onClose, onSubmit }) {
-  const { professionals } = useCatalog();
+function RescheduleModal({ appt, busy, error: submitError, registered, onClose, onSubmit }) {
+  const { professionals, sites } = useCatalog();
+  const [siteId, setSiteId] = useState(String(appt.siteId));
   const [professionalId, setProfessionalId] = useState(String(appt.professionalId));
   const [date, setDate] = useState(isoDate());
   const [slots, setSlots] = useState(null);
-  const [time, setTime] = useState('');
+  const [slot, setSlot] = useState(null);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     setSlots(null);
-    setTime('');
+    setSlot(null);
     setError('');
-    api('/catalog/availability', { params: { specialtyId: appt.specialtyId, professionalId, date } })
+    api('/catalog/availability', { params: { specialtyId: appt.specialtyId, siteId, professionalId, date } })
       .then(setSlots)
       .catch((e) => { setSlots([]); setError(errorText(e)); });
-  }, [professionalId, date, appt.specialtyId]);
+  }, [siteId, professionalId, date, appt.specialtyId]);
 
-  const options = professionals.filter((p) => p.specialtyId === appt.specialtyId);
+  const options = professionalsFor(professionals, appt.specialtyId, siteId);
+  const isSel = (s) => slot?.time === s.time && slot?.professionalId === s.professionalId;
   return (
-    <Modal title="Reprogramar cita" onClose={onClose} footer={<>
-      <button className="btn btn-ghost" onClick={onClose}>Volver</button>
-      <button className="btn" disabled={busy || !time} onClick={() => onSubmit({ professionalId: Number(professionalId), date, time, note: note.trim() })}>
+    <Modal title="Reprogramar" onClose={onClose} wide footer={<>
+      <button type="button" className="btn btn-ghost" onClick={onClose}>Volver</button>
+      <button type="button" className="btn" disabled={busy || !slot}
+        onClick={() => onSubmit({ professionalId: slot.professionalId, siteId: slot.siteId, date, time: slot.time, note: note.trim() })}>
         {busy ? 'Guardando…' : 'Reprogramar'}
       </button>
     </>}>
+      <Alert>{submitError}</Alert>
       {registered && <Alert kind="warning">Esta cita ya está registrada en SaludSystem12: recuerde actualizarla también allí.</Alert>}
-      <p className="muted small">Actual: {fmtDate(appt.startAt)} {fmtTime(appt.startAt)} · {appt.professionalName}</p>
+      <p className="muted small">Actual: {fmtDate(appt.startAt)} {fmtTime(appt.startAt)} · {appt.professionalName} · {appt.siteName}</p>
       <div className="form-grid">
+        <Field label="Sede" htmlFor="rs">
+          <select id="rs" value={siteId} onChange={(e) => { setSiteId(e.target.value); setProfessionalId(''); }}>
+            {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </Field>
         <Field label="Profesional" htmlFor="rp">
           <select id="rp" value={professionalId} onChange={(e) => setProfessionalId(e.target.value)}>
+            <option value="">Cualquiera disponible</option>
             {options.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
           </select>
         </Field>
-        <Field label="Fecha" htmlFor="rd">
-          <input id="rd" type="date" min={isoDate()} max={addDays(isoDate(), 60)} value={date} onChange={(e) => setDate(e.target.value)} />
+        <Field label="Fecha" htmlFor="rd" hint={fmtPlainDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}>
+          <input id="rd" type="date" min={isoDate()} max={addDays(isoDate(), 60)} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
         </Field>
       </div>
-      <p className="small muted">{fmtPlainDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
       <Alert>{error}</Alert>
-      {!slots ? <Spinner /> : slots.length === 0 ? <p className="empty">Sin horarios libres ese día.</p> : (
-        <div className="slot-grid compact">
+      {!slots ? <Spinner /> : slots.length === 0 ? <p className="empty">No hay horarios libres ese día con esos filtros.</p> : (
+        <div className={`slot-grid compact ${professionalId ? '' : 'with-prof'}`} role="radiogroup" aria-label="Horario">
           {slots.map((s) => (
-            <button key={s.time} type="button" className={`slot ${time === s.time ? 'selected' : ''}`} onClick={() => setTime(s.time)}>{s.time}</button>
+            <button key={`${s.time}-${s.professionalId}`} type="button" role="radio" aria-checked={isSel(s)}
+              className={`slot ${isSel(s) ? 'selected' : ''}`} onClick={() => setSlot(s)}>
+              {fmtClock(s.time)}{!professionalId && <small className="slot-prof">{s.professionalName}</small>}
+            </button>
           ))}
         </div>
       )}

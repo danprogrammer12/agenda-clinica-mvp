@@ -1,20 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, errorText } from '../api.js';
-import { addDays, DOC_TYPES, fmtPlainDate, isoDate } from '../format.js';
+import { addDays, DOC_TYPES, fmtClock, fmtPlainDate, isoDate } from '../format.js';
 import { Alert, Field, Spinner } from '../ui.jsx';
-import { useCatalog } from './useCatalog.js';
+import { professionalsFor, useCatalog } from './useCatalog.js';
 
-const emptyPatient = { documentType: 'CC', documentNumber: '', fullName: '', phone: '', email: '' };
+const emptyPatient = { documentType: 'CC', documentNumber: '', firstNames: '', lastNames: '', phone: '', email: '' };
+const NAME_RE = /^[\p{L}][\p{L}\p{M}' .-]*$/u;
 
-/** Cita creada por Admisiones para un paciente que llamó o escribió por WhatsApp. */
+/** Cita registrada por el personal para un paciente que llamó o escribió. */
 export default function NewAppointment() {
   const navigate = useNavigate();
-  const { specialties, professionals } = useCatalog();
+  const { services, sites, professionals } = useCatalog();
   const [patient, setPatient] = useState(emptyPatient);
   const [lookup, setLookup] = useState(null); // null = sin buscar | { found, patient }
   const [searching, setSearching] = useState(false);
   const [specialtyId, setSpecialtyId] = useState('');
+  const [siteId, setSiteId] = useState('');
   const [professionalId, setProfessionalId] = useState('');
   const [date, setDate] = useState(isoDate());
   const [slots, setSlots] = useState(null);
@@ -23,22 +25,23 @@ export default function NewAppointment() {
   const [note, setNote] = useState('');
   const [confirmNow, setConfirmNow] = useState(true);
   const [dataConsent, setDataConsent] = useState(false);
+  const [contactConsent, setContactConsent] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
 
-  const specialty = specialties.find((s) => String(s.id) === specialtyId);
-  const profOptions = professionals.filter((p) => String(p.specialtyId) === specialtyId);
+  const service = services.find((s) => String(s.id) === specialtyId);
+  const profOptions = professionalsFor(professionals, specialtyId, siteId);
 
   function loadSlots() {
     setSlot(null);
-    if (!specialtyId || !date) return setSlots(null);
     setSlots(null);
-    api('/catalog/availability', { params: { specialtyId, professionalId, date } })
+    if (!specialtyId || !date) return;
+    api('/catalog/availability', { params: { specialtyId, siteId, professionalId, date } })
       .then(setSlots)
       .catch((e) => { setSlots([]); setError(errorText(e)); });
   }
-  useEffect(loadSlots, [specialtyId, professionalId, date]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(loadSlots, [specialtyId, siteId, professionalId, date]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (k) => (e) => setPatient((p) => ({ ...p, [k]: e.target.value }));
 
@@ -55,7 +58,15 @@ export default function NewAppointment() {
       const res = await api('/staff/patients/lookup', { params: { documentType: patient.documentType, documentNumber } });
       setLookup(res);
       if (res.found) {
-        setPatient((p) => ({ ...p, fullName: res.patient.fullName, phone: res.patient.phone, email: res.patient.email || '' }));
+        // Registros anteriores a SALUTIS solo tienen el nombre completo: se propone una separación para revisar.
+        const [first, ...rest] = res.patient.fullName.split(' ');
+        setPatient((p) => ({
+          ...p,
+          firstNames: res.patient.firstNames || first,
+          lastNames: res.patient.lastNames || rest.join(' '),
+          phone: res.patient.phone,
+          email: res.patient.email || '',
+        }));
       }
     } catch (e) {
       setError(errorText(e));
@@ -67,12 +78,13 @@ export default function NewAppointment() {
   function validate() {
     const e = {};
     if (!/^[A-Za-z0-9]{3,20}$/.test(patient.documentNumber.trim())) e.documentNumber = 'Solo letras y números, sin puntos ni espacios';
-    if (patient.fullName.trim().split(/\s+/).length < 2) e.fullName = 'Escriba nombre y apellido';
+    if (patient.firstNames.trim().length < 2 || !NAME_RE.test(patient.firstNames.trim())) e.firstNames = 'Escriba los nombres (solo letras)';
+    if (patient.lastNames.trim().length < 2 || !NAME_RE.test(patient.lastNames.trim())) e.lastNames = 'Escriba los apellidos (solo letras)';
     if (!/^\+?\d{7,15}$/.test(patient.phone.trim())) e.phone = 'Solo números, por ejemplo 3001234567';
     if (patient.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(patient.email.trim())) e.email = 'Correo inválido';
-    if (!specialtyId) e.specialty = 'Seleccione la especialidad';
+    if (!specialtyId) e.specialty = 'Seleccione el servicio';
     if (!slot) e.slot = 'Seleccione un horario';
-    if (specialty?.requiresReason && reason.trim().length < 3) e.reason = 'Indique brevemente el motivo';
+    if (service?.requiresReason && reason.trim().length < 3) e.reason = 'Indique brevemente el motivo';
     if (!dataConsent) e.dataConsent = 'Requerido para registrar la cita';
     setFieldErrors(e);
     return Object.keys(e).length === 0;
@@ -87,19 +99,25 @@ export default function NewAppointment() {
       const res = await api('/staff/appointments', {
         method: 'POST',
         body: {
-          ...patient,
+          documentType: patient.documentType,
           documentNumber: patient.documentNumber.trim(),
+          firstNames: patient.firstNames.trim(),
+          lastNames: patient.lastNames.trim(),
+          phone: patient.phone.trim(),
+          email: patient.email.trim(),
           specialtyId: Number(specialtyId),
+          siteId: slot.siteId,
           professionalId: slot.professionalId,
           date,
           time: slot.time,
-          reason: specialty?.requiresReason ? reason.trim() : undefined,
+          reason: service?.requiresReason ? reason.trim() : undefined,
           note: note.trim() || undefined,
           confirmNow,
           dataConsent,
+          contactConsent,
         },
       });
-      navigate(`/admisiones/solicitudes/${res.id}`, { state: { notice: `Cita ${res.code} creada.`, managePath: res.managePath } });
+      navigate(`/admisiones/solicitudes/${res.id}`, { state: { notice: `Cita ${res.code} registrada.`, managePath: res.managePath } });
     } catch (e) {
       setError(errorText(e));
       if (e.status === 409 && /horario/i.test(e.message)) loadSlots();
@@ -108,13 +126,15 @@ export default function NewAppointment() {
     }
   }
 
+  const isSel = (s) => slot?.time === s.time && slot?.professionalId === s.professionalId;
+
   return (
     <form className="new-appt" onSubmit={submit} noValidate>
-      <Link to="/admisiones/solicitudes" className="back">← Solicitudes</Link>
+      <Link to="/admisiones/solicitudes" className="back">← Solicitudes y citas</Link>
       <div className="page-head">
         <div>
           <h1>Nueva cita</h1>
-          <p className="muted">Para pacientes que llaman o escriben a Admisiones.</p>
+          <p className="muted">Para pacientes que llaman o escriben a la Clínica.</p>
         </div>
       </div>
 
@@ -142,16 +162,19 @@ export default function NewAppointment() {
           </div>
           {lookup?.found && (
             <Alert kind="info">
-              Paciente registrado: datos cargados. Verifique con el paciente que estén actualizados.
-              {lookup.patient.activeAppointments > 0 && <> Tiene <strong>{lookup.patient.activeAppointments}</strong> cita(s) activa(s).</>}
+              Paciente registrado: datos cargados. Verifique con el paciente que estén actualizados; al guardar se actualiza su registro.
+              {lookup.patient.activeAppointments > 0 && <> Tiene <strong>{lookup.patient.activeAppointments}</strong> solicitud(es) o cita(s) activa(s).</>}
             </Alert>
           )}
           {lookup && !lookup.found && <Alert kind="info">Paciente nuevo: complete sus datos.</Alert>}
           <div className="form-grid">
-            <Field label="Nombre completo" htmlFor="fn" error={fieldErrors.fullName}>
-              <input id="fn" autoComplete="off" value={patient.fullName} onChange={set('fullName')} />
+            <Field label="Nombres" htmlFor="fn" error={fieldErrors.firstNames}>
+              <input id="fn" autoComplete="off" maxLength={60} value={patient.firstNames} onChange={set('firstNames')} />
             </Field>
-            <Field label="Teléfono celular (WhatsApp)" htmlFor="ph" error={fieldErrors.phone}>
+            <Field label="Apellidos" htmlFor="ln" error={fieldErrors.lastNames}>
+              <input id="ln" autoComplete="off" maxLength={60} value={patient.lastNames} onChange={set('lastNames')} />
+            </Field>
+            <Field label="Teléfono de contacto" htmlFor="ph" error={fieldErrors.phone}>
               <input id="ph" type="tel" inputMode="tel" autoComplete="off" value={patient.phone} onChange={set('phone')} />
             </Field>
             <Field label="Correo electrónico (opcional)" htmlFor="em" error={fieldErrors.email}>
@@ -163,22 +186,28 @@ export default function NewAppointment() {
         <section className="panel">
           <h2>Cita</h2>
           <div className="form-grid">
-            <Field label="Especialidad" htmlFor="sp" error={fieldErrors.specialty}>
+            <Field label="Servicio" htmlFor="sp" error={fieldErrors.specialty}>
               <select id="sp" value={specialtyId} onChange={(e) => { setSpecialtyId(e.target.value); setProfessionalId(''); }}>
                 <option value="">Seleccione…</option>
-                {specialties.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {services.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Sede" htmlFor="st">
+              <select id="st" value={siteId} onChange={(e) => { setSiteId(e.target.value); setProfessionalId(''); }}>
+                <option value="">Todas las sedes</option>
+                {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </Field>
             <Field label="Profesional" htmlFor="pr">
               <select id="pr" value={professionalId} onChange={(e) => setProfessionalId(e.target.value)} disabled={!specialtyId}>
-                <option value="">Cualquier profesional</option>
+                <option value="">Cualquiera disponible</option>
                 {profOptions.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
               </select>
             </Field>
             <Field label="Fecha" htmlFor="fd" hint={date ? fmtPlainDate(date, { weekday: 'long', day: 'numeric', month: 'long' }) : null}>
-              <input id="fd" type="date" min={isoDate()} max={addDays(isoDate(), 60)} value={date} onChange={(e) => setDate(e.target.value)} />
+              <input id="fd" type="date" min={isoDate()} max={addDays(isoDate(), 60)} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
             </Field>
-            {specialty?.requiresReason && (
+            {service?.requiresReason && (
               <Field label="Motivo de la consulta" htmlFor="rs" error={fieldErrors.reason}
                 hint="Frase corta (p. ej. «control»). Sin diagnósticos ni datos clínicos.">
                 <input id="rs" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -186,16 +215,15 @@ export default function NewAppointment() {
             )}
           </div>
 
-          <h3 className="small">Horario {fieldErrors.slot && <small className="field-error">{fieldErrors.slot}</small>}</h3>
-          {!specialtyId ? <p className="muted small">Seleccione la especialidad para ver los horarios.</p>
+          <h3>Horario {fieldErrors.slot && <small className="field-error">{fieldErrors.slot}</small>}</h3>
+          {!specialtyId ? <p className="muted small">Seleccione el servicio para ver los horarios.</p>
             : !slots ? <Spinner label="Buscando horarios…" />
-              : slots.length === 0 ? <p className="empty">Sin horarios libres ese día.</p> : (
-                <div className={`slot-grid compact ${professionalId ? '' : 'with-prof'}`}>
+              : slots.length === 0 ? <p className="empty">No hay horarios libres ese día con esos filtros.</p> : (
+                <div className="slot-grid compact with-prof" role="radiogroup" aria-label="Horario">
                   {slots.map((s) => (
-                    <button key={`${s.time}-${s.professionalId}`} type="button"
-                      className={`slot ${slot?.time === s.time && slot?.professionalId === s.professionalId ? 'selected' : ''}`}
-                      onClick={() => setSlot(s)} title={s.professionalName}>
-                      {s.time}{!professionalId && <small className="slot-prof">{s.professionalName}</small>}
+                    <button key={`${s.time}-${s.professionalId}`} type="button" role="radio" aria-checked={isSel(s)}
+                      className={`slot ${isSel(s) ? 'selected' : ''}`} onClick={() => setSlot(s)} title={`${s.professionalName} · ${s.siteName}`}>
+                      {fmtClock(s.time)}<small className="slot-prof">{s.professionalName}{!siteId ? ` · ${s.siteName}` : ''}</small>
                     </button>
                   ))}
                 </div>
@@ -205,24 +233,28 @@ export default function NewAppointment() {
         <section className="panel span-2">
           <h2>Registro</h2>
           <Field label="Nota (opcional)" htmlFor="nt">
-            <input id="nt" maxLength={300} placeholder="Ej.: Paciente llamó a la línea de Admisiones" value={note} onChange={(e) => setNote(e.target.value)} />
+            <input id="nt" maxLength={300} placeholder="Ej.: El paciente llamó a la sede" value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
           <label className="check">
             <input type="checkbox" checked={confirmNow} onChange={(e) => setConfirmNow(e.target.checked)} />
-            Cita acordada con el paciente: crearla como <strong>Confirmada</strong> (si no, queda <strong>En gestión</strong>).
+            <span>Cita acordada con el paciente: registrarla como <strong>Confirmada</strong> (si no, queda <strong>En revisión</strong>).</span>
           </label>
           <div className={`consent ${fieldErrors.dataConsent ? 'has-error' : ''}`}>
             <label>
               <input type="checkbox" checked={dataConsent} onChange={(e) => setDataConsent(e.target.checked)} />
-              <span>
-                El paciente autorizó verbalmente el tratamiento de sus datos personales para gestionar la cita (Ley 1581 de 2012).
-              </span>
+              <span>El paciente autorizó verbalmente el tratamiento de sus datos personales para gestionar la cita (Ley 1581 de 2012).</span>
             </label>
             {fieldErrors.dataConsent && <small className="field-error">{fieldErrors.dataConsent}</small>}
           </div>
+          <div className="consent">
+            <label>
+              <input type="checkbox" checked={contactConsent} onChange={(e) => setContactConsent(e.target.checked)} />
+              <span>El paciente autorizó ser contactado sobre esta cita por los canales registrados (opcional).</span>
+            </label>
+          </div>
           <div className="wizard-nav">
             <Link to="/admisiones/solicitudes" className="btn btn-ghost">Cancelar</Link>
-            <button className="btn" type="submit" disabled={sending}>{sending ? 'Guardando…' : 'Crear cita'}</button>
+            <button className="btn" type="submit" disabled={sending}>{sending ? 'Guardando…' : 'Registrar cita'}</button>
           </div>
         </section>
       </div>

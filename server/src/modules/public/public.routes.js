@@ -4,21 +4,33 @@ import { z } from 'zod';
 import { config } from '../../config.js';
 import { asyncHandler, parse } from '../../lib/errors.js';
 import { createPublicRequest, lookupPublic } from '../appointments/appointments.service.js';
-import { appointmentRequestFields, documentNumber } from '../appointments/schemas.js';
+import { appointmentRequestFields, dateStr, documentNumber, id, timeStr } from '../appointments/schemas.js';
+import { notificationChannelStatus } from '../integrations/notifications.service.js';
 import { cancelByLink, rescheduleByLink, viewByLink } from '../patient-links/patient-links.service.js';
 
-// Portal del paciente: sin sesión. Solo puede crear una solicitud y consultar la suya.
+// Portal del paciente: sin sesión. Solo puede enviar una solicitud y consultar la suya.
 const router = Router();
 
 const limiter = (limit) => rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit,
+  limit: config.env === 'test' ? 100_000 : limit, // las pruebas automatizadas no deben chocar con el límite
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'Demasiadas solicitudes desde este equipo. Intente de nuevo en unos minutos.' },
 });
 
 const requestSchema = z.object(appointmentRequestFields);
+
+// Datos no sensibles que el portal necesita para presentarse correctamente.
+router.get('/config', (_req, res) => {
+  res.json({
+    demoMode: config.demoMode,
+    consentVersion: config.consentVersion,
+    bookingWindowDays: config.bookingWindowDays,
+    patientChangeMinHours: config.patientChangeMinHours,
+    notificationsConfigured: notificationChannelStatus().configured,
+  });
+});
 
 router.post('/requests', limiter(10), asyncHandler(async (req, res) => {
   const input = parse(requestSchema, req.body);
@@ -57,9 +69,10 @@ router.post('/manage/cancel', manageLimiter, asyncHandler(async (req, res) => {
 router.post('/manage/reschedule', manageLimiter, asyncHandler(async (req, res) => {
   const input = parse(z.object({
     ...manageAuth,
-    professionalId: z.number().int().positive().nullable().optional(),
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    time: z.string().regex(/^\d{2}:\d{2}$/),
+    professionalId: id.nullable().optional(),
+    siteId: id.nullable().optional(),
+    date: dateStr,
+    time: timeStr,
   }), req.body);
   res.json(await rescheduleByLink(req, input));
 }));

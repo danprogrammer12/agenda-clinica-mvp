@@ -1,7 +1,9 @@
 import { query } from '../../db/pool.js';
 import { config } from '../../config.js';
-import { badRequest } from '../../lib/errors.js';
-import { addDays, isoWeekday, localDate, minutesToTime, timeToMinutes, toInstant } from '../../lib/time.js';
+import { badRequest, conflict } from '../../lib/errors.js';
+import { addDays, isoWeekday, localDate, localTime, timeToMinutes, toInstant } from '../../lib/time.js';
+import { BLOCKING_SQL } from '../appointments/status.js';
+import { buildSlots } from './slots.js';
 
 /** Verifica que la fecha esté dentro de la ventana de agendamiento (hoy .. hoy + N días). */
 export function assertBookableDate(date) {
@@ -12,50 +14,147 @@ export function assertBookableDate(date) {
 }
 
 /**
- * Calcula los turnos libres de una especialidad (y opcionalmente de un profesional) en una fecha.
- * Turnos = agenda semanal del profesional dividida en bloques de `slot_minutes`,
- * menos citas activas (no canceladas), menos horas ya pasadas.
+ * Turnos libres de un servicio en una fecha, opcionalmente filtrados por sede y profesional.
+ *
+ * Reglas (todas administrables desde el panel; ninguna está escrita en el código):
+ *  - Solo servicios, profesionales y sedes activos, y profesionales asociados al servicio.
+ *  - Ventanas = horario semanal del profesional en la sede + aperturas extraordinarias.
+ *  - Se descuentan festivos, días no laborables, bloqueos y ausencias.
+ *  - Se descuentan las citas CONFIRMADAS del profesional que se crucen con el turno (por intervalo,
+ *    no solo por hora de inicio: servicios de distinta duración no pueden solaparse).
+ *    Una solicitud pendiente NO ocupa el turno: el horario que eligió el paciente es una preferencia
+ *    y la disponibilidad se valida de nuevo al confirmar (validateForConfirmation).
+ * Si no hay reglas configuradas, el resultado es una lista vacía.
+ *
  * `excludeAppointmentId` permite que una cita que se está reprogramando no se bloquee a sí misma.
  */
-export async function getAvailability({ specialtyId, professionalId = null, date, excludeAppointmentId = null }, db = { query }) {
-  const weekday = isoWeekday(date);
-  const { rows: blocks } = await db.query(
-    `SELECT p.id AS professional_id, p.full_name, s.start_time, s.end_time, sp.slot_minutes
-       FROM professionals p
-       JOIN specialties sp ON sp.id = p.specialty_id AND sp.active
-       JOIN schedules s ON s.professional_id = p.id AND s.weekday = $2
-      WHERE p.active AND p.specialty_id = $1 AND ($3::int IS NULL OR p.id = $3)
-      ORDER BY s.start_time, p.full_name`,
-    [specialtyId, weekday, professionalId],
+export async function getAvailability(
+  { specialtyId, siteId = null, professionalId = null, date, excludeAppointmentId = null },
+  db = { query },
+) {
+  const { rows: serviceRows } = await db.query(
+    'SELECT slot_minutes, interval_minutes FROM specialties WHERE id = $1 AND active', [specialtyId],
   );
-  if (blocks.length === 0) return [];
+  const service = serviceRows[0];
+  if (!service) return [];
 
   const dayStart = toInstant(date, '00:00');
   const dayEnd = toInstant(addDays(date, 1), '00:00');
-  const { rows: taken } = await db.query(
-    `SELECT professional_id, start_at FROM appointments
-      WHERE status <> 'CANCELADA' AND start_at >= $1 AND start_at < $2
-        AND professional_id = ANY($3::int[]) AND ($4::int IS NULL OR id <> $4)`,
-    [dayStart, dayEnd, [...new Set(blocks.map((b) => b.professional_id))], excludeAppointmentId],
-  );
-  const takenKeys = new Set(taken.map((t) => `${t.professional_id}|${new Date(t.start_at).getTime()}`));
 
-  const now = Date.now();
-  const slots = [];
-  for (const b of blocks) {
-    for (let m = timeToMinutes(b.start_time); m + b.slot_minutes <= timeToMinutes(b.end_time); m += b.slot_minutes) {
-      const time = minutesToTime(m);
-      const start = toInstant(date, time);
-      if (start.getTime() <= now) continue;
-      if (takenKeys.has(`${b.professional_id}|${start.getTime()}`)) continue;
-      slots.push({
-        time,
-        startAt: start.toISOString(),
-        endAt: new Date(start.getTime() + b.slot_minutes * 60_000).toISOString(),
-        professionalId: b.professional_id,
-        professionalName: b.full_name,
-      });
-    }
+  // Consultas en secuencia: `db` puede ser el cliente de una transacción (una sola conexión).
+  const weekly = await db.query(
+      `SELECT p.id AS professional_id, p.full_name, s.site_id, si.name AS site_name, s.start_time, s.end_time
+         FROM schedules s
+         JOIN professionals p ON p.id = s.professional_id AND p.active
+         JOIN sites si ON si.id = s.site_id AND si.active
+         JOIN professional_services ps ON ps.professional_id = p.id AND ps.specialty_id = $1
+        WHERE s.weekday = $2 AND ($3::int IS NULL OR s.site_id = $3) AND ($4::int IS NULL OR p.id = $4)`,
+      [specialtyId, isoWeekday(date), siteId, professionalId],
+  );
+  const extras = await db.query(
+      `SELECT p.id AS professional_id, p.full_name, e.site_id, si.name AS site_name, e.start_at, e.end_at
+         FROM agenda_exceptions e
+         JOIN professionals p ON p.id = e.professional_id AND p.active
+         JOIN sites si ON si.id = e.site_id AND si.active
+         JOIN professional_services ps ON ps.professional_id = p.id AND ps.specialty_id = $1
+        WHERE e.kind = 'APERTURA_EXTRA' AND e.start_at < $3 AND e.end_at > $2
+          AND ($4::int IS NULL OR e.site_id = $4) AND ($5::int IS NULL OR p.id = $5)`,
+      [specialtyId, dayStart, dayEnd, siteId, professionalId],
+  );
+
+  const windows = [
+    ...weekly.rows.map((r) => ({
+      professionalId: r.professional_id, professionalName: r.full_name, siteId: r.site_id, siteName: r.site_name,
+      startMin: timeToMinutes(r.start_time), endMin: timeToMinutes(r.end_time),
+    })),
+    ...extras.rows.map((r) => {
+      const start = new Date(Math.max(new Date(r.start_at), dayStart));
+      const end = new Date(Math.min(new Date(r.end_at), dayEnd));
+      return {
+        professionalId: r.professional_id, professionalName: r.full_name, siteId: r.site_id, siteName: r.site_name,
+        startMin: timeToMinutes(localTime(start)),
+        endMin: end.getTime() === dayEnd.getTime() ? 24 * 60 : timeToMinutes(localTime(end)),
+      };
+    }),
+  ];
+  if (windows.length === 0) return [];
+
+  const professionalIds = [...new Set(windows.map((w) => w.professionalId))];
+  const closures = await db.query(
+      `SELECT site_id AS "siteId", professional_id AS "professionalId", start_at AS "startAt", end_at AS "endAt"
+         FROM agenda_exceptions
+        WHERE kind <> 'APERTURA_EXTRA' AND start_at < $2 AND end_at > $1`,
+      [dayStart, dayEnd],
+  );
+  const taken = await db.query(
+      `SELECT professional_id AS "professionalId", start_at AS "startAt", end_at AS "endAt"
+         FROM appointments
+        WHERE status IN ${BLOCKING_SQL} AND start_at < $2 AND end_at > $1
+          AND professional_id = ANY($3::int[]) AND ($4::int IS NULL OR id <> $4)`,
+      [dayStart, dayEnd, professionalIds, excludeAppointmentId],
+  );
+
+  return buildSlots({
+    date,
+    windows,
+    closures: closures.rows,
+    taken: taken.rows,
+    durationMin: service.slot_minutes,
+    stepMin: service.interval_minutes,
+  });
+}
+
+/**
+ * Valida un turno dentro de una transacción (al recibir una solicitud, al reprogramar).
+ * Bloquea la fila del profesional y vuelve a calcular la disponibilidad: dos transacciones
+ * simultáneas sobre el mismo profesional se ejecutan una después de la otra.
+ * Para solicitudes sin confirmar el turno no queda ocupado: solo se verifica que la preferencia
+ * sea válida (dentro de la agenda y sin una cita confirmada en ese horario).
+ */
+export async function reserveSlot(db, { specialtyId, siteId = null, professionalId = null, date, time, excludeAppointmentId = null }) {
+  const first = (await getAvailability({ specialtyId, siteId, professionalId, date, excludeAppointmentId }, db))
+    .find((s) => s.time === time); // sin profesional elegido: el primero libre a esa hora
+  if (!first) throw conflict('El horario seleccionado ya no está disponible. Por favor elija otro.');
+
+  await db.query('SELECT id FROM professionals WHERE id = $1 FOR UPDATE', [first.professionalId]);
+  const confirmed = (await getAvailability(
+    { specialtyId, siteId: first.siteId, professionalId: first.professionalId, date, excludeAppointmentId }, db,
+  )).find((s) => s.time === time);
+  if (!confirmed) throw conflict('El horario seleccionado acaba de ser tomado. Por favor elija otro.');
+  return confirmed;
+}
+
+/**
+ * Validación obligatoria antes de confirmar (dentro de la transacción de la confirmación).
+ *
+ * 1. Bloquea la fila del profesional: dos confirmaciones simultáneas para el mismo profesional
+ *    se ejecutan en serie; la segunda ve la primera ya confirmada.
+ * 2. Si otra cita confirmada se cruza con el horario → conflicto, indicando cuál.
+ * 3. Si el horario ya no está dentro de la agenda (bloqueo, festivo, ausencia, cambio de horario,
+ *    profesional/servicio/sede inactivos) → conflicto.
+ * En ambos casos el personal debe elegir otra alternativa (reprogramar).
+ * Respaldo en la base de datos: índice único parcial sobre (profesional, inicio) de citas confirmadas.
+ */
+export async function validateForConfirmation(db, appt) {
+  await db.query('SELECT id FROM professionals WHERE id = $1 FOR UPDATE', [appt.professional_id]);
+
+  const { rows: clash } = await db.query(
+    `SELECT code FROM appointments
+      WHERE professional_id = $1 AND id <> $2 AND status IN ${BLOCKING_SQL}
+        AND start_at < $4 AND end_at > $3
+      ORDER BY start_at LIMIT 1`,
+    [appt.professional_id, appt.id, appt.start_at, appt.end_at],
+  );
+  if (clash[0]) {
+    throw conflict(`El horario ya está ocupado por la cita confirmada ${clash[0].code}. Elija otra alternativa (reprogramar) o rechace la solicitud.`);
   }
-  return slots.sort((a, b) => a.time.localeCompare(b.time) || a.professionalName.localeCompare(b.professionalName));
+
+  const start = new Date(appt.start_at);
+  const slots = await getAvailability({
+    specialtyId: appt.specialty_id, siteId: appt.site_id, professionalId: appt.professional_id,
+    date: localDate(start), excludeAppointmentId: appt.id,
+  }, db);
+  if (!slots.some((s) => s.time === localTime(start))) {
+    throw conflict('El horario ya no está disponible en la agenda (bloqueo, festivo, ausencia o cambio de horario). Elija otra alternativa (reprogramar).');
+  }
 }

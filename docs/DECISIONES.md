@@ -1,0 +1,77 @@
+# SALUTIS — Registro de decisiones técnicas
+
+Formato: decisión · motivo · consecuencia. Las más recientes arriba.
+
+## 2026-11 — Evolución del prototipo a SALUTIS
+
+### D1. Se conserva el stack y la arquitectura existentes
+**Decisión:** React + Vite (frontend), Node.js + Express (API), PostgreSQL con SQL plano y migraciones. No se migró a Next.js ni a Supabase Auth.
+**Motivo:** ya funcionaba, estaba probado y cumple los requisitos; la instrucción era no migrar por preferencia. La lógica de estados, permisos y auditoría vive en un solo lugar (la API) y el frontend nunca toca la base de datos.
+**Consecuencia:** el despliegue es un único servicio Node que sirve API e interfaz, portable a cualquier PostgreSQL.
+
+### D2. Evolución por migración incremental (`003_salutis.sql`), no reescritura
+**Decisión:** el modelo se amplió con una tercera migración sobre las dos existentes.
+**Motivo:** mantiene la historia y permite actualizar una base con datos. Los datos anteriores sin sede se agrupan en una sede marcada «por definir» para que un administrador la corrija (no se inventa una sede).
+
+### D3. La tabla `specialties` es el catálogo de servicios; la ruta del panel sigue siendo `/admisiones`
+**Decisión:** no se renombraron la tabla, las columnas `specialty_id` ni la ruta.
+**Motivo:** renombrar tocaba todas las consultas y las URLs ya compartidas, sin beneficio funcional. En la interfaz y en la API nueva se habla siempre de «servicios» (`/catalog/services`).
+**Consecuencia:** deuda de nombres acotada y documentada. `/catalog/specialties` sigue respondiendo por compatibilidad.
+
+### D4. Una solicitud y una cita son el mismo registro con distinto estado
+**Decisión:** tabla única `appointments`; `PENDIENTE` = solicitud recibida, `CONFIRMADA` = cita.
+**Motivo:** evita duplicar datos y sincronizar dos tablas. La distinción que importa (no presentar una solicitud como cita) se garantiza en la máquina de estados: ninguna transición del paciente llega a un estado confirmado, y confirmar exige el permiso `appointments:manage`. Está cubierto por pruebas unitarias.
+
+### D5. El horario solicitado es una preferencia; solo la confirmación ocupa el turno *(revisada el 2026-11-17, migración 004)*
+**Decisión:** una solicitud pendiente (o reprogramada sin reconfirmar) **no** ocupa el turno: otros pacientes pueden pedir el mismo horario. Al confirmar, el backend valida de nuevo la disponibilidad (`validateForConfirmation`): si otra cita confirmada ocupa el horario, o la agenda ya no lo ofrece, la confirmación se rechaza indicando el motivo y el personal debe reprogramar o rechazar. Ocupan el turno los estados `CONFIRMADA`, `REGISTRADA_EN_SALUDSYSTEM12` y `ATENDIDA`.
+**Motivo:** instrucción del Área de Sistemas («FASE DE VALIDACIÓN E INTEGRACIÓN», punto 3). Sustituye la regla anterior de reserva provisional. Consecuencia aceptada: dos pacientes pueden pedir el mismo horario y uno tendrá que recibir otra alternativa; el detalle de la solicitud lo advierte (`slotStatus.competing` / `takenBy`).
+**Verificación:** pruebas de integración 01 («el horario pendiente es una preferencia…», «confirmaciones simultáneas…») y 02 («servicios de distinta duración…»).
+
+### D6. Solapamientos impedidos por bloqueo de fila, no solo por índice único
+**Decisión:** al recibir, reprogramar y sobre todo al **confirmar** se bloquea la fila del profesional (`SELECT … FOR UPDATE`) y se recalcula la disponibilidad por intervalos dentro de la transacción. Se mantiene además el índice único parcial `(profesional, inicio)` limitado a citas confirmadas (migración 004).
+**Motivo:** con servicios de distinta duración, dos citas pueden cruzarse sin empezar a la misma hora; el índice único no lo detecta. El bloqueo serializa las reservas de un mismo profesional sin depender de extensiones de PostgreSQL.
+
+### D7. El portal público no modifica el registro de un paciente existente
+**Decisión:** si el documento ya existe, los datos digitados quedan en la solicitud (`contact_*`) y el panel avisa cuando difieren del registro. Solo el personal actualiza el registro.
+**Motivo:** antes, cualquiera que conociera un número de documento podía cambiar el teléfono de ese paciente. Era el riesgo #3 del prototipo.
+
+### D8. Consentimientos separados y versionados
+**Decisión:** tabla `consent_records` con un registro por tipo (`TRATAMIENTO_DATOS`, `CONTACTO_NOTIFICACIONES`), versión del texto y canal.
+**Motivo:** aceptar el tratamiento de datos no equivale a autorizar el contacto; y debe poder probarse qué texto aceptó cada persona.
+
+### D9. Notificaciones: cola real, cero simulación
+**Decisión:** los eventos se guardan en `notification_outbox` con estado `SIN_CANAL` mientras no exista un proveedor. Se eliminó el estado `SIMULADO`.
+**Motivo:** la instrucción es no simular envíos. La cola es la pieza real que usará el agente de notificaciones.
+
+### D10. Agente de gestión determinístico y de solo lectura
+**Decisión:** reglas SQL que devuelven hallazgos con una acción sugerida. Sin modelo de lenguaje y sin escritura.
+**Motivo:** debe apoyar sin actuar por su cuenta; así es auditable y sin costo. Un agente con IA puede consumir ese mismo resumen después.
+
+### D11. Rol Profesional con alcance por registro
+**Decisión:** `users.professional_id`; las consultas y acciones de ese rol se filtran por ese profesional. Una cita ajena responde 404, igual que una inexistente.
+**Motivo:** mínimo privilegio sin duplicar rutas.
+
+### D12. Reglas operativas como configuración
+**Decisión:** ventana de agendamiento, máximo de solicitudes, anticipación mínima y horas «sin gestionar» son variables de entorno con un valor provisional.
+**Motivo:** son definiciones institucionales pendientes; no deben quedar fijas en el código.
+
+### D13. Pruebas herméticas
+**Decisión:** las pruebas de integración nunca usan `DATABASE_URL`; usan `TEST_DATABASE_URL` o un PostgreSQL temporal (`embedded-postgres`, opcional). Cada archivo crea su propio catálogo por la API de administración.
+**Motivo:** antes las pruebas escribían en la base de trabajo y dependían de datos precargados.
+**Estado:** `embedded-postgres` no está instalado (la instalación requiere autorización).
+
+### D14. Sin fecha de nacimiento
+**Decisión:** no se solicita.
+**Motivo:** principio de necesidad; el documento ya identifica al paciente.
+
+### D15. Datos de demostración claramente marcados
+**Decisión:** `db:seed` crea servicios «(ejemplo)», «Profesional Demo» y «Sede de demostración»; no corre en producción; `DEMO_MODE=true` muestra un aviso en el portal.
+**Motivo:** permite demostrar los flujos sin hacer pasar datos ficticios por el catálogo real.
+
+## Decisiones heredadas del prototipo (vigentes)
+
+- SQL plano en lugar de ORM: las reglas críticas se expresan como restricciones de la base de datos.
+- Sesión con JWT en cookie `httpOnly` + `SameSite=Strict`; permisos releídos en cada petición.
+- Zona horaria fija `America/Bogota`; fechas guardadas como `timestamptz`.
+- Supabase solo como PostgreSQL gestionado: RLS activado sin políticas y permisos revocados a `anon`/`authenticated`.
+- Enlace privado del paciente: en la base solo se guarda el hash SHA-256 del token.

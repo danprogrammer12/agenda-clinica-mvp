@@ -1,12 +1,15 @@
 {
-  "name": "agenda-clinica-mvp",
+  "name": "salutis",
   "version": "0.1.0",
   "private": true,
-  "description": "Prototipo técnico preliminar de agendamiento de citas — NO PRODUCCIÓN, solo datos ficticios",
+  "description": "SALUTIS — portal institucional de citas. Clínica Salud Divina de la Costa S.A.S.",
   "scripts": {
     "install:all": "npm --prefix server install && npm --prefix web install",
-    "db:reset": "npm --prefix server run db:reset",
+    "db:local": "npm --prefix server run db:local",
     "db:migrate": "npm --prefix server run db:migrate",
+    "db:status": "npm --prefix server run db:status",
+    "db:create-admin": "npm --prefix server run db:create-admin",
+    "db:reset": "npm --prefix server run db:reset",
     "dev:api": "npm --prefix server run dev",
     "dev:web": "npm --prefix web run dev",
     "build": "npm --prefix web run build",

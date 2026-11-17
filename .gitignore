@@ -2,3 +2,7 @@ node_modules/
 dist/
 .env
 *.log
+.local-pg/
+*.bak
+.respaldos/
+web/.impeccable/hook.cache.json

@@ -1,18 +1,45 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
-import { PrototypeBanner, Spinner } from '../ui.jsx';
+import { DemoBanner, Spinner } from '../ui.jsx';
 import Login from './Login.jsx';
 import Dashboard from './Dashboard.jsx';
 import Requests from './Requests.jsx';
 import RequestDetail from './RequestDetail.jsx';
 import NewAppointment from './NewAppointment.jsx';
 import CalendarPage from './CalendarPage.jsx';
+import Patients from './Patients.jsx';
+import Services from './Services.jsx';
+import Sites from './Sites.jsx';
+import Professionals from './Professionals.jsx';
+import Availability from './Availability.jsx';
 import AdminUsers from './AdminUsers.jsx';
 import AuditLog from './AuditLog.jsx';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
+
+const BASE = '/admisiones';
+
+// Menú: cada entrada exige un permiso (el mismo que valida la API en cada ruta).
+const NAV = [
+  ['Operación', [
+    ['', 'Inicio', 'appointments:read', true],
+    ['/calendario', 'Calendario', 'calendar:read'],
+    ['/solicitudes', 'Solicitudes y citas', 'appointments:read'],
+    ['/pacientes', 'Pacientes', 'patients:read'],
+  ]],
+  ['Configuración', [
+    ['/profesionales', 'Profesionales', 'catalog:manage'],
+    ['/servicios', 'Servicios', 'catalog:manage'],
+    ['/sedes', 'Sedes', 'catalog:manage'],
+    ['/disponibilidad', 'Disponibilidad', 'availability:manage'],
+  ]],
+  ['Administración', [
+    ['/usuarios', 'Usuarios y permisos', 'users:manage'],
+    ['/auditoria', 'Auditoría', 'audit:read'],
+  ]],
+];
 
 export default function StaffApp() {
   const [user, setUser] = useState(undefined); // undefined = verificando, null = sin sesión
@@ -29,18 +56,25 @@ export default function StaffApp() {
   if (user === undefined) return <Spinner />;
   if (!user) return <Login onLogin={setUser} />;
 
+  const guard = (perm, element) => (can(perm) ? element : <Navigate to={BASE} replace />);
+
   return (
     <AuthContext.Provider value={{ user, setUser, can }}>
       <StaffLayout>
         <Routes>
           <Route index element={<Dashboard />} />
+          <Route path="calendario" element={guard('calendar:read', <CalendarPage />)} />
           <Route path="solicitudes" element={<Requests />} />
-          {can('appointments:manage') && <Route path="solicitudes/nueva" element={<NewAppointment />} />}
+          <Route path="solicitudes/nueva" element={guard('appointments:manage', <NewAppointment />)} />
           <Route path="solicitudes/:id" element={<RequestDetail />} />
-          <Route path="calendario" element={<CalendarPage />} />
-          {can('users:manage') && <Route path="usuarios" element={<AdminUsers />} />}
-          {can('audit:read') && <Route path="auditoria" element={<AuditLog />} />}
-          <Route path="*" element={<Navigate to="/admisiones" replace />} />
+          <Route path="pacientes" element={guard('patients:read', <Patients />)} />
+          <Route path="profesionales" element={guard('catalog:manage', <Professionals />)} />
+          <Route path="servicios" element={guard('catalog:manage', <Services />)} />
+          <Route path="sedes" element={guard('catalog:manage', <Sites />)} />
+          <Route path="disponibilidad" element={guard('availability:manage', <Availability />)} />
+          <Route path="usuarios" element={guard('users:manage', <AdminUsers />)} />
+          <Route path="auditoria" element={guard('audit:read', <AuditLog />)} />
+          <Route path="*" element={<Navigate to={BASE} replace />} />
         </Routes>
       </StaffLayout>
     </AuthContext.Provider>
@@ -50,39 +84,57 @@ export default function StaffApp() {
 function StaffLayout({ children }) {
   const { user, setUser, can } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pending, setPending] = useState(null);
+
+  // Contador de solicitudes pendientes de revisión en el menú (se actualiza al navegar).
+  useEffect(() => {
+    setMenuOpen(false);
+    api('/staff/appointments', { params: { status: 'PENDIENTE', pageSize: 5 } }).then((r) => setPending(r.total)).catch(() => {});
+  }, [location.pathname]);
 
   async function logout() {
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
     setUser(null);
-    navigate('/admisiones');
+    navigate(BASE);
   }
-
-  const links = [
-    ['/admisiones', 'Inicio', true],
-    ['/admisiones/solicitudes', 'Solicitudes'],
-    ['/admisiones/calendario', 'Calendario'],
-    ...(can('users:manage') ? [['/admisiones/usuarios', 'Usuarios']] : []),
-    ...(can('audit:read') ? [['/admisiones/auditoria', 'Auditoría']] : []),
-  ];
 
   return (
     <div className="staff-shell">
-      <PrototypeBanner />
-      <header className="staff-header">
-        <button className="icon-btn menu-btn" onClick={() => setMenuOpen((o) => !o)} aria-label="Menú" aria-expanded={menuOpen}>☰</button>
-        <div className="brand small">
-          <span className="brand-mark" aria-hidden="true">+</span>
-          <span><strong>Admisiones</strong><small>Consulta Externa</small></span>
+      <DemoBanner />
+      <div className="topbar">
+        <button type="button" className="icon-btn" onClick={() => setMenuOpen((o) => !o)} aria-label="Menú" aria-expanded={menuOpen}>☰</button>
+        <strong>SALUTIS</strong>
+      </div>
+      <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
+        <div className="sidebar-brand">
+          <span className="product">SALUTIS</span>
+          <small>Gestión de citas · Clínica Salud Divina de la Costa</small>
         </div>
-        <nav className={`staff-nav ${menuOpen ? 'open' : ''}`} onClick={() => setMenuOpen(false)}>
-          {links.map(([to, label, end]) => <NavLink key={to} to={to} end={end}>{label}</NavLink>)}
+        <nav aria-label="Panel administrativo">
+          {NAV.map(([group, links]) => {
+            const visible = links.filter(([, , perm]) => can(perm));
+            if (!visible.length) return null;
+            return (
+              <div key={group}>
+                <div className="nav-group">{group}</div>
+                {visible.map(([path, label, , end]) => (
+                  <NavLink key={path} to={`${BASE}${path}`} end={end}>
+                    {label}
+                    {path === '/solicitudes' && pending > 0 && <span className="nav-count" title="Pendientes de revisión">{pending}</span>}
+                  </NavLink>
+                ))}
+              </div>
+            );
+          })}
         </nav>
-        <div className="user-box">
-          <span className="user-name">{user.full_name}<small>{user.username} · {user.role === 'ADMINISTRADOR' ? 'Administrador' : 'Admisionista'}</small></span>
-          <button className="btn btn-ghost btn-sm" onClick={logout}>Salir</button>
+        <div className="sidebar-user">
+          <strong>{user.full_name}</strong>
+          <small>{user.username} · {user.role_name}</small>
+          <button type="button" className="btn btn-sm" onClick={logout}>Cerrar sesión</button>
         </div>
-      </header>
+      </aside>
       <main className="staff-main">{children}</main>
     </div>
   );
