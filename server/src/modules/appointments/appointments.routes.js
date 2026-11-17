@@ -7,6 +7,7 @@ import { audit } from '../audit/audit.service.js';
 import { generatePatientLink } from '../patient-links/patient-links.service.js';
 import { operationalSummary } from '../assistant/assistant.service.js';
 import * as svc from './appointments.service.js';
+import { createByStaff } from '../booking/booking.service.js';
 import { appointmentRequestFields, dateStr, id as bodyId, queryId, timeStr } from './schemas.js';
 import { Status } from './status.js';
 
@@ -20,6 +21,7 @@ const statusList = z
   .pipe(z.array(z.enum(Object.values(Status))))
   .optional();
 const idParam = z.object({ id: queryId });
+const channelParam = z.enum(['PORTAL', 'WHATSAPP', 'ADMISIONES']).optional();
 const optionalNote = z.string().trim().max(300).optional().transform((v) => v || null);
 const requiredText = (message, max = 200) => z.string().trim().min(3, message).max(max);
 
@@ -39,6 +41,7 @@ router.get('/calendar', requirePermission('calendar:read'), asyncHandler(async (
     specialtyId: queryId.optional(),
     professionalId: queryId.optional(),
     siteId: queryId.optional(),
+    channel: channelParam,
     status: statusList,
   }), req.query);
   res.json(await svc.calendarEvents(filters, req.accessContext));
@@ -51,6 +54,7 @@ router.get('/appointments', requirePermission('appointments:read'), asyncHandler
     specialtyId: queryId.optional(),
     professionalId: queryId.optional(),
     siteId: queryId.optional(),
+    channel: channelParam,
     dateFrom: dateStr.optional(),
     dateTo: dateStr.optional(),
     sort: z.enum(['created', 'start']).default('created'),
@@ -80,7 +84,7 @@ router.post('/appointments', manage, asyncHandler(async (req, res) => {
     confirmNow: z.boolean().default(true),
     note: optionalNote,
   }), req.body);
-  res.status(201).json(await svc.createStaffAppointment(req, { ...input, consentVersion: config.consentVersion }));
+  res.status(201).json(await createByStaff(req, { ...input, consentVersion: config.consentVersion }));
 }));
 
 router.post('/appointments/:id/take', manage, asyncHandler(async (req, res) => {

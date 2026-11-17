@@ -15,9 +15,12 @@ const VERIFICATION = {
   PERSONAL: 'Registrada por el personal',
   OTP_TITULAR: 'Código verificado en el teléfono del paciente',
   OTP_OTRO_TELEFONO: 'Código verificado en otro teléfono',
+  WHATSAPP_TITULAR: 'Escribió desde su WhatsApp (teléfono del paciente)',
+  WHATSAPP_OTRO_TELEFONO: 'Escribió desde un WhatsApp distinto del registrado',
   SIN_VERIFICAR: 'Sin verificar',
 };
-const PHONE_CHECK = { OTP_WHATSAPP: 'confirmado por código (WhatsApp)', OTP_SMS: 'confirmado por código (SMS)', PERSONAL: 'confirmado por el personal' };
+const CHANNEL_LABEL = { PORTAL: 'Portal del paciente', ADMISIONES: 'Registrada por el personal', WHATSAPP: 'WhatsApp (reservada por el paciente)' };
+const PHONE_CHECK = { WHATSAPP: 'confirmado por WhatsApp (no prueba identidad)', OTP_WHATSAPP: 'confirmado por código (WhatsApp)', OTP_SMS: 'confirmado por código (SMS)', PERSONAL: 'confirmado por el personal' };
 
 const BASE = '/admisiones';
 
@@ -102,7 +105,7 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
       <div className="page-head">
         <div>
           <h1 className="mono">{a.code}</h1>
-          <p className="muted">Recibida {fmtDateTime(a.createdAt)} · Canal: {a.channel === 'PORTAL' ? 'Portal del paciente' : 'Registrada por el personal'}</p>
+          <p className="muted">Recibida {fmtDateTime(a.createdAt)} · Canal: {CHANNEL_LABEL[a.channel] ?? a.channel}</p>
         </div>
         <StatusBadge status={a.status} />
       </div>

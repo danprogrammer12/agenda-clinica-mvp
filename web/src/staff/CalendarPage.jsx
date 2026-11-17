@@ -18,7 +18,7 @@ export default function CalendarPage() {
   const [params] = useSearchParams();
   const { services, sites, professionals } = useCatalog();
   const calRef = useRef(null);
-  const [filters, setFilters] = useState({ siteId: '', specialtyId: '', professionalId: '', status: '' });
+  const [filters, setFilters] = useState({ siteId: '', specialtyId: '', professionalId: '', status: '', channel: '' });
   const filtersRef = useRef(filters);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null); // { id, code }
@@ -74,6 +74,12 @@ export default function CalendarPage() {
         <select value={filters.professionalId} onChange={set('professionalId')} aria-label="Profesional">
           <option value="">Todos los profesionales</option>
           {profOptions.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+        </select>
+        <select value={filters.channel} onChange={set('channel')} aria-label="Canal de origen">
+          <option value="">Todos los canales</option>
+          <option value="PORTAL">Portal web</option>
+          <option value="WHATSAPP">WhatsApp</option>
+          <option value="ADMISIONES">Registradas por el personal</option>
         </select>
         <select value={filters.status} onChange={set('status')} aria-label="Estado">
           <option value="">Activas (sin canceladas ni rechazadas)</option>

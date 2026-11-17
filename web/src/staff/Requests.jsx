@@ -6,7 +6,7 @@ import { Alert, Pager, Spinner, StatusBadge } from '../ui.jsx';
 import { useAuth } from './StaffApp.jsx';
 import { professionalsFor, useCatalog } from './useCatalog.js';
 
-const FILTER_KEYS = ['q', 'status', 'specialtyId', 'siteId', 'professionalId', 'dateFrom', 'dateTo', 'sort'];
+const FILTER_KEYS = ['q', 'status', 'specialtyId', 'siteId', 'channel', 'professionalId', 'dateFrom', 'dateTo', 'sort'];
 const UNRESOLVED_VALUE = UNRESOLVED.join(',');
 
 export default function Requests() {
@@ -61,6 +61,12 @@ export default function Requests() {
         <select value={filters.siteId} onChange={(e) => update({ siteId: e.target.value, professionalId: '' })} aria-label="Sede">
           <option value="">Todas las sedes</option>
           {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+        <select value={filters.channel} onChange={(e) => update({ channel: e.target.value })} aria-label="Canal de origen">
+          <option value="">Todos los canales</option>
+          <option value="PORTAL">Portal web</option>
+          <option value="WHATSAPP">WhatsApp</option>
+          <option value="ADMISIONES">Registradas por el personal</option>
         </select>
         <select value={filters.professionalId} onChange={(e) => update({ professionalId: e.target.value })} aria-label="Profesional">
           <option value="">Todos los profesionales</option>

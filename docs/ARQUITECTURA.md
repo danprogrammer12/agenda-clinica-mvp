@@ -137,6 +137,7 @@ users 0..1─* audit_logs
 | `appointments` | Solicitud/cita: paciente, servicio, profesional, sede, inicio, fin, estado, canal, contacto de la solicitud |
 | `appointment_status_history` | Historial funcional: acción, estado anterior y nuevo, autor, nota, cambio de horario |
 | `consent_records` | Autorizaciones otorgadas: tipo, versión del texto, canal, fecha, IP y verificación del teléfono que la respalda (obligatoria si el canal es el portal) |
+| `idempotency_keys` | Claves de idempotencia por operación (alcance + clave + huella de los datos + respuesta) |
 | `phone_verifications` | Códigos OTP: documento, teléfono (E.164), canal, hash HMAC del código, intentos, vencimiento, estado, comprobante de un solo uso (hash), proveedor y respuesta |
 | `notification_outbox` | Cola de eventos a notificar |
 | `appointment_access_links` | Enlaces privados (solo el hash del token) |

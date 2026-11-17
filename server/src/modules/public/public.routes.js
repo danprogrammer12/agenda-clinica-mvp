@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../../config.js';
-import { asyncHandler, parse } from '../../lib/errors.js';
+import { asyncHandler, HttpError, parse } from '../../lib/errors.js';
 import { limiter } from '../../lib/rate-limit.js';
 import { captchaPublicConfig, requireCaptcha } from '../security/captcha.js';
-import { createPublicRequest, lookupPublic } from '../appointments/appointments.service.js';
+import { lookupPublic } from '../appointments/appointments.service.js';
+import { IDEMPOTENCY_KEY, requestFromPortal } from '../booking/booking.service.js';
 import { appointmentRequestFields, dateStr, documentNumber, documentType, id, phone, timeStr } from '../appointments/schemas.js';
 import { notificationChannelStatus } from '../integrations/notifications.service.js';
 import { cancelByLink, rescheduleByLink, viewByLink } from '../patient-links/patient-links.service.js';
@@ -67,7 +68,10 @@ router.post('/verifications/check', limits.otpCheck, asyncHandler(async (req, re
 // Además del límite corto, un tope diario por IP frena el envío automatizado sostenido.
 router.post('/requests', limits.request, limits.requestDay, requireCaptcha, asyncHandler(async (req, res) => {
   const { website: _w, ...input } = parse(requestSchema, req.body);
-  const result = await createPublicRequest(req, { ...input, consentVersion: config.consentVersion });
+  // Idempotencia opcional (cabecera Idempotency-Key): un reintento de red devuelve la misma solicitud.
+  const key = req.get('idempotency-key');
+  if (key && !IDEMPOTENCY_KEY.test(key)) throw new HttpError(400, 'Idempotency-Key inválida');
+  const result = await requestFromPortal(req, { ...input, consentVersion: config.consentVersion }, { idempotencyKey: key });
   res.status(201).json(result);
 }));
 

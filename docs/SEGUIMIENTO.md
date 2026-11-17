@@ -318,6 +318,31 @@ locales), **configuración pendiente** (falta una cuenta o clave externa), **pro
 
 **Pruebas al cierre de la fase 1:** 26 unitarias y 53 de integración en verde (la API de pruebas usa `salutis_app`).
 
+## Plan maestro — Fase 2: motor común de agendamiento (2026-11-17)
+
+Un único módulo (`server/src/modules/booking`) crea las solicitudes y citas de los tres canales; las transiciones
+(confirmar, reprogramar, cancelar, atendida, no asistió…) se exponen por la misma puerta. Los canales no tienen reglas propias.
+
+| Entregable | Estado | Evidencia |
+|---|---|---|
+| Portal: solo crea solicitudes PENDIENTES (sin cambios para el paciente); no acepta canal, estado ni confirmaciones enviadas por el cliente | Implementado | Prueba 09 |
+| Panel: crea citas y gestiona todas, según permisos | Implementado (mismo motor) | Pruebas 01, 04, 09 |
+| WhatsApp: reserva **y confirma** en una transacción con disponibilidad revalidada con bloqueo, nivel de verificación y evidencia de la confirmación expresa | Implementado y **probado llamando al motor** · el webhook de Meta es de la fase 5 (**nunca probado con WhatsApp real**) | Prueba 09 |
+| La confirmación solo se informa tras el COMMIT | Implementado | Prueba 09 (persistida antes de responder) |
+| Idempotencia (cabecera `Idempotency-Key` en el portal; clave del mensaje en WhatsApp): un reintento devuelve la misma cita; la misma clave con otros datos → 409; reintentos simultáneos → una sola cita | Implementado | Prueba 09 |
+| Concurrencia **entre canales** (WhatsApp vs. personal por el mismo turno) | Probado (3 rondas) | Prueba 09: exactamente uno gana |
+| Turno ocupado → 409 y **alternativas reales** (mismo cálculo de disponibilidad, ordenadas por cercanía) | Implementado | Prueba 09 |
+| Identidad: si el documento tiene otro teléfono confirmado, WhatsApp **no confirma** (409 `IDENTIDAD_NO_CONFIRMADA`: pasa a un asesor) | Implementado | Prueba 09 |
+| Autorización por WhatsApp con evidencia (mensaje citado) y sin presentarla como verificación por código | Implementado | Prueba 09 + restricciones en la BD |
+| Usuario de sistema `agente_whatsapp` (inactivo, sin contraseña utilizable) | Implementado | Prueba 09 |
+| Filtro por canal de origen en solicitudes y calendario; canal y nivel de verificación visibles en el detalle | Implementado | Prueba 09 |
+| Estado «No asistió» (fase 0) integrado en el motor | Implementado | Pruebas 07 |
+
+**Pendiente de fases posteriores:** reprogramar y cancelar **por WhatsApp** exigen verificar identidad (fase 6); el webhook y las
+conversaciones llegan en la fase 5.
+
+**Pruebas al cierre de la fase 2:** 26 unitarias y 62 de integración en verde; 8 de interfaz en verde.
+
 ## Próximos pasos (en orden)
 
 1. ~~Destrabar **B1** y ejecutar `npm test`~~ ✅ 2026-11-17 en PostgreSQL local (52/52). Repetir contra el proyecto Supabase de SALUTIS cuando exista.

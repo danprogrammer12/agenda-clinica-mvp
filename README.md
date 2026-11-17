@@ -89,7 +89,7 @@ npm test
 ```
 
 - **Unitarias (26)**: cálculo de turnos, máquina de estados, TOTP (vectores del RFC 6238), cifrado y registros. No necesitan base de datos.
-- **Integración (49)**: flujo de solicitud, disponibilidad, permisos, pacientes, enlace privado, trazabilidad y sesiones,
+- **Integración (62)**: flujo de solicitud, disponibilidad, permisos, pacientes, enlace privado, trazabilidad y sesiones,
   verificación del teléfono por código (OTP) con los escenarios de suplantación, CAPTCHA, límites compartidos, «No asistió»,
   autorización verbal, doble factor y bloqueo de cuentas. Usan una base
   **desechable**: `TEST_DATABASE_URL` o un PostgreSQL temporal si está instalado `embedded-postgres`. Nunca usan

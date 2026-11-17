@@ -93,6 +93,14 @@ Formato: decisión · motivo · consecuencia. Las más recientes arriba.
 **Decisión:** la API se conecta como `salutis_app` (sin DDL, sin UPDATE/DELETE sobre auditoría, historial y autorizaciones, sin borrar pacientes, citas ni usuarios, solo lectura de la matriz de permisos). Las migraciones usan la credencial del dueño (`DATABASE_ADMIN_URL`). RLS queda activo en todas las tablas con una única política, para `salutis_app`.
 **Motivo:** si la API se viera comprometida, no podría alterar el esquema, saltarse RLS ni borrar el historial. Los triggers de la migración 004 siguen siendo una segunda capa, incluso frente al dueño.
 
+### D23. Reglas de la reserva por WhatsApp
+**Decisión:** WhatsApp confirma solo si (1) el turno sigue libre al confirmar, (2) el número que escribe es el teléfono ya confirmado del paciente (o el paciente es nuevo, o su registro no tenía datos confirmados) y (3) existe evidencia del mensaje de confirmación expresa y del de aceptación de la autorización. Si el documento tiene otro teléfono confirmado, no confirma: pasa a un asesor. El número de WhatsApp **no prueba identidad**; solo permite atribuir la solicitud al teléfono registrado.
+**Motivo:** evita que un tercero que conoce un documento reserve o acumule autorizaciones a nombre de otra persona (D16) sin frenar al titular real.
+
+### D24. Idempotencia en la misma transacción de la reserva
+**Decisión:** la clave se reserva en `idempotency_keys` dentro de la transacción que crea la cita; si la transacción falla, la clave también se revierte y el reintento puede continuar. El enlace privado del paciente no se guarda con la respuesta.
+**Motivo:** un reintento de red o de un webhook no puede duplicar citas ni dejar claves «colgadas».
+
 ### D15. Datos de demostración claramente marcados
 **Decisión:** `db:seed` crea servicios «(ejemplo)», «Profesional Demo» y «Sede de demostración»; no corre en producción; `DEMO_MODE=true` muestra un aviso en el portal.
 **Motivo:** permite demostrar los flujos sin hacer pasar datos ficticios por el catálogo real.
