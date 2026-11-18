@@ -86,17 +86,21 @@ async function createAppointment(req, input, {
       let verified = null;
       if (channel === 'PORTAL' && input.verificationToken) {
         verified = await lockVerification(db, { token: input.verificationToken, ...input });
+      } else if (channel === 'WHATSAPP' && input.verificationToken) {
+        // Prueba fuerte: código enviado al teléfono YA REGISTRADO del paciente y escrito en el chat (el servidor eligió el destino).
+        verified = await lockVerification(db, { token: input.verificationToken, ...input });
       } else if (channel === 'WHATSAPP') {
-        verified = { id: null, channel: 'WHATSAPP', implicit: true };
+        verified = { id: null, channel: 'WHATSAPP', implicit: true }; // solo prueba que quien escribe controla ESE número de WhatsApp
       }
       if (channel === 'PORTAL' && !verified && config.portalVerification === 'required') {
         throw badRequest('Verifique su teléfono con el código que le enviamos antes de enviar la solicitud.');
       }
 
       // Paciente: un solo registro por tipo + número de documento (la fila queda bloqueada en la transacción).
+      // Solo una verificación REAL (código OTP) o el personal confirman el teléfono de un registro nuevo. Escribir desde un número de
+      // WhatsApp no lo confirma: si lo hiciera, el registro creado por un tercero valdría luego como prueba fuerte del titular.
       const phoneMethod = channel === 'ADMISIONES' ? 'PERSONAL'
-        : channel === 'WHATSAPP' ? 'WHATSAPP'
-          : verified ? `OTP_${verified.channel}` : null;
+        : verified && !verified.implicit ? `OTP_${verified.channel}` : null;
       const { rows: [patient] } = await db.query(
         `INSERT INTO patients (document_type, document_number, full_name, first_names, last_names, phone, email,
                                phone_verified_at, phone_verification_method)
@@ -106,31 +110,43 @@ async function createAppointment(req, input, {
         [input.documentType, input.documentNumber, fullName, input.firstNames, input.lastNames, input.phone, email, phoneMethod],
       );
 
-      // Nivel de verificación (D16): verificar un teléfono no prueba la identidad; solo se atribuye al titular
-      // si es el teléfono que ya tenía confirmado, o si el paciente es nuevo / no tenía ningún dato confirmado.
-      const prefix = channel === 'WHATSAPP' ? 'WHATSAPP' : 'OTP';
+      // Nivel de verificación (D16 + D22). Verificar un teléfono no prueba la identidad, y un registro existente NUNCA lo reescribe
+      // un canal público: solo el personal puede cambiar sus datos de contacto.
+      //  - Portal con código: atribuible si el paciente es nuevo o si el teléfono verificado ES el que ya tiene registrado.
+      //  - WhatsApp sin código: atribuible solo si el número del chat es el teléfono YA CONFIRMADO del paciente. Un documento nuevo,
+      //    un teléfono sin confirmar o uno distinto NO bastan (cualquiera puede escribir un documento ajeno).
+      //  - WhatsApp con código enviado al teléfono registrado: atribuible (prueba de control del teléfono del titular).
+      const registeredPhone = toE164(patient.phone) === toE164(input.phone);
       let verification;
-      let adoptRecord = false;
+      let confirmPhoneOnly = false; // el teléfono registrado se confirma sin tocar nombres ni contacto
       if (channel === 'ADMISIONES') verification = 'PERSONAL';
       else if (!verified) verification = 'SIN_VERIFICAR';
-      else if (patient.inserted) verification = `${prefix}_TITULAR`;
-      else if (!patient.phone_verified_at) { verification = `${prefix}_TITULAR`; adoptRecord = true; }
-      else verification = toE164(patient.phone) === toE164(input.phone) ? `${prefix}_TITULAR` : `${prefix}_OTRO_TELEFONO`;
+      else if (verified.implicit) {
+        verification = !patient.inserted && patient.phone_verified_at && registeredPhone ? 'WHATSAPP_TITULAR' : 'WHATSAPP_OTRO_TELEFONO';
+      } else if (patient.inserted) verification = 'OTP_TITULAR';
+      else if (registeredPhone) { verification = 'OTP_TITULAR'; confirmPhoneOnly = !patient.phone_verified_at; }
+      else verification = 'OTP_OTRO_TELEFONO';
       const attributable = ATTRIBUTABLE.includes(verification);
 
       if (requireAttributable && !attributable) {
-        const err = new HttpError(409, 'Este documento tiene registrado otro teléfono. Un asesor debe confirmar la identidad antes de agendar.');
+        // La transacción se revierte: tampoco queda creado el registro del paciente. El mensaje no revela si el documento existe.
+        const err = new HttpError(409, 'No fue posible validar la identidad para confirmar la cita por este medio.');
         err.code = 'IDENTIDAD_NO_CONFIRMADA';
         throw err;
       }
 
-      const patientUpdated = !patient.inserted && (channel === 'ADMISIONES' || adoptRecord);
+      const patientUpdated = !patient.inserted && channel === 'ADMISIONES';
       if (patientUpdated) {
         await db.query(
           `UPDATE patients SET full_name = $2, first_names = $3, last_names = $4, phone = $5, email = $6,
                   phone_verified_at = now(), phone_verification_method = $7, updated_at = now()
             WHERE id = $1`,
           [patient.id, fullName, input.firstNames, input.lastNames, input.phone, email, phoneMethod],
+        );
+      } else if (confirmPhoneOnly) {
+        await db.query(
+          'UPDATE patients SET phone_verified_at = now(), phone_verification_method = $2, updated_at = now() WHERE id = $1',
+          [patient.id, phoneMethod],
         );
       }
 
@@ -143,11 +159,11 @@ async function createAppointment(req, input, {
       );
       if (publicRules) {
         if (attributable && active.n >= config.maxActiveRequestsPerPatient) {
-          throw conflict('Ya tiene el máximo de solicitudes activas. Comuníquese con la Clínica para gestionarlas.');
+          throw conflict('Ya tiene el máximo de solicitudes activas. Comuníquese con la Clínica para gestionarlas.', 'MAX_ACTIVAS');
         }
         if (!attributable && active.n >= config.maxUnverifiedRequestsPerDocument) {
           throw conflict('Este documento ya tiene el máximo de solicitudes sin verificar. Verifique su teléfono con un código '
-            + 'para continuar, o comuníquese con la Clínica.');
+            + 'para continuar, o comuníquese con la Clínica.', 'MAX_SIN_VERIFICAR');
         }
         const { rows: dup } = await db.query(
           `SELECT 1 FROM appointments
@@ -156,7 +172,7 @@ async function createAppointment(req, input, {
           [patient.id, specialtyId, toInstant(date, '00:00'), toInstant(addDays(date, 1), '00:00')],
         );
         if (dup.length) {
-          throw conflict('Ya tiene una solicitud activa de este servicio para ese día. Consulte su estado con el código que recibió.');
+          throw conflict('Ya tiene una solicitud activa de este servicio para ese día. Consulte su estado con el código que recibió.', 'SOLICITUD_DUPLICADA');
         }
       }
 
@@ -234,7 +250,7 @@ async function createAppointment(req, input, {
     });
   } catch (err) {
     if (isUniqueViolation(err) && err.constraint !== 'idempotency_keys_pkey') {
-      throw conflict('El horario seleccionado acaba de ser tomado. Por favor elija otro.');
+      throw conflict('El horario seleccionado acaba de ser tomado. Por favor elija otro.', 'HORARIO_OCUPADO');
     }
     throw err;
   }
@@ -255,6 +271,26 @@ export async function requestFromPortal(req, input, { idempotencyKey } = {}) {
     idempotencyKey,
   });
   return result; // el id interno no se expone al portal
+}
+
+/**
+ * WhatsApp sin prueba fuerte de identidad (documento nuevo, teléfono sin confirmar o distinto del confirmado, sin código válido):
+ * queda una SOLICITUD pendiente de revisión, igual que en el portal. Nunca confirma ni reescribe el registro del paciente.
+ */
+export async function requestFromWhatsApp(req, input, { idempotencyKey } = {}) {
+  if (!idempotencyKey || !IDEMPOTENCY_KEY.test(idempotencyKey)) throw badRequest('Falta una clave de idempotencia válida.');
+  if (!toE164(input.phone)) throw badRequest('El número de WhatsApp no es válido.');
+  const { id: _id, managePath, ...result } = await createAppointment(req, input, {
+    channel: 'WHATSAPP',
+    status: Status.PENDIENTE,
+    historyNote: 'Solicitud enviada por el paciente desde WhatsApp (sin prueba fuerte de identidad: la confirma el personal)',
+    auditAction: 'CREAR_SOLICITUD_WHATSAPP',
+    auditModule: 'whatsapp',
+    publicRules: true,
+    idempotencyScope: 'whatsapp-solicitud',
+    idempotencyKey,
+  });
+  return { ...result, managePath };
 }
 
 /** Panel: el personal registra una cita para un paciente que llamó o escribió (CONFIRMADA o EN_GESTION). */
@@ -319,7 +355,7 @@ export {
  * pedido y los siguientes (hasta 14 días, dentro de la ventana de agendamiento). Nunca inventa horarios:
  * cada alternativa sale del mismo cálculo de disponibilidad que usa la reserva.
  */
-export async function findAlternatives({ specialtyId, siteId = null, professionalId = null, date, time, limit = 5 }) {
+export async function findAlternatives({ specialtyId, siteId = null, professionalId = null, date, time, limit = 5 }, { availability = getAvailability } = {}) {
   const target = toInstant(date, time).getTime();
   const today = localDate();
   const last = addDays(today, config.bookingWindowDays);
@@ -327,7 +363,7 @@ export async function findAlternatives({ specialtyId, siteId = null, professiona
   for (let i = 0; i < 14 && found.length < limit * 3; i++) {
     const d = addDays(date, i);
     if (d < today || d > last) continue;
-    const slots = await getAvailability({ specialtyId, siteId, professionalId, date: d });
+    const slots = await availability({ specialtyId, siteId, professionalId, date: d });
     for (const s of slots) {
       if (d === date && s.time === time && (!professionalId || s.professionalId === professionalId)) continue;
       const at = toInstant(d, s.time).getTime();

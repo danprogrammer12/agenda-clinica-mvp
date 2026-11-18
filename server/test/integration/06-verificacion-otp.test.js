@@ -115,7 +115,7 @@ test('el mismo documento con diferentes teléfonos: el tope es por documento y v
   assert.deepEqual(await patientRow(titular), before);
 });
 
-test('un paciente legítimo no queda bloqueado por solicitudes fraudulentas aunque el tercero haya llegado primero', async () => {
+test('D22: un registro creado primero por un tercero NO se reescribe al verificar otro teléfono; el personal lo resuelve', async () => {
   // Documento sin registro previo: el tercero crea el paciente con datos no verificados.
   const titular = patient({ phone: newPhone() });
   const tercero = { ...titular, firstNames: 'Suplantador', lastNames: 'Falso', phone: newPhone() };
@@ -125,16 +125,27 @@ test('un paciente legítimo no queda bloqueado por solicitudes fraudulentas aunq
   assert.equal(created.phone_verified_at, null, 'un registro creado sin verificar no tiene teléfono confirmado');
   assert.equal(created.data_consent_at, null, 'ni autorización registrada');
 
-  // El titular verifica su teléfono: el registro sin datos confirmados se completa con los suyos.
-  const mine = expect(await verifiedRequest(fx, day(3), '10:30', titular), 201);
+  // El titular verifica SU teléfono, pero el sistema no puede saber quién escribió primero con ese documento: no se reescribe el
+  // registro (si se pudiera, el ataque inverso —tomar el registro de la víctima— funcionaría igual). Comparte el tope de lo no atribuible.
+  const blocked = await verifiedRequest(fx, day(3), '10:30', titular);
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.body.code, 'MAX_SIN_VERIFICAR');
+  const same = await patientRow(titular);
+  assert.equal(same.phone, tercero.phone, 'el registro conserva el teléfono con el que se creó');
+  assert.equal(same.phone_verified_at, null);
+
+  // Salida: el personal registra al titular (identidad verificada por el personal) y el registro queda a su nombre y confirmado.
+  expect(await api('/staff/appointments', {
+    method: 'POST', cookie: recepcion,
+    body: { ...titular, specialtyId: fx.service.id, siteId: fx.site.id, professionalId: fx.professional.id, date: day(5), time: '11:00' },
+  }), 201);
+  const fixed = await patientRow(titular);
+  assert.equal(fixed.phone, titular.phone);
+  assert.equal(fixed.full_name, 'Paciente De Prueba');
+  assert.equal(fixed.phone_verification_method, 'PERSONAL');
+  // Desde entonces su verificación por código sí le atribuye las solicitudes.
+  const mine = expect(await verifiedRequest(fx, day(6), '10:30', titular), 201);
   assert.equal(mine.verification, 'OTP_TITULAR');
-  const now = await patientRow(titular);
-  assert.equal(now.phone, titular.phone);
-  assert.equal(now.full_name, 'Paciente De Prueba');
-  assert.equal(now.phone_verification_method, 'OTP_WHATSAPP');
-  assert.ok(now.data_consent_at);
-  expect(await verifiedRequest(fx, day(5), '10:30', titular), 201);
-  expect(await verifiedRequest(fx, day(6), '10:30', titular), 201);
 });
 
 test('un código OTP vencido se rechaza', async () => {

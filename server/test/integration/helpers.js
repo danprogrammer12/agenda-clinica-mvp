@@ -175,3 +175,17 @@ export async function verify(person) {
 export async function verifiedRequest(fx, date, time, person, over = {}) {
   return request(fx, date, time, { ...person, verificationToken: await verify(person), ...over });
 }
+
+/**
+ * Paciente ficticio con el teléfono CONFIRMADO por el personal: la prueba fuerte de identidad que WhatsApp exige para confirmar
+ * una cita sin código (D22). Un documento nuevo o sin teléfono confirmado por WhatsApp solo genera una solicitud pendiente.
+ */
+export async function confirmedPerson(over = {}) {
+  const p = patient(over);
+  await pool.query(
+    `INSERT INTO patients (document_type, document_number, full_name, first_names, last_names, phone, email, phone_verified_at, phone_verification_method)
+     VALUES ($1,$2,$3,$4,$5,$6,$7, now(), 'PERSONAL')`,
+    [p.documentType, p.documentNumber, `${p.firstNames} ${p.lastNames}`, p.firstNames, p.lastNames, p.phone, p.email],
+  );
+  return p;
+}

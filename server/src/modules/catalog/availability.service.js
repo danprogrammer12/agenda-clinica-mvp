@@ -114,13 +114,13 @@ export async function getAvailability(
 export async function reserveSlot(db, { specialtyId, siteId = null, professionalId = null, date, time, excludeAppointmentId = null }) {
   const first = (await getAvailability({ specialtyId, siteId, professionalId, date, excludeAppointmentId }, db))
     .find((s) => s.time === time); // sin profesional elegido: el primero libre a esa hora
-  if (!first) throw conflict('El horario seleccionado ya no está disponible. Por favor elija otro.');
+  if (!first) throw conflict('El horario seleccionado ya no está disponible. Por favor elija otro.', 'HORARIO_OCUPADO');
 
   await db.query('SELECT id FROM professionals WHERE id = $1 FOR UPDATE', [first.professionalId]);
   const confirmed = (await getAvailability(
     { specialtyId, siteId: first.siteId, professionalId: first.professionalId, date, excludeAppointmentId }, db,
   )).find((s) => s.time === time);
-  if (!confirmed) throw conflict('El horario seleccionado acaba de ser tomado. Por favor elija otro.');
+  if (!confirmed) throw conflict('El horario seleccionado acaba de ser tomado. Por favor elija otro.', 'HORARIO_OCUPADO');
   return confirmed;
 }
 

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { config } from '../../src/config.js';
 import { bookAndConfirmWhatsApp, findAlternatives } from '../../src/modules/booking/booking.service.js';
 import {
-  api, appointmentId, day, expect, fixture, login, newPhone, patient, pool, request, slotsFor, start, stop,
+  api, appointmentId, confirmedPerson, day, expect, fixture, login, newPhone, patient, pool, request, slotsFor, start, stop,
 } from './helpers.js';
 
 let admin;
@@ -62,7 +62,7 @@ test('el portal sigue creando solo solicitudes PENDIENTES: no acepta canal, esta
 
 test('WhatsApp: reserva y confirma con evidencia de la confirmación expresa y de la autorización', async () => {
   const date = day(4);
-  const person = patient();
+  const person = await confirmedPerson();
   const input = whatsappInput(date, '08:00', person);
   const done = await book(input);
   assert.equal(done.status, 'CONFIRMADA');
@@ -90,7 +90,7 @@ test('WhatsApp: reserva y confirma con evidencia de la confirmación expresa y d
     assert.equal(c.phone_verification_id, null, 'no se presenta como verificación por código');
   }
   const { rows: [pt] } = await pool.query('SELECT phone_verification_method AS m FROM patients WHERE document_number = $1', [person.documentNumber]);
-  assert.equal(pt.m, 'WHATSAPP');
+  assert.equal(pt.m, 'PERSONAL', 'escribir por WhatsApp no cambia cómo se confirmó el teléfono del paciente');
 
   // El personal la ve como cualquier otra cita, con su canal y evidencia, y el historial queda a nombre del sistema.
   const detail = expect(await api(`/staff/appointments/${await appointmentId(done.code)}`, { cookie: recepcion }), 200);
@@ -123,7 +123,7 @@ test('WhatsApp: sin la confirmación expresa, sin la autorización o con datos i
 
 test('idempotencia: un reintento devuelve la misma cita; la misma clave con otros datos se rechaza', async () => {
   const date = day(4);
-  const person = patient();
+  const person = await confirmedPerson();
   const input = whatsappInput(date, '09:00', person);
   const key = `wamid.${rnd()}`;
   const first = await book(input, key);
@@ -135,7 +135,7 @@ test('idempotencia: un reintento devuelve la misma cita; la misma clave con otro
   await rejects(book({ ...input, time: '09:30' }, key), 409);
 
   // Reintentos simultáneos con la misma clave: una sola cita.
-  const two = whatsappInput(date, '10:00', patient());
+  const two = whatsappInput(date, '10:00', await confirmedPerson());
   const k2 = `wamid.${rnd()}`;
   const results = await Promise.allSettled([book(two, k2), book(two, k2), book(two, k2)]);
   const codes = new Set(results.filter((r) => r.status === 'fulfilled').map((r) => r.value.code));
@@ -159,7 +159,7 @@ test('concurrencia entre canales: WhatsApp y el personal compiten por el mismo t
     const pending = expect(await request(fx, date, time), 201); // solicitud del portal pendiente en ese horario
     const pendingId = await appointmentId(pending.code);
     const [wa, staff] = await Promise.allSettled([
-      book(whatsappInput(date, time, patient())),
+      book(whatsappInput(date, time, await confirmedPerson())),
       api(`/staff/appointments/${pendingId}/confirm`, { method: 'POST', cookie: recepcion }),
     ]);
     const waWon = wa.status === 'fulfilled';
@@ -173,12 +173,12 @@ test('concurrencia entre canales: WhatsApp y el personal compiten por el mismo t
 
 test('turno ocupado: no se confirma y se ofrecen alternativas reales calculadas por el mismo motor de disponibilidad', async () => {
   const date = day(7);
-  const other = patient();
+  const other = await confirmedPerson();
   expect(await api('/staff/appointments', {
     method: 'POST', cookie: recepcion,
     body: { ...other, specialtyId: fx.service.id, siteId: fx.site.id, professionalId: fx.professional.id, date, time: '09:00' },
   }), 201);
-  await rejects(book(whatsappInput(date, '09:00', patient())), 409);
+  await rejects(book(whatsappInput(date, '09:00', await confirmedPerson())), 409);
   assert.equal(await countAt(date, '09:00'), 1, 'el turno sigue siendo de la primera cita');
 
   const alternatives = await findAlternatives({ specialtyId: fx.service.id, siteId: fx.site.id, professionalId: fx.professional.id, date, time: '09:00' });
@@ -189,7 +189,7 @@ test('turno ocupado: no se confirma y se ofrecen alternativas reales calculadas 
     assert.ok((await slotsFor(fx, a.date)).some((s) => s.time === a.time && s.professionalId === a.professionalId), `${a.date} ${a.time} existe en la agenda`);
   }
   const chosen = alternatives[0];
-  const done = await book(whatsappInput(chosen.date, chosen.time, patient()));
+  const done = await book(whatsappInput(chosen.date, chosen.time, await confirmedPerson()));
   assert.equal(done.status, 'CONFIRMADA', 'la alternativa ofrecida se puede reservar');
 });
 
@@ -216,7 +216,7 @@ test('identidad: si el documento tiene otro teléfono confirmado, WhatsApp no co
 test('el panel filtra por canal de origen en la lista y en el calendario', async () => {
   const date = day(11);
   const portal = expect(await request(fx, date, '07:00'), 201);
-  const wa = await book(whatsappInput(date, '07:30', patient()));
+  const wa = await book(whatsappInput(date, '07:30', await confirmedPerson()));
   const staff = expect(await api('/staff/appointments', {
     method: 'POST', cookie: recepcion,
     body: { ...patient(), specialtyId: fx.service.id, siteId: fx.site.id, professionalId: fx.professional.id, date, time: '08:00' },
