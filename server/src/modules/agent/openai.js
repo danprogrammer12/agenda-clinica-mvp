@@ -14,9 +14,10 @@ export function agentConfigured() {
 export function agentAllowedFor(contact) {
   if (!agentConfigured()) return false;
   const { pilotPhones } = config.agent;
-  // En producción el agente NUNCA atiende a todos: exige una lista de piloto (no se activa para pacientes reales sin validación).
-  if (config.env === 'production' && pilotPhones.length === 0) return false;
-  return pilotPhones.length === 0 || pilotPhones.includes(contact);
+  // Con lista de piloto, solo esos números. Sin lista, solo en pruebas/desarrollo o con AGENT_ALLOW_ALL=true explícito: en staging y
+  // producción el agente NUNCA atiende a todos por omisión (no se activa para pacientes reales sin validación).
+  if (pilotPhones.length) return pilotPhones.includes(contact);
+  return config.agent.allowAll || config.env === 'test' || config.env === 'development';
 }
 
 export async function chat({ messages, tools, timeoutMs }) {
@@ -25,7 +26,9 @@ export async function chat({ messages, tools, timeoutMs }) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${a.apiKey}` },
     body: JSON.stringify({
-      model: a.model, messages, tools, tool_choice: 'auto',
+      model: a.model, messages, tools,
+      // `required`: el modelo siempre elige una herramienta (la acción del turno); su texto libre no se usa para nada.
+      tool_choice: 'required',
       // `max_completion_tokens` es el parámetro vigente (los modelos de razonamiento rechazan `max_tokens`); la temperatura solo se envía
       // si se configura, porque algunos modelos solo admiten el valor por defecto. Verificar con el modelo elegido en el piloto.
       max_completion_tokens: a.maxOutputTokens,

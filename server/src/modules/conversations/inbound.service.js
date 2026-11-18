@@ -3,7 +3,7 @@ import { config } from '../../config.js';
 import { withTransaction } from '../../db/pool.js';
 import { log } from '../../lib/logger.js';
 import { audit } from '../audit/audit.service.js';
-import { runAgent } from '../agent/agent.service.js';
+import { agentTurn, runContinuation, sweepAgentState } from '../agent/agent.service.js';
 import { matchPatient as matchConfirmedPatient } from './identity.js';
 import { channelConfigured } from '../communications/providers.js';
 import {
@@ -51,7 +51,14 @@ async function transferToAdvisor(db, conv, text) {
   await audit(SYSTEM_REQ, { action: 'CONVERSACION_A_ASESOR', module: 'whatsapp', entity: 'conversation', entityId: conv.id }, db);
 }
 
-async function runFlow(db, conv, payload) {
+/** Salidas de una conversación dentro de una transacción: responder con la cola o pasar a un asesor. */
+const makeIo = (db, conv) => ({
+  reply: (body) => queueReply(db, conv, { sender: 'BOT', body }),
+  transfer: (text) => transferToAdvisor(db, conv, text),
+});
+
+/** Devuelve la continuación del agente (fases B y C), si la hay: se ejecuta DESPUÉS del COMMIT de esta transacción. */
+async function runFlow(db, conv, payload, { messageId }) {
   const text = payload.type === 'text' ? payload.text : null;
   const intent = text === null ? INTENT.UNKNOWN : detectIntent(text);
 
@@ -77,8 +84,8 @@ async function runFlow(db, conv, payload) {
   // Fase 6: con el agente activado, los mensajes libres y «3» / «cita» / «agendar» los atiende el agente. «1», «2», «4», «0», «asesor»,
   // BAJA/ALTA y «menú» siguen siendo deterministas. Si el agente no responde (apagado, fuera de piloto o con fallo), sigue el menú de abajo.
   if (intent === INTENT.UNKNOWN || intent === INTENT.BOOK) {
-    const io = { reply, transfer: (text) => transferToAdvisor(db, conv, text) };
-    if (await runAgent(db, conv, payload, io)) return;
+    const turn = await agentTurn(db, conv, payload, makeIo(db, conv), { messageId });
+    if (turn.handled) return turn.continuation;
   }
 
   if (intent === INTENT.MENU) { await resetFallbacks(); return reply(MENU_TEXT); }
@@ -122,20 +129,29 @@ async function handleMessage(db, ev) {
   );
   if (!inserted.length) return; // el mismo mensaje ya se procesó
 
-  await db.query(
+  const { rows: [bumped] } = await db.query(
     `UPDATE conversations SET last_inbound_at = $2, window_expires_at = $2::timestamptz + make_interval(hours => $3),
-            unread_count = unread_count + 1, last_message_at = now(), patient_id = COALESCE(patient_id, $4) WHERE id = $1`,
+            unread_count = unread_count + 1, last_message_at = now(), patient_id = COALESCE(patient_id, $4),
+            agent_pending_message_id = NULL, agent_pending_at = NULL, agent_version = agent_version + 1
+      WHERE id = $1 RETURNING agent_version`,
     [conv.id, sentAt, WINDOW_HOURS, conv.patient_id ? null : (await matchConfirmedPatient(db, contact))?.id ?? null],
   );
-  await runFlow(db, conv, p);
+  // Cada mensaje del paciente sube la versión: una respuesta tardía del agente a un mensaje anterior ya no se aplica.
+  conv.agent_version = bumped.agent_version;
+  const outcome = await runFlow(db, conv, p, { messageId: inserted[0].id });
+  // Varias ramas de runFlow devuelven el id de un mensaje encolado: solo una continuación del agente (con `type`) se ejecuta después.
+  return outcome && typeof outcome === 'object' && typeof outcome.type === 'string' ? outcome : undefined;
 }
 
 /** Procesa los mensajes entrantes pendientes. Seguro con varias instancias (SKIP LOCKED). */
 export async function processInbound({ limit = 50 } = {}) {
   let processed = 0;
+  // Mantenimiento: respuestas del agente atascadas y propuestas vencidas.
+  await sweepAgentState(makeIo).catch((err) => log.error('agente_barrido_fallido', { error: err }));
   for (let i = 0; i < limit; i++) {
     let eventId = null;
     try {
+      let continuation;
       const done = await withTransaction(async (db) => {
         const { rows: [ev] } = await db.query(
           `SELECT * FROM communication_events WHERE provider = 'meta-whatsapp' AND event_type = 'ENTRANTE' AND NOT applied
@@ -143,12 +159,16 @@ export async function processInbound({ limit = 50 } = {}) {
         );
         if (!ev) return false;
         eventId = ev.id;
-        await handleMessage(db, ev);
+        continuation = await handleMessage(db, ev);
         await db.query('UPDATE communication_events SET applied = TRUE WHERE id = $1', [ev.id]);
         return true;
       });
       if (!done) break;
       processed++;
+      // Fases B y C del agente: DESPUÉS del COMMIT, sin transacción abierta mientras se espera a OpenAI o al proveedor del código.
+      if (continuation) {
+        await runContinuation(continuation, makeIo).catch((err) => log.error('agente_continuacion_fallida', { error: err }));
+      }
     } catch (err) {
       // Un mensaje que no se puede procesar no debe bloquear a los demás: se marca con su error y se registra.
       log.error('conversacion_mensaje_fallido', { eventId, error: err });

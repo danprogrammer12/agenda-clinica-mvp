@@ -102,6 +102,12 @@ export const config = {
     maxTokens: positiveInt("AGENT_MAX_TOKENS", 20000),     // tokens totales por conversación
     timeoutMs: positiveInt("AGENT_TIMEOUT_MS", 15000),
     maxOutputTokens: positiveInt("AGENT_MAX_OUTPUT_TOKENS", 500),
+    maxMessagesPerMinute: positiveInt("AGENT_MAX_MESSAGES_PER_MINUTE", 6),   // mensajes por teléfono que pueden llegar al agente
+    maxMessagesPerHour: positiveInt("AGENT_MAX_MESSAGES_PER_HOUR", 40),
+    maxToolCalls: positiveInt("AGENT_MAX_TOOL_CALLS", 6),                    // herramientas por mensaje (las repetidas idénticas no se vuelven a ejecutar)
+    maxConcurrency: positiveInt("AGENT_MAX_CONCURRENCY", 4),                 // llamadas simultáneas a OpenAI por proceso
+    queueWaitMs: positiveInt("AGENT_QUEUE_WAIT_MS", 3000),                   // espera máxima por un cupo; luego «asistente no disponible»
+    allowAll: process.env.AGENT_ALLOW_ALL === "true",                        // sin lista de piloto solo se atiende a todos con esta bandera explícita (nunca en test/desarrollo implícito)
     maxTokensPerDay: positiveInt("AGENT_MAX_TOKENS_PER_DAY", 200000), // tope diario de TODAS las conversaciones; al superarlo el agente se apaga solo hasta el día siguiente
     totalTimeoutMs: positiveInt("AGENT_TOTAL_TIMEOUT_MS", 25000),     // plazo total por mensaje (todas las rondas); cada llamada usa el tiempo que queda
     temperature: process.env.AGENT_TEMPERATURE ? Number(process.env.AGENT_TEMPERATURE) : null, // vacío = no se envía
