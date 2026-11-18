@@ -23,11 +23,11 @@ Portal de citas · Clínica Salud Divina de la Costa S.A.S. · Área de Sistemas
 | 0. Diagnóstico y plan | ✅ | Este documento + `docs/ARQUITECTURA.md` |
 | 1. Landing institucional | 🔶 | Implementada y revisada en navegador (escritorio) con el logo oficial. Faltan datos reales y revisión en móvil |
 | 2. Formulario de solicitud | 🟡 | API verificada por pruebas de integración; falta el recorrido en navegador |
-| 3. Backend y modelo de datos | ✅ | Migraciones 001–009 aplicadas en PostgreSQL temporal; 97 pruebas de integración pasan (falta repetirlo en Supabase) |
+| 3. Backend y modelo de datos | ✅ | Migraciones 001–010 aplicadas en PostgreSQL temporal; 116 pruebas de integración pasan (falta repetirlo en Supabase) |
 | 4. Módulo administrativo | 🟡 | Compila y su API está probada; falta el recorrido manual con datos por rol |
 | 5. Agentes y automatizaciones | 🟡 | Asistente de gestión (solo lectura), cola de notificaciones, bandeja de WhatsApp con atención humana y agente con OpenAI (apagado): implementados y probados con servidores simulados; sin proveedor real |
 | 6. Seguridad y privacidad | 🔶 | Controles técnicos implementados; textos legales y política de retención pendientes |
-| 7. Pruebas | 🔶 | 37 unitarias, 97 de integración y 16 e2e con Playwright (escritorio y móvil) en verde (2026-11-18). Faltan accesibilidad formal y carga |
+| 7. Pruebas | 🔶 | 37 unitarias, 116 de integración y 16 e2e con Playwright en verde (2026-11-18). La concurrencia del motor ya está probada (01 y 09: confirmaciones simultáneas, reintentos con la misma clave, WhatsApp frente al personal). Faltan accesibilidad formal (axe sería una dependencia nueva), carga en staging, dispositivos reales, revisión jurídica y auditoría completa de seguridad |
 | 8. Documentación | ✅ | README, arquitectura, decisiones, pendientes, seguimiento |
 | 9. Despliegue | ⬜ | Depende de B1 y de la definición de infraestructura |
 
@@ -435,9 +435,12 @@ Estados: **implementado** (código y pruebas contra un OpenAI simulado) · **con
 | Texto de autorización en el chat | Provisional: «CONFIRMO» también autoriza el tratamiento de datos (versión `CONSENT_VERSION`, en borrador); requiere el texto aprobado por jurídica |
 | Cuenta de OpenAI con límite de gasto; revisión jurídica de términos, retención y **transferencia internacional de datos** | **Condición para activarlo** (ver PENDIENTES §3.4 y §4) |
 
-**Comportamiento:** los números del menú, «asesor», BAJA/ALTA y «menú» siguen siendo deterministas; solo los mensajes libres y «cita» pasan por el agente, y solo con la conversación en modo BOT.
+**Comportamiento:** «1», «2», «4», «0», «asesor», BAJA/ALTA y «menú» siguen siendo deterministas. Pasan por el agente los mensajes libres y «3» / «cita» / «agendar», y solo con la conversación en modo BOT. La propuesta pendiente se borra si la conversación pasa a un asesor, se devuelve o se cierra.
 La llamada a OpenAI se hace al procesar el mensaje entrante (cola), no dentro de la petición del webhook; mientras dura (máximo `AGENT_TIMEOUT_MS`) mantiene abierta la transacción de esa conversación.
-**Pruebas (2026-11-18):** `13-agente.test.js` 17/17. Verificación de que la defensa contra afirmaciones falsas realmente falla cuando se desactiva.
+**Pruebas (2026-11-18):** `13-agente.test.js` 19/19 (incluye la carrera «el horario se ocupa entre la propuesta y CONFIRMO» y la propuesta tras un asesor). Verificación de que la defensa contra afirmaciones falsas realmente falla cuando se desactiva.
+
+**Activación (cuando existan cuenta, modelo y aprobación):** configurar `OPENAI_API_KEY`, `OPENAI_MODEL` y `AGENT_PILOT_PHONES` con teléfonos del equipo; `AGENT_ENABLED=true`; enviar un mensaje libre y comprobar en `audit_logs` que aparece `AGENTE_HERRAMIENTA` (o una respuesta) y **no** `AGENTE_FALLO_PROVEEDOR`. Una mala configuración (modelo inexistente, parámetro no admitido, clave inválida) hace que el chat vuelva al menú y deja el mensaje del proveedor en el registro de la aplicación. Se envía `max_completion_tokens` y la temperatura solo si se define `AGENT_TEMPERATURE`; confirmar ambos con el modelo elegido.
+**Conocido para el banco de evaluación:** el filtro de afirmaciones falsas también bloquea frases en subjuntivo como «¿desea que le agende su cita?»; prefiere errar hacia lo seguro.
 
 ## Rediseño visual (2026-11-18) — Implementado, sin commitear
 

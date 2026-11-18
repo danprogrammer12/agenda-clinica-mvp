@@ -55,7 +55,7 @@ async function matchPatient(db, contact) {
 }
 
 async function transferToAdvisor(db, conv, text) {
-  await db.query("UPDATE conversations SET status = 'ESPERA_ASESOR', flow_state = '{}' WHERE id = $1", [conv.id]);
+  await db.query("UPDATE conversations SET status = 'ESPERA_ASESOR', flow_state = '{}', agent_state = '{}' WHERE id = $1", [conv.id]);
   await queueReply(db, conv, { sender: 'BOT', body: text });
   await audit(SYSTEM_REQ, { action: 'CONVERSACION_A_ASESOR', module: 'whatsapp', entity: 'conversation', entityId: conv.id }, db);
 }
@@ -83,8 +83,8 @@ async function runFlow(db, conv, payload) {
   const reply = (body) => queueReply(db, conv, { sender: 'BOT', body });
   const resetFallbacks = () => db.query("UPDATE conversations SET flow_state = '{}', agent_state = '{}' WHERE id = $1", [conv.id]);
 
-  // Fase 6: con el agente activado, los mensajes libres y «cita» los atiende el agente. Los números del menú, «asesor», BAJA/ALTA
-  // y el menú siguen siendo deterministas. Si el agente no responde (apagado, fuera de piloto o con fallo), sigue el menú de abajo.
+  // Fase 6: con el agente activado, los mensajes libres y «3» / «cita» / «agendar» los atiende el agente. «1», «2», «4», «0», «asesor»,
+  // BAJA/ALTA y «menú» siguen siendo deterministas. Si el agente no responde (apagado, fuera de piloto o con fallo), sigue el menú de abajo.
   if (intent === INTENT.UNKNOWN || intent === INTENT.BOOK) {
     const io = { reply, transfer: (text) => transferToAdvisor(db, conv, text) };
     if (await runAgent(db, conv, payload, io)) return;

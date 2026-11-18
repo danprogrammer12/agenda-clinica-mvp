@@ -22,10 +22,20 @@ export async function chat({ messages, tools }) {
   const res = await fetch(`${a.baseUrl}/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${a.apiKey}` },
-    body: JSON.stringify({ model: a.model, messages, tools, tool_choice: 'auto', temperature: 0.2, max_tokens: 500 }),
+    body: JSON.stringify({
+      model: a.model, messages, tools, tool_choice: 'auto',
+      // `max_completion_tokens` es el parámetro vigente (los modelos de razonamiento rechazan `max_tokens`); la temperatura solo se envía
+      // si se configura, porque algunos modelos solo admiten el valor por defecto. Verificar con el modelo elegido en el piloto.
+      max_completion_tokens: a.maxOutputTokens,
+      ...(a.temperature !== null ? { temperature: a.temperature } : {}),
+    }),
     signal: AbortSignal.timeout(a.timeoutMs),
   });
-  if (!res.ok) throw new Error(`OpenAI respondió HTTP ${res.status}`);
+  if (!res.ok) {
+    // El mensaje del proveedor permite diagnosticar una mala configuración (modelo inexistente, parámetro no admitido, clave inválida).
+    const detail = await res.json().then((j) => String(j?.error?.message ?? '').slice(0, 200)).catch(() => '');
+    throw new Error(`OpenAI respondió HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+  }
   const data = await res.json();
   const message = data?.choices?.[0]?.message;
   if (!message) throw new Error('OpenAI no devolvió ningún mensaje');

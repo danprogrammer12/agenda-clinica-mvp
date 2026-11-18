@@ -101,7 +101,7 @@ router.post('/:id/take', reply, asyncHandler(async (req, res) => {
     const c = await lockConversation(db, id);
     if (c.status === 'CERRADA') throw conflict('La conversación está cerrada');
     if (c.status === 'ASESOR' && c.assigned_to !== req.user.id) throw conflict('Otra persona ya está atendiendo esta conversación');
-    await db.query("UPDATE conversations SET status = 'ASESOR', assigned_to = $2, assigned_at = now(), flow_state = '{}' WHERE id = $1", [id, req.user.id]);
+    await db.query("UPDATE conversations SET status = 'ASESOR', assigned_to = $2, assigned_at = now(), flow_state = '{}', agent_state = '{}' WHERE id = $1", [id, req.user.id]);
     await systemNote(db, id, `${req.user.full_name} tomó la conversación`, req.user.id);
     await audit(req, { action: 'TOMAR_CONVERSACION', module: 'whatsapp', entity: 'conversation', entityId: id, detail: { estadoAnterior: c.status } }, db);
   });
@@ -131,7 +131,7 @@ router.post('/:id/release', reply, asyncHandler(async (req, res) => {
     const c = await lockConversation(db, id);
     if (c.status === 'CERRADA') throw conflict('La conversación está cerrada');
     if (c.status === 'ASESOR' && c.assigned_to !== req.user.id) throw conflict('Otra persona está atendiendo esta conversación');
-    await db.query("UPDATE conversations SET status = 'BOT', assigned_to = NULL, assigned_at = NULL, flow_state = '{}' WHERE id = $1", [id]);
+    await db.query("UPDATE conversations SET status = 'BOT', assigned_to = NULL, assigned_at = NULL, flow_state = '{}', agent_state = '{}' WHERE id = $1", [id]);
     await systemNote(db, id, `${req.user.full_name} devolvió la conversación al asistente automático`, req.user.id);
     await audit(req, { action: 'DEVOLVER_CONVERSACION', module: 'whatsapp', entity: 'conversation', entityId: id }, db);
   });
@@ -144,7 +144,7 @@ router.post('/:id/close', reply, asyncHandler(async (req, res) => {
     const c = await lockConversation(db, id);
     if (c.status === 'CERRADA') throw badRequest('La conversación ya está cerrada');
     if (c.status === 'ASESOR' && c.assigned_to !== req.user.id) throw conflict('Otra persona está atendiendo esta conversación');
-    await db.query("UPDATE conversations SET status = 'CERRADA', closed_at = now(), assigned_to = NULL WHERE id = $1", [id]);
+    await db.query("UPDATE conversations SET status = 'CERRADA', closed_at = now(), assigned_to = NULL, agent_state = '{}' WHERE id = $1", [id]);
     await systemNote(db, id, `${req.user.full_name} cerró la conversación`, req.user.id);
     await audit(req, { action: 'CERRAR_CONVERSACION', module: 'whatsapp', entity: 'conversation', entityId: id }, db);
   });

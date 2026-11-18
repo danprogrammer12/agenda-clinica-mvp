@@ -130,6 +130,8 @@ test('consulta con herramientas: el modelo lee el catálogo de la base y respond
   assert.equal(ai.calls[0].auth, 'Bearer sk-prueba-simulada');
   assert.equal(ai.calls[0].body.model, 'modelo-de-prueba');
   assert.ok(!JSON.stringify(ai.calls[0].body).includes('sk-prueba-simulada'));
+  assert.equal(ai.calls[0].body.max_completion_tokens, 500);
+  assert.ok(!('temperature' in ai.calls[0].body) && !('max_tokens' in ai.calls[0].body), 'solo se envían los parámetros configurados');
   const toolMsg = ai.calls[1].body.messages.find((m) => m.role === 'tool');
   const { servicios } = JSON.parse(toolMsg.content);
   const { rows: active } = await pool.query('SELECT name FROM specialties WHERE active');
@@ -219,6 +221,48 @@ test('horario ocupado: el modelo no puede proponerlo; recibe alternativas del mo
   assert.ok(toolMsg.alternativas.length > 0);
   assert.deepEqual((await convOf(from)).agent_state, {});
   assert.equal(await lastBot(from), 'Ese horario no está disponible. ¿Te sirve otro?');
+});
+
+test('carrera: el horario se ocupa entre la propuesta y CONFIRMO → no se crea la cita y se ofrecen alternativas', async () => {
+  const date = day(6);
+  const from = digits();
+  const person = patient({ phone: from.slice(2) });
+  ai.script = [callTool('proponer_reserva', proposalArgs(date, '10:30', person))];
+  await inbound(from, 'quiero cita');
+  assert.match(await lastBot(from), /^Resumen de tu cita:/);
+
+  // Otra persona reserva ese turno antes de que el paciente confirme.
+  const other = patient();
+  await bookAndConfirmWhatsApp(REQ, {
+    documentType: other.documentType, documentNumber: other.documentNumber, firstNames: other.firstNames, lastNames: other.lastNames, phone: `+57${other.phone}`,
+    specialtyId: fx.service.id, siteId: fx.site.id, professionalId: fx.professional.id, date, time: '10:30',
+    consentVersion: config.consentVersion, contactConsent: true,
+    confirmation: { messageId: `wamid.${rnd()}`, text: 'Sí, confirmo', at: new Date().toISOString() }, consentEvidence: { messageId: `wamid.${rnd()}` },
+  }, { idempotencyKey: `wamid.${rnd()}${rnd()}` });
+
+  await inbound(from, 'CONFIRMO');
+  assert.deepEqual(await appointmentsOf(person), [], 'no se creó ninguna cita');
+  const reply = await lastBot(from);
+  assert.match(reply, /acaba de ocuparse/);
+  assert.match(reply, /•/, 'ofrece alternativas del motor');
+  assert.equal((await convOf(from)).status, 'BOT');
+  assert.deepEqual((await convOf(from)).agent_state, {});
+});
+
+test('una propuesta pendiente no sobrevive al paso por un asesor', async () => {
+  const from = digits();
+  const person = patient({ phone: from.slice(2) });
+  ai.script = [callTool('proponer_reserva', proposalArgs(day(4), '11:00', person))];
+  await inbound(from, 'quiero cita');
+  assert.ok((await convOf(from)).agent_state.proposal);
+  await inbound(from, '4'); // pide un asesor (determinista)
+  const c = await convOf(from);
+  assert.equal(c.status, 'ESPERA_ASESOR');
+  assert.deepEqual(c.agent_state, {});
+  // Aunque el asesor la devuelva al asistente, un CONFIRMO tardío no reserva nada.
+  await pool.query("UPDATE conversations SET status = 'BOT' WHERE id = $1", [c.id]);
+  await inbound(from, 'CONFIRMO');
+  assert.deepEqual(await appointmentsOf(person), []);
 });
 
 test('suplantación: otro número con el documento de un titular no obtiene cita y pasa a un asesor', async () => {

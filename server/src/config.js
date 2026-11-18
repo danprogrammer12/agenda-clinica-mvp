@@ -100,6 +100,8 @@ export const config = {
     maxTurns: positiveInt("AGENT_MAX_TURNS", 12),          // respuestas del agente por conversación
     maxTokens: positiveInt("AGENT_MAX_TOKENS", 20000),     // tokens totales por conversación
     timeoutMs: positiveInt("AGENT_TIMEOUT_MS", 15000),
+    maxOutputTokens: positiveInt("AGENT_MAX_OUTPUT_TOKENS", 500),
+    temperature: process.env.AGENT_TEMPERATURE ? Number(process.env.AGENT_TEMPERATURE) : null, // vacío = no se envía
     historyMessages: positiveInt("AGENT_HISTORY_MESSAGES", 10),
     proposalMinutes: positiveInt("AGENT_PROPOSAL_MINUTES", 15), // vigencia del resumen que espera «CONFIRMO»
   },
