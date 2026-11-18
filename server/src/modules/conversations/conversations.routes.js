@@ -82,7 +82,7 @@ router.get('/:id', read, asyncHandler(async (req, res) => {
   if (!c) throw notFound('Conversación no encontrada');
   const { rows: messages } = await query(
     `SELECT m.id, m.direction, m.sender, m.message_type AS type, m.body, m.created_at AS "createdAt", u.username AS "user",
-            cm.status AS "deliveryStatus", cm.last_error AS "deliveryError"
+            cm.status AS "deliveryStatus", cm.last_error AS "deliveryError", cm.delivered_at AS "deliveredAt", cm.read_at AS "readAt"
        FROM conversation_messages m
        LEFT JOIN users u ON u.id = m.user_id
        LEFT JOIN communications cm ON cm.id = m.communication_id

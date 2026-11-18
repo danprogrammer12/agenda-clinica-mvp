@@ -164,7 +164,7 @@ function Thread({ id, canReply, onClose, onChanged }) {
                 </div>
                 <div className="chat-body">{m.body}</div>
                 {m.direction !== 'ENTRANTE' && m.deliveryStatus && (
-                  <div className="chat-meta">{DELIVERY[m.deliveryStatus] ?? m.deliveryStatus}{m.deliveryError ? ` · ${m.deliveryError}` : ''}</div>
+                  <div className="chat-meta">{m.readAt ? `Leído · ${fmtDateTime(m.readAt)}` : (DELIVERY[m.deliveryStatus] ?? m.deliveryStatus)}{m.deliveryError ? ` · ${m.deliveryError}` : ''}</div>
                 )}
               </li>
             ))}

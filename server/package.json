@@ -16,6 +16,7 @@
     "db:seed": "node --env-file-if-exists=.env src/db/seed.js",
     "db:reset": "node --env-file-if-exists=.env src/db/migrate.js --reset && node --env-file-if-exists=.env src/db/seed.js",
     "db:local": "node scripts/local-db.js",
+    "db:purge-conversations": "node --env-file-if-exists=.env src/db/purge-conversations.js",
     "test": "node test/run.js",
     "test:unit": "node --test \"test/unit/*.test.js\"",
     "check:prod": "node --env-file-if-exists=.env src/readiness.js",
