@@ -20,6 +20,7 @@
     "test": "node test/run.js",
     "test:unit": "node --test \"test/unit/*.test.js\"",
     "check:prod": "node --env-file-if-exists=.env src/readiness.js",
+    "check:staging": "node --env-file-if-exists=.env src/readiness-staging.js",
     "worker": "node --env-file-if-exists=.env src/worker.js",
     "probe:providers": "node --env-file-if-exists=.env src/modules/communications/probe.js",
     "lint": "eslint .",

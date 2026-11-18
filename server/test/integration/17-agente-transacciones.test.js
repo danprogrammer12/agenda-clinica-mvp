@@ -138,3 +138,16 @@ test('el barrido borra las propuestas vencidas (con documento y nombres) aunque 
   await inbound(digits(), 'hola');
   assert.deepEqual((await convOf(from)).agent_state, {});
 });
+
+test('los contadores de frecuencia no guardan el teléfono en claro y se limpian al vencer', async () => {
+  const from = digits();
+  fakes.ai.script = [respond('SALUDO')];
+  await inbound(from, 'necesito algo');
+  const { rows } = await pool.query("SELECT key FROM rate_limits WHERE key LIKE 'agent:%'");
+  assert.ok(rows.length >= 2);
+  assert.ok(rows.every((r) => !r.key.includes(from.slice(2))), 'ninguna clave contiene el número');
+  await pool.query("UPDATE rate_limits SET reset_at = now() - interval '1 minute' WHERE key LIKE 'agent:%'");
+  await inbound(digits(), 'hola'); // dispara el barrido
+  const { rows: left } = await pool.query("SELECT key FROM rate_limits WHERE key LIKE 'agent:%' AND reset_at < now()");
+  assert.equal(left.length, 0);
+});

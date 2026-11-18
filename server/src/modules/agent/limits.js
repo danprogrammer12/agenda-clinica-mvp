@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { config } from '../../config.js';
 import { query } from '../../db/pool.js';
 
@@ -8,6 +9,9 @@ import { query } from '../../db/pool.js';
  *  - Concurrencia hacia OpenAI: un semáforo por proceso con espera acotada; si la espera se agota, el mensaje sigue por la ruta de
  *    «asistente no disponible» (menú y asesor) en lugar de apilar llamadas lentas.
  */
+/** El teléfono no se guarda en claro en `rate_limits`: la clave usa un resumen (minimización de datos). */
+const who = (contact) => crypto.createHash('sha256').update(String(contact)).digest('hex').slice(0, 32);
+
 async function hit(key, windowSeconds) {
   const { rows: [r] } = await query(
     `INSERT INTO rate_limits (key, hits, reset_at) VALUES ($1, 1, now() + make_interval(secs => $2))
@@ -26,9 +30,9 @@ async function hit(key, windowSeconds) {
  */
 export async function messageAllowance(contact) {
   const { maxMessagesPerMinute: perMin, maxMessagesPerHour: perHour } = config.agent;
-  const minute = await hit(`min:${contact}`, 60);
+  const minute = await hit(`min:${who(contact)}`, 60);
   if (minute > perMin) return { allowed: false, notify: minute === perMin + 1 };
-  const hour = await hit(`hour:${contact}`, 3600);
+  const hour = await hit(`hour:${who(contact)}`, 3600);
   if (hour > perHour) return { allowed: false, notify: hour === perHour + 1 };
   return { allowed: true, notify: false };
 }

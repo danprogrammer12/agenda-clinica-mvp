@@ -342,6 +342,7 @@ export async function sweepAgentState(makeIo) {
       await makeIo(db, conv).reply(DOWN_TEXT + MENU_TEXT);
     });
   }
+  await query("DELETE FROM rate_limits WHERE key LIKE 'agent:%' AND reset_at < now()"); // contadores de frecuencia vencidos
   await query(
     `UPDATE conversations SET agent_state = '{}' WHERE agent_state ? 'proposal' AND (agent_state->'proposal'->>'expiresAt')::timestamptz < now()`,
   );
