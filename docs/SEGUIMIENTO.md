@@ -25,7 +25,7 @@ Portal de citas · Clínica Salud Divina de la Costa S.A.S. · Área de Sistemas
 | 2. Formulario de solicitud | 🟡 | API verificada por pruebas de integración; falta el recorrido en navegador |
 | 3. Backend y modelo de datos | ✅ | Migraciones 001–005 aplicadas en PostgreSQL temporal y en la base local con datos previos; 41 pruebas de integración pasan (falta repetirlo en Supabase) |
 | 4. Módulo administrativo | 🟡 | Compila y su API está probada; falta el recorrido manual con datos por rol |
-| 5. Agentes y automatizaciones | 🟡 | Asistente de gestión (solo lectura) y cola de notificaciones sin envío |
+| 5. Agentes y automatizaciones | 🟡 | Asistente de gestión (solo lectura), cola de notificaciones y bandeja de WhatsApp con atención humana: implementado y probado con servidor simulado; sin proveedor real |
 | 6. Seguridad y privacidad | 🔶 | Controles técnicos implementados; textos legales y política de retención pendientes |
 | 7. Pruebas | 🔶 | 21 unitarias y 41 de integración ✅ ejecutadas y en verde. Faltan pruebas de interfaz, accesibilidad y carga |
 | 8. Documentación | ✅ | README, arquitectura, decisiones, pendientes, seguimiento |
@@ -394,24 +394,27 @@ clave foránea a `users`). Se quitó esa dependencia; lo detectó la prueba de i
 
 **Pruebas al cierre de la fase 4:** 37 unitarias, 91 de integración y 12 de interfaz en verde.
 
-## Plan maestro — Fase 5: WhatsApp con atención humana (EN CURSO, pausada el 2026-11-17)
+## Plan maestro — Fase 5: WhatsApp con atención humana (2026-11-17 / 2026-11-18) — Implementado, sin proveedor
+
+Estados: **implementado** = código y pruebas; **configuración pendiente** = falta la cuenta o credencial; **probado con proveedor** y **operativo** = aún no (no hay cuenta de WhatsApp Business).
 
 | Entregable | Estado |
 |---|---|
-| Migración 009: conversaciones, mensajes, permisos `conversations:read/reply` | Implementado |
-| Mensajes entrantes (webhook de Meta → conversación, sin duplicados, ventana de 24 h, asociación al paciente solo si el teléfono confirmado coincide con UNO) | Implementado · cubierto por la prueba 10 (entrada y guardado) |
-| Menú automático controlado, sin IA y solo con datos de la BD (servicios, sedes, enlace al portal, asesor); BAJA/ALTA; a un asesor tras dos mensajes no entendidos | Implementado · **sin pruebas propias todavía** |
-| Respuestas con texto libre solo dentro de la ventana de 24 h, por la cola (reintentos y estados reales) | Implementado · **sin pruebas propias todavía** |
-| API de la bandeja: listar, ver (auditado), tomar, responder, devolver al asistente, cerrar | Implementado · **sin pruebas propias todavía** |
-| Pantalla de la bandeja en el panel | **Pendiente** |
-| Pruebas de integración (`12-conversaciones`) y de interfaz de la fase 5 | **Pendiente** |
+| Migración 009: conversaciones, mensajes, permisos `conversations:read/reply` (Administrador, Coordinador, Admisionista) | Implementado |
+| Mensajes entrantes (webhook de Meta firmado → conversación, sin duplicados, ventana de 24 h, asociación al paciente solo si el teléfono confirmado coincide con UNO) | Implementado · probado contra un servidor de Meta simulado |
+| Menú automático controlado, sin IA y solo con datos de la BD (servicios, sedes —máximo 10—, enlace al portal, asesor); BAJA/ALTA; a un asesor tras dos mensajes no entendidos | Implementado · probado (`12-conversaciones`) |
+| Respuestas con texto libre solo dentro de la ventana de 24 h, por la cola (reintentos y estados reales) | Implementado · probado contra el servidor simulado |
+| API de la bandeja: listar, ver (auditado), tomar, responder, devolver al asistente, cerrar | Implementado · probado |
+| Pantalla de la bandeja en el panel (`web/src/staff/Conversations.jsx`, ruta `/admisiones/conversaciones`, permiso `conversations:read`; responder exige `conversations:reply`) | Implementado · e2e en escritorio y móvil |
+| Cuenta de WhatsApp Business, número, plantillas aprobadas y webhook público | **Configuración pendiente** |
+| Prueba controlada con Meta real | **Pendiente** (no está «probado con proveedor» ni «operativo») |
 
-**Para retomar:** escribir `server/test/integration/12-conversaciones.test.js` (entrada firmada por el webhook de Meta con servidor
-simulado, menú, duplicados, BAJA/ALTA, asociación de paciente, permisos, tomar/responder/devolver/cerrar, ventana vencida), la
-pantalla `web/src/staff/Conversations.jsx` (lista + hilo en panel lateral) con su prueba e2e, documentar y cerrar la fase 5 con su
-commit. Después: fases 6 (agente con OpenAI), 7, 8 y 9 según `docs/DIAGNOSTICO-Y-PLAN.md`.
+**Pruebas (2026-11-18):** 37 unitarias y 97 de integración en verde; Playwright 16/16 (escritorio y móvil). La prueba que fallaba
+(`12-conversaciones`, menú de sedes) comparaba contra una sede concreta, pero el menú lista solo las 10 primeras por nombre y la base de
+pruebas acumula sedes de otras pruebas: ahora verifica que cada sede listada exista y esté activa. El código no cambió.
+Sin proveedor configurado, responder se rechaza con el motivo («El canal de WhatsApp no está configurado»); no se simula ningún envío.
 
-**Pruebas en el momento de la pausa:** 37 unitarias y 91 de integración en verde (las existentes; las de la fase 5 aún no existen).
+**Siguiente:** fase 6 (agente con OpenAI; D17: solo confirma con disponibilidad + verificación + confirmación expresa, por el motor único), luego 7, 8 y 9.
 
 ## Rediseño visual (2026-11-18) — Implementado, sin commitear
 

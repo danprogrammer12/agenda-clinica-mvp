@@ -17,6 +17,7 @@ import AdminUsers from './AdminUsers.jsx';
 import AuditLog from './AuditLog.jsx';
 import AccountSecurity from './AccountSecurity.jsx';
 import Communications from './Communications.jsx';
+import Conversations from './Conversations.jsx';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
@@ -31,6 +32,7 @@ const NAV = [
     ['/solicitudes', 'Solicitudes y citas', 'appointments:read'],
     ['/pacientes', 'Pacientes', 'patients:read'],
     ['/comunicaciones', 'Comunicaciones', 'communications:read'],
+    ['/conversaciones', 'Conversaciones', 'conversations:read'],
   ]],
   ['Configuración', [
     ['/profesionales', 'Profesionales', 'catalog:manage'],
@@ -98,6 +100,7 @@ export default function StaffApp() {
           <Route path="usuarios" element={guard('users:manage', <AdminUsers />)} />
           <Route path="auditoria" element={guard('audit:read', <AuditLog />)} />
           <Route path="comunicaciones" element={guard('communications:read', <Communications />)} />
+          <Route path="conversaciones" element={guard('conversations:read', <Conversations />)} />
           <Route path="cuenta" element={<AccountSecurity />} />
           <Route path="*" element={<Navigate to={BASE} replace />} />
         </Routes>

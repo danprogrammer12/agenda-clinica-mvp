@@ -31,10 +31,24 @@ test('panel administrativo en móvil: menú desplegable y páginas sin desbordes
 
   const menu = page.getByRole('button', { name: 'Menú' });
   await expect(menu).toBeVisible();
-  for (const [link, heading] of [['Solicitudes y citas', /Solicitudes/], ['Pacientes', /Pacientes/], ['Calendario', /Calendario/], ['Usuarios y permisos', /Usuarios/], ['Comunicaciones', /Centro de comunicaciones/]]) {
+  for (const [link, heading] of [['Solicitudes y citas', /Solicitudes/], ['Pacientes', /Pacientes/], ['Calendario', /Calendario/], ['Usuarios y permisos', /Usuarios/], ['Comunicaciones', /Centro de comunicaciones/], ['Conversaciones', /Conversaciones de WhatsApp/]]) {
     await menu.click();
     await page.getByRole('link', { name: link }).click();
     await expect(page.locator('h1').first()).toHaveText(heading);
     await expectNoHorizontalScroll(page);
   }
+});
+
+test('bandeja de conversaciones en móvil: el hilo abre sin desbordes', async ({ page }) => {
+  await page.goto('/admisiones');
+  await page.getByLabel('Usuario').fill('admin01');
+  await page.getByLabel('Contraseña').fill('Admin01*Demo');
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible();
+  await page.getByRole('button', { name: 'Menú' }).click();
+  await page.getByRole('link', { name: 'Conversaciones' }).click();
+  await page.locator('tr.clickable').first().click();
+  await expect(page.getByRole('dialog').getByRole('list', { name: 'Historial de mensajes' })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await page.screenshot({ path: 'e2e/test-results/capturas/panel-conversacion-hilo.png' });
 });

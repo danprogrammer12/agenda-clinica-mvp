@@ -48,6 +48,28 @@ for (const script of ['src/db/migrate.js', 'src/db/seed.js']) {
   }
 }
 
+// Conversaciones ficticias para la bandeja de WhatsApp (solo en esta base temporal): una en espera de asesor con la ventana de 24 h abierta.
+{
+  const { pool } = await import('../src/db/pool.js');
+  for (const [contact, status, minutes, texts] of [
+    ['573000000101', 'ESPERA_ASESOR', 5, ['Hola', '4']],
+    ['573000000102', 'BOT', 60, ['Buenas tardes']],
+  ]) {
+    const { rows: [c] } = await pool.query(
+      `INSERT INTO conversations (contact, status, unread_count, last_message_at, window_expires_at)
+       VALUES ($1, $2, $3, now() - ($4 || ' minutes')::interval, now() - ($4 || ' minutes')::interval + interval '24 hours') RETURNING id`,
+      [contact, status, texts.length, String(minutes)],
+    );
+    for (const [i, body] of texts.entries()) {
+      await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, direction, sender, message_type, body, provider, provider_message_id, created_at)
+         VALUES ($1, 'ENTRANTE', 'PACIENTE', 'text', $2, 'e2e', $3, now() - ($4 || ' minutes')::interval + ($5 || ' seconds')::interval)`,
+        [c.id, body, `e2e-${contact}-${i}`, String(minutes), String(i)],
+      );
+    }
+  }
+}
+
 const express = (await import('express')).default;
 const { createApp } = await import('../src/app.js');
 const { testOtpInbox } = await import('../src/modules/integrations/otp-channels.js');

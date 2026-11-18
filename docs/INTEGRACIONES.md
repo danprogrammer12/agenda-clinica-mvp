@@ -29,7 +29,7 @@ integración **no se considera funcional**.
 | Cloudflare Turnstile (CAPTCHA) | ✅ | ⬜ | ⬜ | ⬜ |
 | Supabase exclusivo de SALUTIS | ✅ (scripts, rol, RLS, migraciones) | ⬜ | ⬜ | ⬜ |
 | OpenAI (agente) | ⬜ (fase 6) | ⬜ | ⬜ | ⬜ |
-| WhatsApp: conversaciones con atención humana | ⬜ (fase 5) | ⬜ | ⬜ | ⬜ |
+| WhatsApp: conversaciones con atención humana | ✅ (bandeja, menú, BAJA/ALTA; servidor simulado) | ⬜ | ⬜ | ⬜ |
 | SaludSystem12 / Infotec | ⬜ (fase 9; hoy registro manual) | ⬜ | ⬜ | ⬜ |
 
 ## Cómo funcionan las comunicaciones

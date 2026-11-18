@@ -60,7 +60,7 @@ Todo el código de WhatsApp, SMS y correo existe y está probado contra servidor
 2. Plantillas de WhatsApp aprobadas por Meta (nombre aprobado registrado en el centro de comunicaciones).
 3. Una prueba controlada de punta a punta por proveedor en staging, anotada en «Registro de pruebas reales».
 4. Definir con la Clínica los textos finales de las plantillas, los canales automáticos y las horas de recordatorio y de silencio.
-5. Definir el procedimiento de bajas: hoy solo se registran por queja del correo; la baja por respuesta del paciente («BAJA»/«STOP») llega con la fase 5.
+5. Definir el procedimiento de bajas: hoy solo se registran por queja del correo; la baja por respuesta del paciente («BAJA»/«STOP») ya está implementada en la bandeja de WhatsApp (fase 5) y se prueba con un servidor simulado; falta probarla con el proveedor real.
 
 ## 5. Limitaciones conocidas
 
