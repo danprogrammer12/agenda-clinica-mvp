@@ -442,6 +442,20 @@ La llamada a OpenAI se hace al procesar el mensaje entrante (cola), no dentro de
 **Activación (cuando existan cuenta, modelo y aprobación):** configurar `OPENAI_API_KEY`, `OPENAI_MODEL` y `AGENT_PILOT_PHONES` con teléfonos del equipo; `AGENT_ENABLED=true`; enviar un mensaje libre y comprobar en `audit_logs` que aparece `AGENTE_HERRAMIENTA` (o una respuesta) y **no** `AGENTE_FALLO_PROVEEDOR`. Una mala configuración (modelo inexistente, parámetro no admitido, clave inválida) hace que el chat vuelva al menú y deja el mensaje del proveedor en el registro de la aplicación. Se envía `max_completion_tokens` y la temperatura solo si se define `AGENT_TEMPERATURE`; confirmar ambos con el modelo elegido.
 **Conocido para el banco de evaluación:** el filtro de afirmaciones falsas también bloquea frases en subjuntivo como «¿desea que le agende su cita?»; prefiere errar hacia lo seguro.
 
+### Revisión de seguridad enfocada de la fase 6 (2026-11-18, solo lectura, no es auditoría completa)
+
+Alcance: `server/src/modules/agent/**`, el enlace en `inbound.service.js` (`runFlow`) y `conversations.routes.js`. Sin hallazgos críticos ni altos: ninguna herramienta confirma o modifica citas, el texto del paciente solo viaja como mensaje de usuario y todo se valida en el servidor. Pendientes, por severidad:
+
+| # | Sev. | Hallazgo | Corrección mínima |
+|---|---|---|---|
+| 1 | Media | **Sin tope global de gasto.** Los topes son por conversación (`agent.service.js:120`); cada número nuevo abre otra conversación con presupuesto propio. El plan exigía «tope de gasto». | Contador diario de tokens/llamadas en BD; al superarlo, el agente se apaga solo y el chat sigue con el menú. Complementar con el límite de gasto de la cuenta de OpenAI |
+| 2 | Media | **Bloqueo de la cola entrante.** El tiempo máximo es por llamada (`openai.js:32`) y se permiten hasta 4 rondas (`agent.service.js:25,140`): un proveedor lento retiene hasta ~60 s la transacción y retrasa a todos los pacientes (`processInbound` procesa de a un mensaje). | Plazo total por mensaje (p. ej. 20 s) y, mejor, llamar al modelo fuera de la transacción |
+| 3 | Media | **El filtro de afirmaciones es heurístico** (`agent.service.js:32`). Frases como «ya quedó todo listo, te esperamos el lunes» lo evaden: no se crea ninguna cita, pero el paciente podría creerla. Sube el riesgo frente al criterio «0 confirmaciones afirmadas sin cita». | Bloquear también salidas del modelo con fecha/hora o «te esperamos» cuando no hay cita; evaluar con el banco de conversaciones del modelo real |
+| 4 | Baja | **Identidad: el agente confirma sin personal** (D17). Si el documento no tiene teléfono confirmado, un tercero con su propio número puede reservar a nombre de ese documento (riesgo residual ya conocido de D16, ahora con cita confirmada y no solicitud). | Decisión de la Clínica: exigir un asesor o la verificación del portal cuando el documento no tenga teléfono confirmado |
+| 5 | Baja | **Amplificación de consultas:** hasta 16 herramientas por mensaje y cada propuesta fallida recorre 14 días de disponibilidad (`booking.service.js:327`). | Limitar herramientas por mensaje o cachear la disponibilidad dentro del mensaje |
+| 6 | Baja | **Con `AGENT_ENABLED=true` y sin `AGENT_PILOT_PHONES` atiende a todos** (`openai.js:17`). | Exigir lista de piloto o una bandera explícita de «todos» |
+| 7 | Info | Lo que el paciente escribe (incluido su documento) viaja a OpenAI; el teléfono no. Es la condición legal ya registrada (transferencia internacional). Los errores del proveedor se registran truncados a 200 caracteres. | — |
+
 ## Rediseño visual (2026-11-18) — Implementado, sin commitear
 
 > **Aprobado por el usuario (2026-11-18):** estas vistas (inicio y agendar del paciente, login, inicio, calendario y solicitudes del panel) son las que tendrá la **fase 1**. Ajustes posteriores observados y no aplicados: texto de citas cortas en la vista semanal del calendario, tabla de solicitudes más ancha que la pantalla, botón «Continuar» del flujo de agendar en azul (no verde). La franja de marca del login se movió de la tarjeta al borde bajo el aviso de demostración.
