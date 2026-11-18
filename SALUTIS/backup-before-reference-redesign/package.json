@@ -1,0 +1,9 @@
+{
+  "name": "salutis-appointment-prototype",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prototipo estático local para Salutis",
+  "scripts": {
+    "start": "node serve.cjs"
+  }
+}
