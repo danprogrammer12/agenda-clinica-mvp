@@ -31,7 +31,7 @@ export function Logo({ height = 44, light = false, subtitle }) {
 
 export function StatusBadge({ status, short = false }) {
   const s = STATUS[status] || { label: status, short: status, tone: 'gray' };
-  return <span className={`badge badge-${s.tone}`}>{short ? s.short : s.label}</span>;
+  return <span className={`badge badge-${s.tone}`} data-status={status}>{short ? s.short : s.label}</span>;
 }
 
 export function Alert({ kind = 'error', children }) {

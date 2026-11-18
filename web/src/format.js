@@ -1,18 +1,19 @@
 export const TZ = 'America/Bogota';
 
 // Estados de una solicitud. `color` se usa en el calendario; `tone` en las etiquetas.
+// Colores del calendario (texto blanco encima): todos con contraste >= 4.5:1. Rediseño 2026-11-18.
 // Una solicitud PENDIENTE nunca se presenta como cita confirmada.
 export const STATUS = {
-  PENDIENTE: { label: 'Pendiente de revisión', short: 'Pendiente', tone: 'orange', color: '#c9741f' },
-  EN_GESTION: { label: 'En revisión', short: 'En revisión', tone: 'blue', color: '#2c6aa8' },
-  INFO_SOLICITADA: { label: 'Información solicitada', short: 'Info. solicitada', tone: 'violet', color: '#7a56a6' },
-  CONFIRMADA: { label: 'Confirmada', short: 'Confirmada', tone: 'green', color: '#2a7d46' },
-  REPROGRAMADA: { label: 'Reprogramada', short: 'Reprogramada', tone: 'teal', color: '#1f7f86' },
-  REGISTRADA_EN_SALUDSYSTEM12: { label: 'Confirmada · en SaludSystem12', short: 'En SaludSystem12', tone: 'navy', color: '#14345c' },
-  ATENDIDA: { label: 'Atendida', short: 'Atendida', tone: 'slate', color: '#54657a' },
-  NO_ASISTIO: { label: 'No asistió', short: 'No asistió', tone: 'gray', color: '#7a6f66' },
-  RECHAZADA: { label: 'Rechazada', short: 'Rechazada', tone: 'red', color: '#b3372f' },
-  CANCELADA: { label: 'Cancelada', short: 'Cancelada', tone: 'gray', color: '#8a94a1' },
+  PENDIENTE: { label: 'Pendiente de revisión', short: 'Pendiente', tone: 'orange', color: '#a85400' },
+  EN_GESTION: { label: 'En revisión', short: 'En revisión', tone: 'blue', color: '#1f5fae' },
+  INFO_SOLICITADA: { label: 'Información solicitada', short: 'Info. solicitada', tone: 'violet', color: '#6b4aa0' },
+  CONFIRMADA: { label: 'Confirmada', short: 'Confirmada', tone: 'green', color: '#0b7a26' },
+  REPROGRAMADA: { label: 'Reprogramada', short: 'Reprogramada', tone: 'teal', color: '#0e6f78' },
+  REGISTRADA_EN_SALUDSYSTEM12: { label: 'Confirmada · en SaludSystem12', short: 'En SaludSystem12', tone: 'navy', color: '#04236b' },
+  ATENDIDA: { label: 'Atendida', short: 'Atendida', tone: 'slate', color: '#4f5f73' },
+  NO_ASISTIO: { label: 'No asistió', short: 'No asistió', tone: 'gray', color: '#6e6259' },
+  RECHAZADA: { label: 'Rechazada', short: 'Rechazada', tone: 'red', color: '#b42318' },
+  CANCELADA: { label: 'Cancelada', short: 'Cancelada', tone: 'gray', color: '#6b7585' },
 };
 
 /** Estados que aún requieren una acción del personal. */

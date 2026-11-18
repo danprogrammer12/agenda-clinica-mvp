@@ -413,11 +413,28 @@ commit. Después: fases 6 (agente con OpenAI), 7, 8 y 9 según `docs/DIAGNOSTICO
 
 **Pruebas en el momento de la pausa:** 37 unitarias y 91 de integración en verde (las existentes; las de la fase 5 aún no existen).
 
+## Rediseño visual (2026-11-18) — Implementado, sin commitear
+
+> **Aprobado por el usuario (2026-11-18):** estas vistas (inicio y agendar del paciente, login, inicio, calendario y solicitudes del panel) son las que tendrá la **fase 1**. Ajustes posteriores observados y no aplicados: texto de citas cortas en la vista semanal del calendario, tabla de solicitudes más ancha que la pantalla, botón «Continuar» del flujo de agendar en azul (no verde). La franja de marca del login se movió de la tarjeta al borde bajo el aviso de demostración.
+
+| Entregable | Estado |
+|---|---|
+| Paleta calibrada contra `logo.png` (muestreo de píxeles: azul #04236B, verde #0A8F1C, naranja #F77B04); azul = estructura y acción del personal, verde = acción del paciente y éxito, naranja solo para atención. Tonos de texto/botón oscurecidos para AA | Implementado |
+| Tipografía Atkinson Hyperlegible Next / Mono (Google Fonts, `web/index.html`), pensada para baja visión | Implementado |
+| Tokens en `:root` (escala azul/verde, neutros fríos, espaciado, radios, sombras, foco, patrones SVG); alias de los nombres anteriores | Implementado |
+| Patrones sutiles (retícula de cruces en hero y login, hexágonos en franja final, menú y estados vacíos) | Implementado |
+| Indicador de pasos con nodos (6 pasos; en móvil solo nodos + nombre del paso actual), opciones con marca de selección, etiquetas de estado con forma además de color (`data-status` en `StatusBadge`), tablas y calendario más legibles, foco visible, estados hover/active/disabled, objetivos táctiles de 44 px, `prefers-reduced-motion` | Implementado |
+| Colores del calendario (`format.js`) con contraste ≥ 4.5:1 sobre texto blanco | Implementado |
+| Móvil 360 px sin desplazamiento horizontal (portal y panel) | Verificado con capturas |
+
+Respaldo: `web/src/styles.backup-pre-rediseno.css`. Pruebas: build y lint OK; 37 unitarias y 96/97 de integración (falla solo `12-conversaciones`, ya conocida); 12/12 e2e.
+**Requiere aprobación:** cargar fuentes desde Google Fonts (tercero) o autoalojarlas; versión en blanco del logotipo para fondos oscuros (hoy va en placa blanca).
+
 ## Próximos pasos (en orden)
 
 1. ~~Destrabar **B1** y ejecutar `npm test`~~ ✅ 2026-11-17 en PostgreSQL local (52/52). Repetir contra el proyecto Supabase de SALUTIS cuando exista.
 2. ~~Recorrido manual completo en navegador~~ ✅ 2026-11-17 (ver sección anterior). Pendiente: vista móvil.
-3. ~~Recibir el logo (**B2**)~~ ✅ confirmado 2026-11-17. Falta calibrar la paleta contra el logo.
+3. ~~Recibir el logo (**B2**)~~ ✅ confirmado 2026-11-17. Paleta calibrada el 2026-11-18 (rediseño visual).
 4. Cargar datos institucionales reales (**B3**) desde el panel.
 5. Revisión jurídica de textos y definición de retención.
 6. ~~Revisión de seguridad enfocada~~ ✅ 2026-11-17. ~~Hallazgo de suplantación~~ ✅ cerrado con la migración 005. Pendiente: contratar y configurar el proveedor de WhatsApp o SMS para el código (y entonces `PORTAL_VERIFICATION=required`), CAPTCHA y plan de despliegue (incluido `TRUST_PROXY`).
