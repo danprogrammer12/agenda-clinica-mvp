@@ -4,6 +4,7 @@ import { withTransaction } from '../../db/pool.js';
 import { log } from '../../lib/logger.js';
 import { audit } from '../audit/audit.service.js';
 import { runAgent } from '../agent/agent.service.js';
+import { matchPatient as matchConfirmedPatient } from './identity.js';
 import { channelConfigured } from '../communications/providers.js';
 import {
   ADVISOR_TEXT, bookText, detectIntent, FALLBACK_PREFIX, INTENT, MENU_TEXT, OPT_IN_TEXT, OPT_OUT_TEXT, servicesText, sitesText, UNSUPPORTED_TEXT,
@@ -42,16 +43,6 @@ export async function systemNote(db, convId, body, userId = null) {
     "INSERT INTO conversation_messages (conversation_id, direction, sender, user_id, body) VALUES ($1,'SALIENTE','SISTEMA',$2,$3)",
     [convId, userId, body],
   );
-}
-
-/** Paciente cuyo teléfono CONFIRMADO coincide con el del chat (últimos 10 dígitos). Con 0 o más de 1 coincidencia: ninguno. */
-async function matchPatient(db, contact) {
-  const { rows } = await db.query(
-    `SELECT id FROM patients WHERE phone_verified_at IS NOT NULL
-        AND right(regexp_replace(phone, '\\D', '', 'g'), 10) = right(regexp_replace($1, '\\D', '', 'g'), 10) LIMIT 2`,
-    [contact],
-  );
-  return rows.length === 1 ? rows[0].id : null;
 }
 
 async function transferToAdvisor(db, conv, text) {
@@ -119,7 +110,7 @@ async function handleMessage(db, ev) {
   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`conv:${contact}`]);
   let { rows: [conv] } = await db.query("SELECT * FROM conversations WHERE channel = 'WHATSAPP' AND contact = $1 AND status <> 'CERRADA' FOR UPDATE", [contact]);
   if (!conv) {
-    ({ rows: [conv] } = await db.query("INSERT INTO conversations (contact, patient_id) VALUES ($1, $2) RETURNING *", [contact, await matchPatient(db, contact)]));
+    ({ rows: [conv] } = await db.query("INSERT INTO conversations (contact, patient_id) VALUES ($1, $2) RETURNING *", [contact, (await matchConfirmedPatient(db, contact))?.id ?? null]));
   }
 
   const sentAt = p.timestamp ? new Date(Number(p.timestamp) * 1000) : (ev.occurred_at ?? new Date());
@@ -134,7 +125,7 @@ async function handleMessage(db, ev) {
   await db.query(
     `UPDATE conversations SET last_inbound_at = $2, window_expires_at = $2::timestamptz + make_interval(hours => $3),
             unread_count = unread_count + 1, last_message_at = now(), patient_id = COALESCE(patient_id, $4) WHERE id = $1`,
-    [conv.id, sentAt, WINDOW_HOURS, conv.patient_id ? null : await matchPatient(db, contact)],
+    [conv.id, sentAt, WINDOW_HOURS, conv.patient_id ? null : (await matchConfirmedPatient(db, contact))?.id ?? null],
   );
   await runFlow(db, conv, p);
 }

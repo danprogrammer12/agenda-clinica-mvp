@@ -78,6 +78,7 @@ export const config = {
   // WhatsApp Business Platform (Cloud API de Meta): plantilla de autenticación aprobada.
   whatsapp: {
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+    businessAccountId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '', // WABA: administra plantillas y números (no se usa para enviar)
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',
     otpTemplate: process.env.WHATSAPP_OTP_TEMPLATE || '',
     templateLang: process.env.WHATSAPP_TEMPLATE_LANG || 'es',
@@ -101,6 +102,8 @@ export const config = {
     maxTokens: positiveInt("AGENT_MAX_TOKENS", 20000),     // tokens totales por conversación
     timeoutMs: positiveInt("AGENT_TIMEOUT_MS", 15000),
     maxOutputTokens: positiveInt("AGENT_MAX_OUTPUT_TOKENS", 500),
+    maxTokensPerDay: positiveInt("AGENT_MAX_TOKENS_PER_DAY", 200000), // tope diario de TODAS las conversaciones; al superarlo el agente se apaga solo hasta el día siguiente
+    totalTimeoutMs: positiveInt("AGENT_TOTAL_TIMEOUT_MS", 25000),     // plazo total por mensaje (todas las rondas); cada llamada usa el tiempo que queda
     temperature: process.env.AGENT_TEMPERATURE ? Number(process.env.AGENT_TEMPERATURE) : null, // vacío = no se envía
     historyMessages: positiveInt("AGENT_HISTORY_MESSAGES", 10),
     proposalMinutes: positiveInt("AGENT_PROPOSAL_MINUTES", 15), // vigencia del resumen que espera «CONFIRMO»
@@ -124,6 +127,11 @@ export const config = {
   publicBaseUrl: (process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, ''),
 
   // ---- Cola de comunicaciones ----
+  // Retención de conversaciones de WhatsApp (y de la memoria del agente). 0 = sin depuración: la Clínica aún no definió el plazo.
+  // La depuración se ejecuta con `npm run db:purge-conversations` (credenciales del propietario; la API no puede borrar).
+  retention: {
+    conversationDays: Number.isInteger(Number(process.env.CONVERSATION_RETENTION_DAYS)) && Number(process.env.CONVERSATION_RETENTION_DAYS) > 0 ? Number(process.env.CONVERSATION_RETENTION_DAYS) : 0,
+  },
   comms: {
     maxAttempts: positiveInt('COMMS_MAX_ATTEMPTS', 5),
     retryBaseSeconds: positiveInt('COMMS_RETRY_BASE_SECONDS', 60), // espera 60 s, 120 s, 240 s… (máx. 6 h)

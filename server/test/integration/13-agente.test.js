@@ -305,23 +305,29 @@ test('parámetros inválidos del modelo se rechazan en el servidor', async () =>
   assert.match(toolMsg.error, /Parámetros inválidos/);
 });
 
-test('fallo del proveedor (HTTP 500): el chat sigue con el menú controlado', async () => {
+test('fallo del proveedor (HTTP 500): se le dice la verdad al paciente, se ofrece menú y asesor; tras dos fallos pasa a un asesor', async () => {
   const from = digits();
-  ai.script = [{ status: 500 }];
+  ai.script = [{ status: 500 }, { status: 500 }];
   await inbound(from, 'necesito ayuda con algo');
   assert.equal(ai.calls.length, 1);
-  assert.match(await lastBot(from), /No entendí tu mensaje/);
+  const first = await lastBot(from);
+  assert.match(first, /asistente automático no está disponible/);
+  assert.match(first, /escribir 4 para hablar con un asesor/);
+  assert.ok(!/No entendí/.test(first), 'no afirma que no entendió');
   assert.equal((await convOf(from)).status, 'BOT');
+  await inbound(from, 'sigo necesitando ayuda');
+  assert.equal((await convOf(from)).status, 'ESPERA_ASESOR');
+  assert.match(await lastBot(from), /Un asesor continuará/);
 });
 
-test('tiempo agotado: el chat sigue con el menú controlado', async () => {
+test('tiempo agotado: se informa y se ofrece menú y asesor', async () => {
   config.agent.timeoutMs = 300;
   const slow = await fakeServer((req, res) => { setTimeout(() => { res.writeHead(200); res.end('{}'); }, 1500); });
   config.agent.baseUrl = slow.url;
   try {
     const from = digits();
     await inbound(from, 'necesito ayuda con algo');
-    assert.match(await lastBot(from), /No entendí tu mensaje/);
+    assert.match(await lastBot(from), /asistente automático no está disponible/);
   } finally { await slow.close(); }
 });
 
