@@ -56,10 +56,10 @@ test('una conversación con el asistente se puede tomar y devolver', async ({ pa
   const drawer = page.getByRole('dialog');
   await expect(drawer.getByRole('button', { name: 'Devolver al asistente' })).toHaveCount(0); // ya está con el asistente
   await drawer.getByRole('button', { name: 'Tomar conversación' }).click();
-  await expect(drawer.getByText('Con un asesor')).toBeVisible();
+  await expect(drawer.getByText('Con un asesor', { exact: true })).toBeVisible();
   await drawer.getByRole('button', { name: 'Devolver al asistente' }).click();
   await expect(drawer.getByText('devolvió la conversación al asistente automático')).toBeVisible();
-  await expect(drawer.getByText('Asistente automático').first()).toBeVisible();
+  await expect(drawer.getByText('Asistente automático', { exact: true })).toBeVisible();
 });
 
 test('quien no tiene el permiso no ve la bandeja ni entra por la dirección', async ({ page }) => {

@@ -23,11 +23,11 @@ Portal de citas · Clínica Salud Divina de la Costa S.A.S. · Área de Sistemas
 | 0. Diagnóstico y plan | ✅ | Este documento + `docs/ARQUITECTURA.md` |
 | 1. Landing institucional | 🔶 | Implementada y revisada en navegador (escritorio) con el logo oficial. Faltan datos reales y revisión en móvil |
 | 2. Formulario de solicitud | 🟡 | API verificada por pruebas de integración; falta el recorrido en navegador |
-| 3. Backend y modelo de datos | ✅ | Migraciones 001–005 aplicadas en PostgreSQL temporal y en la base local con datos previos; 41 pruebas de integración pasan (falta repetirlo en Supabase) |
+| 3. Backend y modelo de datos | ✅ | Migraciones 001–009 aplicadas en PostgreSQL temporal; 97 pruebas de integración pasan (falta repetirlo en Supabase) |
 | 4. Módulo administrativo | 🟡 | Compila y su API está probada; falta el recorrido manual con datos por rol |
 | 5. Agentes y automatizaciones | 🟡 | Asistente de gestión (solo lectura), cola de notificaciones y bandeja de WhatsApp con atención humana: implementado y probado con servidor simulado; sin proveedor real |
 | 6. Seguridad y privacidad | 🔶 | Controles técnicos implementados; textos legales y política de retención pendientes |
-| 7. Pruebas | 🔶 | 21 unitarias y 41 de integración ✅ ejecutadas y en verde. Faltan pruebas de interfaz, accesibilidad y carga |
+| 7. Pruebas | 🔶 | 37 unitarias, 97 de integración y 16 e2e con Playwright (escritorio y móvil) en verde (2026-11-18). Faltan accesibilidad formal y carga |
 | 8. Documentación | ✅ | README, arquitectura, decisiones, pendientes, seguimiento |
 | 9. Despliegue | ⬜ | Depende de B1 y de la definición de infraestructura |
 
