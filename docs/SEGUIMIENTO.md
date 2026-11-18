@@ -23,11 +23,11 @@ Portal de citas · Clínica Salud Divina de la Costa S.A.S. · Área de Sistemas
 | 0. Diagnóstico y plan | ✅ | Este documento + `docs/ARQUITECTURA.md` |
 | 1. Landing institucional | 🔶 | Implementada y revisada en navegador (escritorio) con el logo oficial. Faltan datos reales y revisión en móvil |
 | 2. Formulario de solicitud | 🟡 | API verificada por pruebas de integración; falta el recorrido en navegador |
-| 3. Backend y modelo de datos | ✅ | Migraciones 001–010 aplicadas en PostgreSQL temporal; 116 pruebas de integración pasan (falta repetirlo en Supabase) |
+| 3. Backend y modelo de datos | ✅ | Migraciones 001–011 aplicadas en PostgreSQL temporal y en la base local de demostración (antes en 005); 133 pruebas de integración pasan (falta repetirlo en Supabase) |
 | 4. Módulo administrativo | 🟡 | Compila y su API está probada; falta el recorrido manual con datos por rol |
 | 5. Agentes y automatizaciones | 🟡 | Asistente de gestión (solo lectura), cola de notificaciones, bandeja de WhatsApp con atención humana y agente con OpenAI (apagado): implementados y probados con servidores simulados; sin proveedor real |
 | 6. Seguridad y privacidad | 🔶 | Controles técnicos implementados; textos legales y política de retención pendientes |
-| 7. Pruebas | 🔶 | 37 unitarias, 116 de integración y 16 e2e con Playwright en verde (2026-11-18). La concurrencia del motor ya está probada (01 y 09: confirmaciones simultáneas, reintentos con la misma clave, WhatsApp frente al personal). Faltan accesibilidad formal (axe sería una dependencia nueva), carga en staging, dispositivos reales, revisión jurídica y auditoría completa de seguridad |
+| 7. Pruebas | 🔶 | 37 unitarias, 133 de integración y 16 e2e con Playwright en verde (2026-11-18). La concurrencia del motor ya está probada (01 y 09). Faltan accesibilidad formal (axe sería una dependencia nueva), carga en staging, dispositivos reales, pruebas con proveedores reales, revisión jurídica y auditoría completa de seguridad |
 | 8. Documentación | ✅ | README, arquitectura, decisiones, pendientes, seguimiento |
 | 9. Despliegue | ⬜ | Depende de B1 y de la definición de infraestructura |
 
@@ -406,6 +406,8 @@ Estados: **implementado** = código y pruebas; **configuración pendiente** = fa
 | Respuestas con texto libre solo dentro de la ventana de 24 h, por la cola (reintentos y estados reales) | Implementado · probado contra el servidor simulado |
 | API de la bandeja: listar, ver (auditado), tomar, responder, devolver al asistente, cerrar | Implementado · probado |
 | Pantalla de la bandeja en el panel (`web/src/staff/Conversations.jsx`, ruta `/admisiones/conversaciones`, permiso `conversations:read`; responder exige `conversations:reply`) | Implementado · e2e en escritorio y móvil |
+| Acuses de entrega y lectura en la bandeja («Leído · hora»; la lectura se guarda como `read_at` de la comunicación) | Implementado · probado |
+| Variable `WHATSAPP_BUSINESS_ACCOUNT_ID` (WABA) documentada junto con las demás en `INTEGRACIONES.md` | Implementado |
 | Cuenta de WhatsApp Business, número, plantillas aprobadas y webhook público | **Configuración pendiente** |
 | Prueba controlada con Meta real | **Pendiente** (no está «probado con proveedor» ni «operativo») |
 
@@ -429,31 +431,37 @@ Estados: **implementado** (código y pruebas contra un OpenAI simulado) · **con
 | Defensas: sin herramienta que confirme, cancele o modifique; herramientas desconocidas y parámetros inválidos se rechazan; las afirmaciones de «cita confirmada» del modelo se reemplazan; todo fallo del proveedor vuelve al menú controlado | Implementado · probado (17 pruebas, incluido modelo malicioso) |
 | Suplantación (otro teléfono con el documento de un titular) → el motor responde 409 y la conversación pasa a un asesor | Implementado · probado |
 | Migración 010 (consumo del agente y propuesta pendiente por conversación) | Implementado |
-| `verificar_identidad`, `consultar_paciente`, `crear_paciente`, `consultar_cita`, `reprogramar_cita`, `cancelar_cita`, `enviar_comprobante` | **Pendiente**: en esta versión el agente transfiere a un asesor todo cambio o cancelación y todo lo que exija identidad más allá del teléfono del chat |
-| Memoria conversacional con retención definida y depuración auditada | **Pendiente**: el agente solo lee los últimos mensajes de la conversación abierta; la política de retención no está definida |
+| `consultar_mis_citas`: lista las citas y solicitudes activas del paciente. La identidad la valida el **servidor** (teléfono confirmado del chat que coincide con exactamente UN paciente + su número de documento); el detalle lo arma el servidor y va directo al paciente (el modelo solo sabe cuántas hay); un estado «pendiente» nunca se presenta como confirmado; cualquier falla de identidad responde lo mismo y no revela nada | Implementado · probado (6 casos, incluido el documento de otro paciente, teléfono sin confirmar y teléfono de dos pacientes) |
+| `reprogramar_cita`, `cancelar_cita` | **Siguen bajo atención humana** (regla 9) hasta que exista una implementación validada y autorizada; el agente transfiere a un asesor |
+| `verificar_identidad`, `crear_paciente`, `enviar_comprobante` como herramientas del agente | **No implementadas**: el motor crea al paciente al reservar y la identidad la valida el servidor |
+| Tope diario global de consumo (migración 011, `AGENT_MAX_TOKENS_PER_DAY`) y plazo total por mensaje (`AGENT_TOTAL_TIMEOUT_MS`) | Implementado · probado (una llamada fallida también cuenta) |
+| En producción el agente no atiende a nadie sin lista de piloto | Implementado · probado |
+| Si falla el proveedor, el paciente recibe un aviso veraz con menú y opción de asesor; tras dos fallos seguidos pasa a un asesor | Implementado · probado |
+| Un error de una herramienta ya no deja abortada la transacción de la conversación (punto de guardado); parámetros fuera de rango o fechas imposibles se rechazan | Implementado · probado (se comprobó que la prueba falla sin la corrección) |
+| Retención de conversaciones y memoria (`CONVERSATION_RETENTION_DAYS`, **0 = desactivada: el plazo no está definido**): procedimiento `npm run db:purge-conversations` con credenciales del propietario (la API no puede borrar historial). Borra mensajes, el texto/destinatario/respuesta de los envíos y la carga cruda de los eventos de Meta; la bitácora solo guarda cantidades | Implementado · probado · **plazo pendiente de definir por la Clínica** |
 | Banco de conversaciones de evaluación con el modelo real | **Pendiente** (requiere cuenta de OpenAI) |
 | Texto de autorización en el chat | Provisional: «CONFIRMO» también autoriza el tratamiento de datos (versión `CONSENT_VERSION`, en borrador); requiere el texto aprobado por jurídica |
 | Cuenta de OpenAI con límite de gasto; revisión jurídica de términos, retención y **transferencia internacional de datos** | **Condición para activarlo** (ver PENDIENTES §3.4 y §4) |
 
 **Comportamiento:** «1», «2», «4», «0», «asesor», BAJA/ALTA y «menú» siguen siendo deterministas. Pasan por el agente los mensajes libres y «3» / «cita» / «agendar», y solo con la conversación en modo BOT. La propuesta pendiente se borra si la conversación pasa a un asesor, se devuelve o se cierra.
 La llamada a OpenAI se hace al procesar el mensaje entrante (cola), no dentro de la petición del webhook; mientras dura (máximo `AGENT_TIMEOUT_MS`) mantiene abierta la transacción de esa conversación.
-**Pruebas (2026-11-18):** `13-agente.test.js` 19/19 (incluye la carrera «el horario se ocupa entre la propuesta y CONFIRMO» y la propuesta tras un asesor). Verificación de que la defensa contra afirmaciones falsas realmente falla cuando se desactiva.
+**Pruebas (2026-11-18):** `13-agente`, `14-agente-consulta-y-limites` y `15-retencion-y-lectura` en verde; suite completa 37 unitarias + 133 de integración + 16 e2e (Playwright), con ambos lint limpios. Verificación de que la defensa contra afirmaciones falsas realmente falla cuando se desactiva.
 
 **Activación (cuando existan cuenta, modelo y aprobación):** configurar `OPENAI_API_KEY`, `OPENAI_MODEL` y `AGENT_PILOT_PHONES` con teléfonos del equipo; `AGENT_ENABLED=true`; enviar un mensaje libre y comprobar en `audit_logs` que aparece `AGENTE_HERRAMIENTA` (o una respuesta) y **no** `AGENTE_FALLO_PROVEEDOR`. Una mala configuración (modelo inexistente, parámetro no admitido, clave inválida) hace que el chat vuelva al menú y deja el mensaje del proveedor en el registro de la aplicación. Se envía `max_completion_tokens` y la temperatura solo si se define `AGENT_TEMPERATURE`; confirmar ambos con el modelo elegido.
 **Conocido para el banco de evaluación:** el filtro de afirmaciones falsas también bloquea frases en subjuntivo como «¿desea que le agende su cita?»; prefiere errar hacia lo seguro.
 
 ### Revisión de seguridad enfocada de la fase 6 (2026-11-18, solo lectura, no es auditoría completa)
 
-Alcance: `server/src/modules/agent/**`, el enlace en `inbound.service.js` (`runFlow`) y `conversations.routes.js`. Sin hallazgos críticos ni altos: ninguna herramienta confirma o modifica citas, el texto del paciente solo viaja como mensaje de usuario y todo se valida en el servidor. Pendientes, por severidad:
+Alcance: `server/src/modules/agent/**`, el enlace en `inbound.service.js` (`runFlow`) y `conversations.routes.js`. Sin hallazgos críticos ni altos (los marcados ✅ se corrigieron el 2026-11-18; #3, #4 y #5 siguen abiertos): ninguna herramienta confirma o modifica citas, el texto del paciente solo viaja como mensaje de usuario y todo se valida en el servidor. Pendientes, por severidad:
 
 | # | Sev. | Hallazgo | Corrección mínima |
 |---|---|---|---|
-| 1 | Media | **Sin tope global de gasto.** Los topes son por conversación (`agent.service.js:120`); cada número nuevo abre otra conversación con presupuesto propio. El plan exigía «tope de gasto». | Contador diario de tokens/llamadas en BD; al superarlo, el agente se apaga solo y el chat sigue con el menú. Complementar con el límite de gasto de la cuenta de OpenAI |
-| 2 | Media | **Bloqueo de la cola entrante.** El tiempo máximo es por llamada (`openai.js:32`) y se permiten hasta 4 rondas (`agent.service.js:25,140`): un proveedor lento retiene hasta ~60 s la transacción y retrasa a todos los pacientes (`processInbound` procesa de a un mensaje). | Plazo total por mensaje (p. ej. 20 s) y, mejor, llamar al modelo fuera de la transacción |
+| 1 | ✅ Corregido | **Sin tope global de gasto.** Los topes son por conversación (`agent.service.js:120`); cada número nuevo abre otra conversación con presupuesto propio. El plan exigía «tope de gasto». | Contador diario de tokens/llamadas en BD; al superarlo, el agente se apaga solo y el chat sigue con el menú. Complementar con el límite de gasto de la cuenta de OpenAI |
+| 2 | ✅ Corregido (plazo total por mensaje; el modelo se sigue llamando dentro de la transacción) | **Bloqueo de la cola entrante.** El tiempo máximo es por llamada (`openai.js:32`) y se permiten hasta 4 rondas (`agent.service.js:25,140`): un proveedor lento retiene hasta ~60 s la transacción y retrasa a todos los pacientes (`processInbound` procesa de a un mensaje). | Plazo total por mensaje (p. ej. 20 s) y, mejor, llamar al modelo fuera de la transacción |
 | 3 | Media | **El filtro de afirmaciones es heurístico** (`agent.service.js:32`). Frases como «ya quedó todo listo, te esperamos el lunes» lo evaden: no se crea ninguna cita, pero el paciente podría creerla. Sube el riesgo frente al criterio «0 confirmaciones afirmadas sin cita». | Bloquear también salidas del modelo con fecha/hora o «te esperamos» cuando no hay cita; evaluar con el banco de conversaciones del modelo real |
 | 4 | Baja | **Identidad: el agente confirma sin personal** (D17). Si el documento no tiene teléfono confirmado, un tercero con su propio número puede reservar a nombre de ese documento (riesgo residual ya conocido de D16, ahora con cita confirmada y no solicitud). | Decisión de la Clínica: exigir un asesor o la verificación del portal cuando el documento no tenga teléfono confirmado |
 | 5 | Baja | **Amplificación de consultas:** hasta 16 herramientas por mensaje y cada propuesta fallida recorre 14 días de disponibilidad (`booking.service.js:327`). | Limitar herramientas por mensaje o cachear la disponibilidad dentro del mensaje |
-| 6 | Baja | **Con `AGENT_ENABLED=true` y sin `AGENT_PILOT_PHONES` atiende a todos** (`openai.js:17`). | Exigir lista de piloto o una bandera explícita de «todos» |
+| 6 | ✅ Corregido (solo en producción) | **Con `AGENT_ENABLED=true` y sin `AGENT_PILOT_PHONES` atiende a todos** (`openai.js:17`). | Exigir lista de piloto o una bandera explícita de «todos» |
 | 7 | Info | Lo que el paciente escribe (incluido su documento) viaja a OpenAI; el teléfono no. Es la condición legal ya registrada (transferencia internacional). Los errores del proveedor se registran truncados a 200 caracteres. | — |
 
 ## Rediseño visual (2026-11-18) — Implementado, sin commitear

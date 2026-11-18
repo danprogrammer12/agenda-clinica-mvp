@@ -129,11 +129,37 @@ Ver `docs/DESPLIEGUE.md`. **Decisión pendiente:** región (aprobación jurídic
 certificado CA (`DB_SSL_CA`), contraseña del rol `salutis_app` (`APP_DB_PASSWORD`, solo al crearlo). Estado: scripts y RLS probados
 en PostgreSQL local; **sin proyecto creado**.
 
-## 6. OpenAI (fase 6) y SaludSystem12 / Infotec (fase 9)
+## 6. OpenAI (fase 6, implementado y apagado) y SaludSystem12 / Infotec (fase 9, pendiente)
 
-Pendientes de sus fases; se documentarán aquí con el mismo formato. No se asumen endpoints ni capacidades de Infotec.
+OpenAI: variables en la tabla de arriba y activación en `SEGUIMIENTO.md` (fase 6). SaludSystem12 / Infotec: pendiente; no se asumen endpoints ni capacidades.
 
 ---
+
+## Variables de entorno de Meta y OpenAI (referencia)
+
+Todas van en `server/.env` (ignorado por git) o en el gestor de secretos del hosting; nunca en el código. Ninguna tiene un valor real en el repositorio.
+
+| Variable | Proveedor | Para qué sirve | Obligatoria para |
+|---|---|---|---|
+| `WHATSAPP_ACCESS_TOKEN` | Meta | Token de acceso (usuario del sistema, permanente) para enviar mensajes | Enviar |
+| `WHATSAPP_PHONE_NUMBER_ID` | Meta | Número desde el que se envía | Enviar |
+| `WHATSAPP_BUSINESS_ACCOUNT_ID` | Meta | Cuenta de WhatsApp Business (WABA): plantillas y números. El código actual no la usa para enviar; queda registrada para administrar plantillas | Gestionar plantillas |
+| `WHATSAPP_APP_SECRET` | Meta | Firma `X-Hub-Signature-256` de los webhooks (sin ella se rechazan) | Recibir |
+| `WHATSAPP_VERIFY_TOKEN` | Meta | Verificación de la suscripción del webhook (`hub.verify_token`) | Recibir |
+| `WHATSAPP_API_VERSION`, `META_GRAPH_BASE` | Meta | Versión de la API y URL base (por defecto v21.0 y graph.facebook.com) | — |
+| `WHATSAPP_OTP_TEMPLATE`, `WHATSAPP_TEMPLATE_LANG`, `WHATSAPP_OTP_TEMPLATE_BUTTON` | Meta | Plantilla de autenticación aprobada para el código de verificación | Verificar teléfono |
+| `PUBLIC_BASE_URL` | — | URL pública HTTPS de la API (el webhook de Meta apunta a `/api/webhooks/meta`) | Recibir |
+| `AGENT_ENABLED` | — | Bandera del agente (por defecto apagado) | Agente |
+| `OPENAI_API_KEY` | OpenAI | Clave de la API (cuenta con límite de gasto) | Agente |
+| `OPENAI_MODEL` | OpenAI | Modelo; **sin valor por defecto**: lo elige la Clínica | Agente |
+| `OPENAI_BASE_URL` | OpenAI | URL base (por defecto la oficial; las pruebas usan un servidor simulado) | — |
+| `AGENT_PILOT_PHONES` | — | Teléfonos (E.164) que atiende el agente. **En producción es obligatorio**: sin lista el agente no atiende a nadie | Agente |
+| `AGENT_MAX_TURNS`, `AGENT_MAX_TOKENS` | — | Topes por conversación (respuestas y tokens) | — |
+| `AGENT_MAX_TOKENS_PER_DAY` | — | Tope diario global (tokens); al superarlo el agente se apaga solo hasta el día siguiente. Complementa, no reemplaza, el límite de gasto de la cuenta de OpenAI | — |
+| `AGENT_TIMEOUT_MS`, `AGENT_TOTAL_TIMEOUT_MS` | — | Tiempo máximo por llamada y total por mensaje | — |
+| `AGENT_MAX_OUTPUT_TOKENS`, `AGENT_TEMPERATURE` | OpenAI | Parámetros de generación (`max_completion_tokens`; la temperatura solo se envía si se define) | — |
+| `AGENT_HISTORY_MESSAGES`, `AGENT_PROPOSAL_MINUTES` | — | Mensajes que lee el agente y vigencia del resumen que espera CONFIRMO | — |
+| `CONVERSATION_RETENTION_DAYS` | — | Retención de conversaciones cerradas y memoria del agente; 0 = sin depuración. Se ejecuta con `npm run db:purge-conversations` | — |
 
 ## Registro de pruebas reales
 
