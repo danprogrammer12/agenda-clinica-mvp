@@ -28,7 +28,7 @@ integración **no se considera funcional**.
 | Resend: webhook de estados | ✅ | ⬜ | ⬜ | ⬜ |
 | Cloudflare Turnstile (CAPTCHA) | ✅ | ⬜ | ⬜ | ⬜ |
 | Supabase exclusivo de SALUTIS | ✅ (scripts, rol, RLS, migraciones) | ⬜ | ⬜ | ⬜ |
-| OpenAI (agente) | ⬜ (fase 6) | ⬜ | ⬜ | ⬜ |
+| OpenAI (agente) | ✅ (apagado; servidor simulado) | ⬜ | ⬜ | ⬜ |
 | WhatsApp: conversaciones con atención humana | ✅ (bandeja, menú, BAJA/ALTA; servidor simulado) | ⬜ | ⬜ | ⬜ |
 | SaludSystem12 / Infotec | ⬜ (fase 9; hoy registro manual) | ⬜ | ⬜ | ⬜ |
 

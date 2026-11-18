@@ -3,6 +3,7 @@ import { config } from '../../config.js';
 import { withTransaction } from '../../db/pool.js';
 import { log } from '../../lib/logger.js';
 import { audit } from '../audit/audit.service.js';
+import { runAgent } from '../agent/agent.service.js';
 import { channelConfigured } from '../communications/providers.js';
 import {
   ADVISOR_TEXT, bookText, detectIntent, FALLBACK_PREFIX, INTENT, MENU_TEXT, OPT_IN_TEXT, OPT_OUT_TEXT, servicesText, sitesText, UNSUPPORTED_TEXT,
@@ -80,7 +81,14 @@ async function runFlow(db, conv, payload) {
   if (conv.status !== 'BOT') return;
 
   const reply = (body) => queueReply(db, conv, { sender: 'BOT', body });
-  const resetFallbacks = () => db.query("UPDATE conversations SET flow_state = '{}' WHERE id = $1", [conv.id]);
+  const resetFallbacks = () => db.query("UPDATE conversations SET flow_state = '{}', agent_state = '{}' WHERE id = $1", [conv.id]);
+
+  // Fase 6: con el agente activado, los mensajes libres y «cita» los atiende el agente. Los números del menú, «asesor», BAJA/ALTA
+  // y el menú siguen siendo deterministas. Si el agente no responde (apagado, fuera de piloto o con fallo), sigue el menú de abajo.
+  if (intent === INTENT.UNKNOWN || intent === INTENT.BOOK) {
+    const io = { reply, transfer: (text) => transferToAdvisor(db, conv, text) };
+    if (await runAgent(db, conv, payload, io)) return;
+  }
 
   if (intent === INTENT.MENU) { await resetFallbacks(); return reply(MENU_TEXT); }
   if (intent === INTENT.SERVICES) {

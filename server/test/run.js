@@ -72,7 +72,7 @@ if (!database) {
         ? { ...env, DATABASE_URL: appUrl.toString(), TEST_OWNER_DATABASE_URL: database.url }
         : { ...env, TEST_OWNER_DATABASE_URL: database.url };
       console.log(useAppRole ? 'Conexión de la API: rol salutis_app (mínimo privilegio)' : 'Conexión de la API: la de TEST_DATABASE_URL');
-      if (run(['--test', '--test-concurrency=1', 'test/integration/*.test.js'], testEnv) !== 0) failed = true;
+      if (run(['--test', '--test-concurrency=1', process.env.INTEGRATION_GLOB || 'test/integration/*.test.js'], testEnv) !== 0) failed = true;
     }
   } finally {
     await database.stop();

@@ -50,6 +50,7 @@ comportamiento **configurable** o **vacío**, y aquí se registra qué falta y q
 | **Infotec** | Sin integración | Mismas definiciones que la fila anterior |
 | **Código de verificación (OTP)** | Lógica completa y probada con un canal de pruebas en memoria. Adaptadores para WhatsApp (Cloud API de Meta, plantilla de autenticación) y SMS (Twilio) escritos pero **no probados** contra los proveedores | Cuenta y número de WhatsApp Business o cuenta de Twilio con remitente para Colombia; plantilla de autenticación aprobada por Meta; credenciales en `server/.env`; prueba controlada con un teléfono del equipo; después `PORTAL_VERIFICATION=required` |
 | **Correo electrónico / SMS** | Sin integración (fuera del código OTP) | Proveedor y política |
+| **Agente de WhatsApp (OpenAI)** | Implementado y **apagado** (`AGENT_ENABLED=false`); probado contra un OpenAI simulado | Cuenta de OpenAI con límite de gasto, `OPENAI_API_KEY` y `OPENAI_MODEL` (sin valor por defecto), **aprobación jurídica** (los mensajes del paciente viajan a OpenAI: transferencia internacional de datos y retención del proveedor), texto de autorización aprobado, piloto con teléfonos del equipo (`AGENT_PILOT_PHONES`) y un banco de evaluación con el modelo real |
 
 ## 4b. Comunicaciones: lo que falta de configuración externa
 

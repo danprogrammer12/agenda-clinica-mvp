@@ -88,6 +88,21 @@ export const config = {
     verifyToken: process.env.WHATSAPP_VERIFY_TOKEN || '',
     apiBase: process.env.META_GRAPH_BASE || 'https://graph.facebook.com',
   },
+  // Agente de WhatsApp (fase 6). APAGADO por defecto: sin AGENT_ENABLED=true, clave y modelo, el chat usa solo el menú controlado.
+  // El modelo NO tiene valor por defecto: se elige y se aprueba en la cuenta de OpenAI de la Clínica.
+  agent: {
+    enabled: process.env.AGENT_ENABLED === "true",
+    apiKey: process.env.OPENAI_API_KEY || "",
+    baseUrl: (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, ''),
+    model: process.env.OPENAI_MODEL || "",
+    // Piloto: si hay teléfonos aquí (E.164, separados por coma), el agente solo atiende esos números.
+    pilotPhones: (process.env.AGENT_PILOT_PHONES || "").split(",").map((p) => p.trim()).filter(Boolean),
+    maxTurns: positiveInt("AGENT_MAX_TURNS", 12),          // respuestas del agente por conversación
+    maxTokens: positiveInt("AGENT_MAX_TOKENS", 20000),     // tokens totales por conversación
+    timeoutMs: positiveInt("AGENT_TIMEOUT_MS", 15000),
+    historyMessages: positiveInt("AGENT_HISTORY_MESSAGES", 10),
+    proposalMinutes: positiveInt("AGENT_PROPOSAL_MINUTES", 15), // vigencia del resumen que espera «CONFIRMO»
+  },
   // Twilio (SMS). Requiere validar costos y entrega en Colombia antes de activarlo.
   twilio: {
     accountSid: process.env.TWILIO_ACCOUNT_SID || '',

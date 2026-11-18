@@ -25,7 +25,7 @@ Portal de citas · Clínica Salud Divina de la Costa S.A.S. · Área de Sistemas
 | 2. Formulario de solicitud | 🟡 | API verificada por pruebas de integración; falta el recorrido en navegador |
 | 3. Backend y modelo de datos | ✅ | Migraciones 001–009 aplicadas en PostgreSQL temporal; 97 pruebas de integración pasan (falta repetirlo en Supabase) |
 | 4. Módulo administrativo | 🟡 | Compila y su API está probada; falta el recorrido manual con datos por rol |
-| 5. Agentes y automatizaciones | 🟡 | Asistente de gestión (solo lectura), cola de notificaciones y bandeja de WhatsApp con atención humana: implementado y probado con servidor simulado; sin proveedor real |
+| 5. Agentes y automatizaciones | 🟡 | Asistente de gestión (solo lectura), cola de notificaciones, bandeja de WhatsApp con atención humana y agente con OpenAI (apagado): implementados y probados con servidores simulados; sin proveedor real |
 | 6. Seguridad y privacidad | 🔶 | Controles técnicos implementados; textos legales y política de retención pendientes |
 | 7. Pruebas | 🔶 | 37 unitarias, 97 de integración y 16 e2e con Playwright (escritorio y móvil) en verde (2026-11-18). Faltan accesibilidad formal y carga |
 | 8. Documentación | ✅ | README, arquitectura, decisiones, pendientes, seguimiento |
@@ -414,7 +414,30 @@ Estados: **implementado** = código y pruebas; **configuración pendiente** = fa
 pruebas acumula sedes de otras pruebas: ahora verifica que cada sede listada exista y esté activa. El código no cambió.
 Sin proveedor configurado, responder se rechaza con el motivo («El canal de WhatsApp no está configurado»); no se simula ningún envío.
 
-**Siguiente:** fase 6 (agente con OpenAI; D17: solo confirma con disponibilidad + verificación + confirmación expresa, por el motor único), luego 7, 8 y 9.
+**Siguiente:** fase 7 (lo que se pueda hacer en local), luego 8 y 9, que dependen de cuentas externas e Infotec.
+
+## Plan maestro — Fase 6: agente de WhatsApp con OpenAI (2026-11-18) — Implementado, apagado y sin cuenta
+
+Estados: **implementado** (código y pruebas contra un OpenAI simulado) · **configuración pendiente** (cuenta, clave, modelo y aprobación jurídica) · **probado con proveedor** y **operativo**: todavía no.
+
+| Entregable | Estado |
+|---|---|
+| Bandera `AGENT_ENABLED` (apagado por defecto), piloto por lista de teléfonos (`AGENT_PILOT_PHONES`), topes por conversación (respuestas y tokens), tiempo máximo | Implementado |
+| Cliente de OpenAI por `fetch` (sin dependencias; URL base configurable para pruebas). **El modelo no tiene valor por defecto** (`OPENAI_MODEL`) | Implementado · configuración pendiente |
+| Herramientas: `consultar_servicios`, `consultar_sedes`, `consultar_profesionales`, `consultar_disponibilidad`, `proponer_reserva`, `transferir_a_asesor` (validadas en el servidor; solo catálogo público) | Implementado |
+| Confirmación determinista: el servidor arma el resumen y reserva solo cuando el paciente responde «CONFIRMO» (por el motor de la fase 2, con evidencia del mensaje). El mensaje «cita confirmada» sale de la respuesta del motor | Implementado · probado |
+| Defensas: sin herramienta que confirme, cancele o modifique; herramientas desconocidas y parámetros inválidos se rechazan; las afirmaciones de «cita confirmada» del modelo se reemplazan; todo fallo del proveedor vuelve al menú controlado | Implementado · probado (17 pruebas, incluido modelo malicioso) |
+| Suplantación (otro teléfono con el documento de un titular) → el motor responde 409 y la conversación pasa a un asesor | Implementado · probado |
+| Migración 010 (consumo del agente y propuesta pendiente por conversación) | Implementado |
+| `verificar_identidad`, `consultar_paciente`, `crear_paciente`, `consultar_cita`, `reprogramar_cita`, `cancelar_cita`, `enviar_comprobante` | **Pendiente**: en esta versión el agente transfiere a un asesor todo cambio o cancelación y todo lo que exija identidad más allá del teléfono del chat |
+| Memoria conversacional con retención definida y depuración auditada | **Pendiente**: el agente solo lee los últimos mensajes de la conversación abierta; la política de retención no está definida |
+| Banco de conversaciones de evaluación con el modelo real | **Pendiente** (requiere cuenta de OpenAI) |
+| Texto de autorización en el chat | Provisional: «CONFIRMO» también autoriza el tratamiento de datos (versión `CONSENT_VERSION`, en borrador); requiere el texto aprobado por jurídica |
+| Cuenta de OpenAI con límite de gasto; revisión jurídica de términos, retención y **transferencia internacional de datos** | **Condición para activarlo** (ver PENDIENTES §3.4 y §4) |
+
+**Comportamiento:** los números del menú, «asesor», BAJA/ALTA y «menú» siguen siendo deterministas; solo los mensajes libres y «cita» pasan por el agente, y solo con la conversación en modo BOT.
+La llamada a OpenAI se hace al procesar el mensaje entrante (cola), no dentro de la petición del webhook; mientras dura (máximo `AGENT_TIMEOUT_MS`) mantiene abierta la transacción de esa conversación.
+**Pruebas (2026-11-18):** `13-agente.test.js` 17/17. Verificación de que la defensa contra afirmaciones falsas realmente falla cuando se desactiva.
 
 ## Rediseño visual (2026-11-18) — Implementado, sin commitear
 
