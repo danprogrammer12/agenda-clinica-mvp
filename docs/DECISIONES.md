@@ -124,3 +124,11 @@ Formato: decisión · motivo · consecuencia. Las más recientes arriba.
 - Zona horaria fija `America/Bogota`; fechas guardadas como `timestamptz`.
 - Supabase solo como PostgreSQL gestionado: RLS activado sin políticas y permisos revocados a `anon`/`authenticated`.
 - Enlace privado del paciente: en la base solo se guarda el hash SHA-256 del token.
+
+### D28. Canal público de atención por WhatsApp (botón «Contactar por WhatsApp»)
+- El número de atención es un **ajuste de la institución** (`settings.whatsapp_contact`, Comunicaciones → Ajustes → Canal de atención por WhatsApp, permiso `communications:manage`, con auditoría). Está **separado** de `WHATSAPP_PHONE_NUMBER_ID` y de las credenciales de Meta, que solo sirven para enviar desde el servidor.
+- El enlace (`https://wa.me/…`) lo **genera siempre el servidor** desde el número validado; no se aceptan enlaces escritos a mano. Celular o fijo colombiano de 10 dígitos → `+57`; internacional con `+` o `00`.
+- Plantillas configurables (`consulta`, `gestion` y `nueva_cita`) con el único marcador `{codigo}`. Se rechazan enlaces, correos, documentos, teléfonos y cualquier otro marcador: el mensaje nunca lleva datos personales ni el enlace privado de la cita.
+- El botón aparece en la consulta pública y en la gestión con enlace privado, para todos los estados salvo **Atendida**. Rechazada, Cancelada y No asistió usan el mensaje de **cita nueva**. La API revalida la configuración en cada respuesta: desactivada o inválida = sin botón.
+- **Abrir WhatsApp no cambia el estado de ninguna cita.** Reprogramar y cancelar siguen siendo operaciones autorizadas de Salutis (el paciente con su enlace privado o el personal con sus permisos).
+- Conversaciones: el código `SOL-…` escrito por el paciente se muestra al personal como **referencia de solo lectura** a la solicitud (solo con `appointments:read`, y para el rol Profesional solo su agenda; únicamente código, id y estado). No asocia al paciente ni verifica su identidad.

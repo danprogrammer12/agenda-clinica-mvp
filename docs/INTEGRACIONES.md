@@ -168,3 +168,6 @@ Aquí se anota cada prueba contra un proveedor **real** (la única que cambia el
 | Fecha | Proveedor | Entorno | Qué se probó | Quién | Resultado |
 |---|---|---|---|---|---|
 | — | — | — | Todavía no se ha ejecutado ninguna | — | — |
+
+## Número público de atención por WhatsApp (no es una integración con Meta)
+`settings.whatsapp_contact` guarda el número al que **escribe el paciente** (enlace `wa.me`). No usa `WHATSAPP_PHONE_NUMBER_ID`, el token ni el webhook, y funciona aunque la API de Meta no esté configurada. Si el número público coincide con el de la API, los mensajes entrantes llegarán a Conversaciones por el webhook; si no coincide, el personal debe atender ese número desde la aplicación de WhatsApp de la institución. Ver D28 en `DECISIONES.md`.

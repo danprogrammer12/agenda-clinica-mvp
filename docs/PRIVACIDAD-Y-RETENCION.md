@@ -44,3 +44,6 @@ la Clínica lo apruebe institucionalmente (área jurídica y responsable de dato
 - **Staging:** `npm --prefix server run db:reset` (datos ficticios; recrea la base) o cerrar las conversaciones y ejecutar la purga con un
   plazo corto **solo en esa base** (`CONVERSATION_RETENTION_DAYS=1`).
 - **Producción:** no se purga hasta que exista un plazo aprobado; cualquier purga se ejecuta con aprobación y queda en la bitácora.
+
+## Botón «Contactar por WhatsApp»
+El mensaje precargado solo contiene el **código de la solicitud**. Nunca documento, teléfono, nombre, fecha, servicio ni el enlace privado `/cita/<token>`; las plantillas que los incluyan se rechazan al guardarlas y se vuelven a validar cada vez que se muestra el botón. Al abrir WhatsApp el paciente comparte su número con la institución por su propia cuenta de WhatsApp; Salutis no recibe nada de ese contacto salvo lo que Meta entregue por el webhook ya configurado.

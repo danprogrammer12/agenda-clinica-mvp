@@ -140,7 +140,7 @@ users 0..1─* audit_logs
 | `communication_events` | Eventos de los proveedores (estados de entrega, mensajes entrantes), sin duplicados |
 | `message_templates` | Plantillas versionadas por evento y canal |
 | `communication_optouts` | Destinatarios que no quieren recibir mensajes |
-| `settings` | Ajustes administrables (horas de recordatorio, canales automáticos, horas de silencio) |
+| `settings` | Ajustes administrables (horas de recordatorio, canales automáticos, horas de silencio y `whatsapp_contact`: el canal público de atención por WhatsApp). Hoy es una sola institución; para varias se pasará a `institution_settings(institution_id, key, value)` cambiando solo `getSettings`/`updateSettings` |
 | `idempotency_keys` | Claves de idempotencia por operación (alcance + clave + huella de los datos + respuesta) |
 | `phone_verifications` | Códigos OTP: documento, teléfono (E.164), canal, hash HMAC del código, intentos, vencimiento, estado, comprobante de un solo uso (hash), proveedor y respuesta |
 | `notification_outbox` | Cola de eventos a notificar |
