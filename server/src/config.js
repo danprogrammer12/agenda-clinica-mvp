@@ -17,7 +17,9 @@ if (jwtSecret.length < 32 || jwtSecret.startsWith('cambiar')) {
   process.exit(1);
 }
 
-const env = process.env.NODE_ENV || 'development';
+// APP_ENV (opcional) tiene prioridad sobre NODE_ENV: Vercel fuerza NODE_ENV=production en sus funciones, y un staging con datos
+// ficticios necesita declararse «staging» (ver docs/DESPLIEGUE.md). Producción real: APP_ENV sin definir y NODE_ENV=production.
+const env = process.env.APP_ENV || process.env.NODE_ENV || 'development';
 
 function sslConfig() {
   if (process.env.DB_SSL === 'disable') return false;
@@ -37,6 +39,7 @@ const positiveInt = (name, fallback) => {
 
 export const config = {
   env,
+  secureCookies: env === 'production' || env === 'staging', // cookies solo por HTTPS fuera de desarrollo y pruebas
   port: Number(process.env.PORT || 4000),
   webOrigin: process.env.WEB_ORIGIN || 'http://localhost:5173',
   databaseUrl: required('DATABASE_URL'),

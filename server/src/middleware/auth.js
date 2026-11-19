@@ -20,7 +20,7 @@ export function issueSession(res, user, amr = ['pwd']) {
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: 'strict',
-    secure: config.env === 'production',
+    secure: config.secureCookies,
     maxAge: config.sessionHours * 3600 * 1000,
     path: '/api',
   });

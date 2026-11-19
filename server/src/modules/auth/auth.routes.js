@@ -75,7 +75,7 @@ router.post('/login', loginLimiter, asyncHandler(async (req, res) => {
   if (record.mfa_enabled_at) {
     const challenge = jwt.sign({ sub: record.id, typ: 'mfa' }, config.jwtSecret, { algorithm: 'HS256', expiresIn: MFA_TTL_S });
     res.cookie(MFA_COOKIE, challenge, {
-      httpOnly: true, sameSite: 'strict', secure: config.env === 'production', maxAge: MFA_TTL_S * 1000, path: '/api/auth',
+      httpOnly: true, sameSite: 'strict', secure: config.secureCookies, maxAge: MFA_TTL_S * 1000, path: '/api/auth',
     });
     return res.json({ mfaRequired: true });
   }
