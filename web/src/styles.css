@@ -532,9 +532,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([ta
 .patient-shell .has-error input, .patient-shell .has-error select, .patient-shell .has-error textarea { border-color: var(--red-600); }
 .patient-shell .form-grid { gap: 0 1.5rem; }
 
-/* Avisos: el texto fluye en línea (con negritas y enlaces) y el indicador queda fijo a la izquierda */
-.patient-shell .alert { display: block; position: relative; padding: .9rem 1.1rem .9rem 3.2rem; font-size: 1rem; }
-.patient-shell .alert::before { position: absolute; left: 1.05rem; top: 1rem; margin: 0; }
+/* Avisos (portal y panel): el texto fluye en línea (con negritas y enlaces) y el indicador queda fijo a la izquierda */
+.alert { display: block; position: relative; padding: .9rem 1.1rem .9rem 3.2rem; }
+.alert::before { position: absolute; left: 1.05rem; top: .95rem; margin: 0; }
+.patient-shell .alert { font-size: 1rem; }
 
 /* Página de pasos y de flujos cortos (comprobante, consulta, gestión) */
 .flow-page { max-width: 760px; margin: 0 auto; padding: 3.5rem 1.25rem 5.5rem; }
