@@ -133,11 +133,11 @@ function StaffLayout({ children }) {
       <DemoBanner />
       <div className="topbar">
         <button type="button" className="icon-btn" onClick={() => setMenuOpen((o) => !o)} aria-label="Menú" aria-expanded={menuOpen}>☰</button>
-        <strong>SALUTIS</strong>
+        <span className="wordmark">Salutis<i>.</i></span>
       </div>
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
-          <span className="product">SALUTIS</span>
+          <span className="wordmark">Salutis<i>.</i></span>
           <small>Gestión de citas · Clínica Salud Divina de la Costa</small>
         </div>
         <nav aria-label="Panel administrativo">

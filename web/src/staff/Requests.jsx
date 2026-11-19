@@ -91,8 +91,7 @@ export default function Requests() {
             <table className="table responsive">
               <thead>
                 <tr>
-                  <th>Código</th><th>Estado</th><th>Paciente</th><th>Documento</th><th>Servicio</th><th>Profesional</th><th>Sede</th>
-                  <th>Fecha y hora</th><th>Recibida</th><th>Responsable</th>
+                  <th>Código</th><th>Estado</th><th>Paciente</th><th>Servicio y sede</th><th>Fecha y hora</th><th>Recibida y responsable</th>
                 </tr>
               </thead>
               <tbody>
@@ -102,14 +101,22 @@ export default function Requests() {
                       <Link to={`/admisiones/solicitudes/${a.id}`} onClick={(e) => e.stopPropagation()}>{a.code}</Link>
                     </td>
                     <td data-label="Estado"><StatusBadge status={a.status} short /></td>
-                    <td data-label="Paciente"><strong>{a.patientName}</strong></td>
-                    <td data-label="Documento">{a.documentType} {a.documentNumber}</td>
-                    <td data-label="Servicio">{a.specialtyName}</td>
-                    <td data-label="Profesional">{a.professionalName}</td>
-                    <td data-label="Sede">{a.siteName}</td>
-                    <td data-label="Fecha y hora">{fmtDate(a.startAt)} · {fmtTime(a.startAt)}</td>
-                    <td data-label="Recibida">{fmtDateTime(a.createdAt)}</td>
-                    <td data-label="Responsable">{a.assignedUsername || <span className="muted">Sin asignar</span>}</td>
+                    <td data-label="Paciente">
+                      <strong>{a.patientName}</strong>
+                      <div className="muted small">{a.documentType} {a.documentNumber}</div>
+                    </td>
+                    <td data-label="Servicio y sede">
+                      {a.specialtyName}
+                      <div className="muted small">{a.professionalName} · {a.siteName}</div>
+                    </td>
+                    <td data-label="Fecha y hora">
+                      {fmtDate(a.startAt)}
+                      <div className="muted small">{fmtTime(a.startAt)}</div>
+                    </td>
+                    <td data-label="Recibida">
+                      {fmtDateTime(a.createdAt)}
+                      <div className="muted small">Responsable: {a.assignedUsername || 'sin asignar'}</div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

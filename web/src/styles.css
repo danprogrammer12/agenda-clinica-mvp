@@ -51,7 +51,7 @@
   --muted: #52627a;
   --border: #d9e1ec;
   --border-strong: #b4c1d3;
-  --bg: #f3f6fa;
+  --bg: #f6f4ef;
   --surface: #ffffff;
   --surface-2: #f8fafd;
 
@@ -964,3 +964,135 @@ fieldset.plain legend { font-weight: 700; padding: 0; margin-bottom: .3rem; colo
 .chat-actions { display: flex; flex-direction: column; gap: .75rem; }
 .chat-actions textarea { width: 100%; }
 @media (max-width: 640px) { .chat-preview { max-width: 100%; white-space: normal; } .chat-msg { max-width: 94%; } }
+
+/* ---------- Panel administrativo, fase 3: sobrio y orientado a productividad ----------
+   Mismo sistema que el portal (azul profundo, verde solo para actuar, papel cálido, Manrope en títulos y Atkinson en el texto),
+   con más densidad: filas bajas, columnas que no se parten, controles de 40 px y casi ningún adorno. Va al final del archivo. */
+.staff-shell { background: linear-gradient(90deg, var(--blue-950) 0 236px, var(--bg) 236px 100%); }
+.staff-main { padding: 1.75rem 2.25rem 4rem; max-width: 1560px; }
+.staff-main h1, .staff-main h2, .staff-main h3, .modal h2, .drawer h2 { font-family: var(--font-display); color: var(--blue-900); letter-spacing: -.02em; }
+.page-head { padding-bottom: 1rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--paper-line-strong); }
+.page-head h1 { font-size: 1.9rem; font-weight: 800; line-height: 1.15; letter-spacing: -.03em; }
+.page-head p { color: var(--muted); margin-top: .3rem; }
+.staff-main h2 { font-size: 1.15rem; font-weight: 800; }
+
+/* Menú lateral */
+.sidebar-brand { padding: 1.4rem 1.25rem 1.2rem; background-image: none; }
+.sidebar-brand .wordmark { color: #fff; font-size: 1.6rem; }
+.sidebar-brand .wordmark i { color: #7fd493; }
+.sidebar-brand small { margin-top: .6rem; color: #aebcd6; }
+.sidebar nav { padding: .6rem .7rem; }
+.sidebar nav a { min-height: 40px; border-radius: var(--r-md); font-size: .95rem; padding: .45rem .75rem; }
+.sidebar nav a.active { background: #fff; color: var(--blue-900); }
+.nav-group { padding: 1.25rem .75rem .4rem; }
+.topbar .wordmark { color: #fff; font-size: 1.35rem; }
+.topbar .wordmark i { color: #7fd493; }
+
+/* Controles del panel: 40 px, borde con contraste y radio del sistema */
+.staff-main input:not([type=checkbox]):not([type=radio]):not([type=file]), .staff-main select, .staff-main textarea, .modal input:not([type=checkbox]):not([type=radio]), .modal select, .modal textarea, .drawer input:not([type=checkbox]):not([type=radio]), .drawer select, .drawer textarea {
+  border: 1.5px solid var(--field-border); border-radius: var(--r-md); min-height: 40px; padding: .45rem .7rem; background: #fff;
+}
+.staff-main textarea, .modal textarea, .drawer textarea { min-height: 5rem; }
+.staff-main select:not([multiple]):not([size]), .modal select:not([multiple]):not([size]), .drawer select:not([multiple]):not([size]) { padding-right: 2.2rem; }
+.staff-main ::placeholder, .modal ::placeholder, .drawer ::placeholder { color: var(--muted); opacity: 1; }
+.staff-main .btn, .modal .btn, .drawer .btn { border-radius: var(--r-md); }
+.staff-main .btn-sm, .modal .btn-sm, .drawer .btn-sm { border-radius: var(--r-sm); min-height: 34px; }
+
+/* Indicadores del inicio: números grandes en una sola franja */
+.stats { border-color: var(--paper-line-strong); border-radius: var(--r-md); box-shadow: none; margin-bottom: 1.5rem; }
+.stat { padding: 1rem 1.15rem; border-right-color: var(--paper-line); }
+.stat strong { font-family: var(--font-display); font-size: 2.1rem; font-weight: 800; letter-spacing: -.03em; color: var(--blue-900); }
+.stat span { font-size: .86rem; line-height: 1.3; }
+.stat.attention { background: var(--orange-100); }
+.stat.attention strong { color: var(--orange-800); }
+
+/* Paneles y listas */
+.panel { border-color: var(--paper-line-strong); border-radius: var(--r-md); box-shadow: none; padding: 1.25rem 1.4rem; }
+.panel-head h2 { margin-bottom: .75rem; }
+.item-list li { padding: .7rem .5rem; border-top-color: var(--paper-line); }
+.item-list li.clickable:hover { background: #eef3fa; }
+.item-time { background: var(--blue-50); color: var(--blue-900); }
+.avail-list li, .notif-list li, .role-list li { border-top-color: var(--paper-line); }
+.empty { background: #fff; border: 1px dashed var(--paper-line-strong); }
+
+/* Filtros: una barra ordenada; la búsqueda ocupa dos columnas y los botones van al final */
+.filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); gap: .6rem .75rem; align-items: end; padding: .9rem 1rem; border-color: var(--paper-line-strong); box-shadow: none; }
+.filters input[type=search] { grid-column: span 2; width: 100%; }
+.filters select { width: 100%; flex: none; }
+.filters .inline-label { flex-direction: column; align-items: stretch; gap: .25rem; white-space: normal; font-size: .82rem; font-weight: 600; }
+.filters .inline-label input { width: 100%; }
+.filters .btn { align-self: end; justify-self: start; }
+.filters > *, .filters .inline-label input { min-width: 0; }
+.filters input, .filters select { max-width: 100%; }
+
+/* Tablas: filas bajas, sin cebra, columnas de datos que no se parten */
+.table-wrap { border-color: var(--paper-line-strong); box-shadow: none; }
+.table { font-size: .9rem; }
+.table th { background: var(--paper-2); color: #33435a; font-size: .82rem; padding: .6rem .8rem; border-bottom-color: var(--paper-line-strong); }
+.table td { padding: .55rem .8rem; border-bottom-color: var(--paper-line); }
+.table tbody tr:nth-child(even) td { background: transparent; }
+.table tr.clickable:hover td { background: #eef3fa; }
+.table tr.clickable:focus-visible { outline: 3px solid var(--focus-color); outline-offset: -3px; }
+@media (min-width: 721px) {
+  .table td[data-label="Código"], .table td[data-label="Estado"], .table td[data-label="Documento"], .table td[data-label="Fecha y hora"],
+  .table td[data-label="Recibida"], .table td[data-label="Fecha"], .table td[data-label="Recibido"], .table td[data-label="Nombre"],
+  .table td[data-label="Solicitud"], .table td[data-label="Canal"], .table td[data-label="Teléfono"],
+  .table td[data-label="Solicitudes"], .table td[data-label="Última fecha de cita"] { white-space: nowrap; }
+  .table td[data-label="Paciente"] { min-width: 11rem; }
+  .table td[data-label="Servicio y sede"] { min-width: 14rem; }
+  .table td[data-label="Estado"] .muted.small { white-space: normal; max-width: 20rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}
+.table .mono { letter-spacing: 0; }
+.table td .small { line-height: 1.35; }
+.pager { margin-top: 1rem; }
+
+/* Estados */
+.badge { font-size: .78rem; padding: .2rem .65rem; }
+
+/* Detalle de una solicitud y cuadrículas */
+.detail-grid { gap: 1.25rem; }
+.action-bar { border-color: var(--paper-line-strong); box-shadow: none; }
+.back { color: var(--blue-700); }
+
+/* Calendario */
+.calendar-panel { padding: 1rem 1.1rem; }
+.legend { gap: .35rem 1rem; font-size: .8rem; }
+.fc .fc-toolbar-title { font-family: var(--font-display); font-size: 1.25rem; font-weight: 800; color: var(--blue-900); }
+.fc .fc-button { border-radius: var(--r-md); min-height: 36px; }
+.fc .fc-col-header-cell { background: var(--paper-2); }
+
+/* Ventanas laterales y modales */
+.modal { border-radius: var(--r-lg); }
+.modal-head, .drawer-head { padding: 1.1rem 1.4rem; }
+.modal-body { padding: 1.25rem 1.4rem; }
+.modal-foot { padding: 1rem 1.4rem; background: var(--paper-2); }
+.drawer-body { padding: 1.25rem 1.4rem 2rem; }
+
+/* Acceso del personal */
+.login-page { background-color: var(--blue-950); }
+.login-card { border-radius: var(--r-lg); }
+.login-card .wordmark { font-size: 2rem; }
+.login-card h1 { font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; color: var(--blue-900); }
+
+/* Tablet y móvil: menú en cajón; el panel aprovecha el ancho */
+@media (max-width: 1000px) {
+  .staff-shell { background: var(--bg); }
+  .staff-main { padding: 1.4rem 1.5rem 3rem; }
+  .topbar { padding: .45rem .9rem; }
+  .filters { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }
+  .stats { grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); }
+}
+@media (min-width: 721px) and (max-width: 1000px) {
+  /* En tablet las tablas ceden ancho: solo el código y el estado no se parten */
+  .table td[data-label="Fecha y hora"], .table td[data-label="Recibida"], .table td[data-label="Fecha"], .table td[data-label="Recibido"],
+  .table td[data-label="Canal"], .table td[data-label="Última fecha de cita"] { white-space: normal; }
+  .table td[data-label="Servicio y sede"] { min-width: 11rem; }
+  .table td[data-label="Paciente"] { min-width: 9rem; }
+}
+@media (max-width: 720px) {
+  .staff-main { padding: 1.1rem 1rem 3rem; }
+  .page-head h1 { font-size: 1.5rem; }
+  .filters { grid-template-columns: 1fr 1fr; }
+  .filters input[type=search], .filters select { grid-column: 1 / -1; }
+  .stat strong { font-size: 1.7rem; }
+}
