@@ -139,13 +139,13 @@ La lista de verificación previa, el plan de reversión y las validaciones poste
 
 ## Vercel (staging) — desplegado el 2026-11-18
 
-URL pública: https://agenda-clinica-mvp.vercel.app (proyecto  en la cuenta personal de Vercel; despliegue con  desde la carpeta, sin enlace a GitHub).
+URL pública: https://agenda-clinica-mvp.vercel.app (proyecto `agenda-clinica-mvp` en la cuenta personal de Vercel; despliegue con `vercel deploy --prod` desde la carpeta, sin enlace a GitHub).
 
-- **Cómo corre**: Vercel construye el  del repositorio (contenedor: API + frontend compilado, ). No se usa función sin servidor ni  (se probó y se retiró: no empaquetaba las dependencias de ).  solo declara el cron.
-- **Entorno**:  (tiene prioridad sobre , que el contenedor fija en production). Cookies  en staging y producción.
-- **Base de datos**: Supabase de SALUTIS por el **Transaction pooler** (6543) con ; migraciones por el Session pooler (5432) con . SSL sin validar el certificado (solo staging con datos ficticios; producción exige ).
+- **Cómo corre**: Vercel construye el `Dockerfile` del repositorio (contenedor: API + frontend compilado, `node server/src/index.js`). No se usa función sin servidor ni `api/` (se probó y se retiró: no empaquetaba las dependencias de `server/`). `vercel.json` solo declara el cron.
+- **Entorno**: `APP_ENV=staging` (tiene prioridad sobre `NODE_ENV`, que el contenedor fija en production). Cookies `Secure` en staging y producción.
+- **Base de datos**: Supabase de SALUTIS por el **Transaction pooler** (6543) con `DB_POOL_MAX=1`; migraciones por el Session pooler (5432) con `npm run db:migrate`. SSL sin validar el certificado (solo staging con datos ficticios; producción exige `DB_SSL_CA`).
 - **Variables en Vercel (producción)**: DATABASE_URL, JWT_SECRET, DATA_ENCRYPTION_KEY, CRON_SECRET, APP_ENV=staging, DEMO_MODE=true, CAPTCHA_MODE=off, MFA_ENFORCE=off, DB_POOL_MAX=1, TRUST_PROXY=1, WEB_ORIGIN, PUBLIC_BASE_URL.
-- **Cron**:  con  (sin secreto: 503; secreto incorrecto: 401). El plan Hobby solo permite cron **diario**.
-- **Estado de los datos**: base con las 14 migraciones y SIN datos (catálogo vacío, sin usuarios). No se cargó la demostración porque trae usuarios con claves conocidas y el sitio es público. Falta crear el primer administrador () y cargar servicios, sede y profesionales desde el panel.
-- **Antes de activar WhatsApp/agente aquí**: comprobar que el webhook de Meta recibe el cuerpo crudo intacto (firma ), y decidir si el procesamiento de mensajes entrantes corre en el contenedor () o por un disparador frecuente.
-- **Producción real**: no usar este entorno; exige  sin , rol , , doble factor y CAPTCHA ().
+- **Cron**: `GET /api/cron/comunicaciones` con `Authorization: Bearer $CRON_SECRET` (sin secreto: 503; secreto incorrecto: 401). El plan Hobby solo permite cron **diario**.
+- **Estado de los datos**: base con las 14 migraciones y SIN datos (catálogo vacío, sin usuarios). No se cargó la demostración porque trae usuarios con claves conocidas y el sitio es público. Falta crear el primer administrador (`npm run db:create-admin`) y cargar servicios, sede y profesionales desde el panel.
+- **Antes de activar WhatsApp/agente aquí**: comprobar que el webhook de Meta recibe el cuerpo crudo intacto (firma `x-hub-signature-256`), y decidir si el procesamiento de mensajes entrantes corre en el contenedor (`WORKER_INPROCESS=true`) o por un disparador frecuente.
+- **Producción real**: no usar este entorno; exige `NODE_ENV=production` sin `APP_ENV`, rol `salutis_app`, `DB_SSL_CA`, doble factor y CAPTCHA (`npm run check:prod`).
