@@ -31,6 +31,9 @@ const honeypot = { website: z.string().max(0, 'Datos inválidos').optional() };
 
 const requestSchema = z.object({
   ...appointmentRequestFields,
+  // En el portal la autorización de contacto es obligatoria: sirve únicamente para avisar al paciente de cambios en ESTA solicitud
+  // (reprogramación, cancelación). No se confía en el formulario: el servidor la exige.
+  contactConsent: z.literal(true, { error: 'Debe autorizar el contacto para que la Clínica pueda avisarle de cambios en su solicitud' }),
   ...honeypot,
   // Comprobante de la verificación del teléfono (OTP). Sin él la solicitud queda SIN_VERIFICAR.
   verificationToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Verificación inválida').optional(),

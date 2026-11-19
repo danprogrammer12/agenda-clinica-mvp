@@ -97,7 +97,8 @@ test('límite de solicitudes activas del portal y motivo obligatorio', async () 
 });
 
 test('el personal crea una cita para un paciente que llama: queda confirmada y a su nombre', async () => {
-  const person = patient({ phone: '3002220000' });
+  // Cita creada por el personal SIN autorización de contacto: el aviso queda omitido (la prueba verifica justamente ese caso).
+  const person = patient({ phone: '3002220000', contactConsent: false });
   const date = day(8);
   const body = { ...person, specialtyId: fx.service.id, siteId: fx.site.id, professionalId: fx.professional.id, date, time: '09:00' };
 

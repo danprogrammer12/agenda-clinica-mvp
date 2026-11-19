@@ -54,8 +54,11 @@ export function Privacy() {
 
       <h2>4. Autorizaciones</h2>
       <p>
-        La autorización para el tratamiento de datos con el fin de gestionar la solicitud es necesaria para enviarla. La
-        autorización para ser contactado es <strong>independiente y opcional</strong>. Aceptar este aviso no equivale a otros
+        La autorización para el tratamiento de datos con el fin de gestionar la solicitud es necesaria para enviarla. Para
+        solicitar una cita en línea también se pide la autorización para ser contactado por los medios que usted registre
+        (llamada, mensaje de texto, WhatsApp o correo electrónico), <strong>únicamente para informarle del estado de su solicitud
+        y de su cita</strong> (recibida, confirmada, reprogramada o cancelada) y enviarle recordatorios; es independiente de la
+        anterior y puede pedir no recibir más mensajes en cualquier momento. Aceptar este aviso no equivale a otros
         consentimientos que puedan requerirse para la atención en salud, los cuales se obtienen por los procedimientos propios
         de la Clínica.
       </p>

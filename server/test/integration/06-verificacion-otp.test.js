@@ -3,6 +3,7 @@
 // Estas pruebas demuestran que ya no ocurre y cubren la verificación del teléfono por código (OTP).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { config } from '../../src/config.js';
 import {
   api, appointmentId, day, expect, fixture, login, newPhone, patient, pool, request, sendCode, start, stop,
   testOtpInbox, verifiedRequest, verify,
@@ -67,7 +68,7 @@ test('un tercero con el documento de otra persona no agota su cupo, no altera su
   // Quedan con estado diferenciado y sin autorización atribuida al titular.
   for (const r of [r1, r2]) {
     assert.equal(r.verification, 'SIN_VERIFICAR');
-    assert.deepEqual(await verificationOf(r.code), { verification: 'SIN_VERIFICAR', declared_consent_version: 'borrador-2026-11' });
+    assert.deepEqual(await verificationOf(r.code), { verification: 'SIN_VERIFICAR', declared_consent_version: config.consentVersion });
     assert.deepEqual(await consentsFor(r.code), [], 'no se registra autorización a nombre del titular');
   }
   // El registro del titular no cambió (teléfono, nombre, correo, fecha de autorización).

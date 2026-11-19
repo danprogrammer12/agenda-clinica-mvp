@@ -226,6 +226,9 @@ async function createAppointment(req, input, {
           canal: channel, estado: status, verificacion: verification, pacienteNuevo: patient.inserted,
           registroPacienteActualizado: patientUpdated, solicitudesActivasPrevias: active.n,
           autorizacionRegistrada: attributable, autorizaContacto: attributable && Boolean(input.contactConsent),
+          // Constancia de lo que el solicitante DECLARÓ (también sin teléfono verificado): cuándo (fecha de este registro), desde dónde (IP y canal)
+          // y con qué texto (versión). Solo vale para esta solicitud: no se registra a nombre del paciente sin evidencia.
+          autorizaContactoDeclarada: Boolean(input.contactConsent), versionTextoAutorizacion: input.consentVersion,
         },
       }, db);
       const managePath = await issuePatientLink(db, appt.id, userId);

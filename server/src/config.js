@@ -59,7 +59,9 @@ export const config = {
   staleRequestHours: positiveInt('STALE_REQUEST_HOURS', 24), // el asistente señala solicitudes sin gestionar
 
   // Versión de los textos de autorización que acepta el paciente (queda en consent_records).
-  consentVersion: process.env.CONSENT_VERSION || 'borrador-2026-11',
+  // Versión del texto de autorización. 'borrador-2026-11b' = la autorización de CONTACTO pasó a ser obligatoria en el portal
+  // (ver appointments/manual-notice.js). Cambiarla exige revisar esa comparación.
+  consentVersion: process.env.CONSENT_VERSION || 'borrador-2026-11b',
 
   // Canal de notificaciones. 'none' = no hay integración: los eventos se registran y NO se envían.
 

@@ -115,6 +115,7 @@ export default function Booking() {
     const e = {};
     if (service?.requiresReason && reason.trim().length < 3) e.reason = 'Indique brevemente el motivo';
     if (!dataConsent) e.dataConsent = 'Debe autorizar el tratamiento de sus datos para enviar la solicitud';
+    if (!contactConsent) e.contactConsent = 'Debe autorizar el contacto para que la Clínica pueda avisarle de cambios en su solicitud';
     setFieldErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -372,14 +373,18 @@ export default function Booking() {
               </label>
               {fieldErrors.dataConsent && <small className="field-error" id="dc-err" role="alert">{fieldErrors.dataConsent}</small>}
             </div>
-            <div className="consent">
+            <div className={`consent ${fieldErrors.contactConsent ? 'has-error' : ''}`}>
               <label>
-                <input type="checkbox" checked={contactConsent} onChange={(e) => setContactConsent(e.target.checked)} />
+                <input type="checkbox" checked={contactConsent} onChange={(e) => setContactConsent(e.target.checked)}
+                  aria-describedby={fieldErrors.contactConsent ? 'cc-err' : undefined} />
                 <span>
-                  Autorizo que me contacten sobre esta solicitud por el teléfono y el correo que registré (llamada, mensaje de texto,
-                  WhatsApp o correo electrónico). <em>Opcional.</em>
+                  Autorizo que la Clínica me contacte por el teléfono y el correo que registré (llamada, mensaje de texto, WhatsApp o
+                  correo electrónico) únicamente para informarme del estado de mi solicitud y de mi cita (recibida, confirmada,
+                  reprogramada o cancelada) y enviarme recordatorios de la cita.{' '}
+                  <span className="req">*</span>
                 </span>
               </label>
+              {fieldErrors.contactConsent && <small className="field-error" id="cc-err" role="alert">{fieldErrors.contactConsent}</small>}
             </div>
 
             {!verified && (

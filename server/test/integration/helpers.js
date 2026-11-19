@@ -105,7 +105,8 @@ export const newDocument = () => `98${String(Math.floor(Math.random() * 1e8)).pa
 export function patient(over = {}) {
   return {
     documentType: 'CC', documentNumber: newDocument(), firstNames: 'Paciente', lastNames: 'De Prueba',
-    phone: newPhone(), email: 'paciente.qa@ejemplo.test', dataConsent: true, ...over,
+    // Desde la versión «borrador-2026-11b» el portal EXIGE la autorización de contacto (el servidor rechaza la solicitud sin ella).
+    phone: newPhone(), email: 'paciente.qa@ejemplo.test', dataConsent: true, contactConsent: true, ...over,
   };
 }
 

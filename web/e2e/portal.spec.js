@@ -53,6 +53,7 @@ test('solicitud con el teléfono verificado por código: comprobante y consulta 
   await chooseSlot(page);
   await expect(page.getByText(/verificado con código/)).toBeVisible();
   await page.getByLabel(/Autorizo a la Clínica Salud Divina/).check();
+  await page.getByLabel(/Autorizo que la Clínica me contacte/).check();
   await page.getByRole('button', { name: 'Enviar solicitud' }).click();
 
   await expect(page.getByRole('heading', { name: 'Recibimos su solicitud' })).toBeVisible();
@@ -84,6 +85,7 @@ test('el portal sin verificar sigue funcionando y lo dice con claridad', async (
   await chooseSlot(page);
   await expect(page.getByText(/sin verificar/).first()).toBeVisible();
   await page.getByLabel(/Autorizo a la Clínica Salud Divina/).check();
+  await page.getByLabel(/Autorizo que la Clínica me contacte/).check();
   await page.getByRole('button', { name: 'Enviar solicitud' }).click();
   await expect(page.getByText(/quedó sin verificar/)).toBeVisible();
 });
