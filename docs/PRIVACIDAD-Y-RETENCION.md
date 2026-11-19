@@ -47,3 +47,9 @@ la Clínica lo apruebe institucionalmente (área jurídica y responsable de dato
 
 ## Botón «Contactar por WhatsApp»
 El mensaje precargado solo contiene el **código de la solicitud**. Nunca documento, teléfono, nombre, fecha, servicio ni el enlace privado `/cita/<token>`; las plantillas que los incluyan se rechazan al guardarlas y se vuelven a validar cada vez que se muestra el botón. Al abrir WhatsApp el paciente comparte su número con la institución por su propia cuenta de WhatsApp; Salutis no recibe nada de ese contacto salvo lo que Meta entregue por el webhook ya configurado.
+
+## Autorización de contacto y aviso manual
+En el portal la autorización de contacto es obligatoria (el servidor la exige) y se limita a informar del estado de la solicitud y de la cita y a enviar recordatorios, por los medios que el paciente registró. Se conserva cuándo, desde dónde y con qué versión del texto se dio (bitácora; y registro de consentimiento si el teléfono se verificó). El aviso manual por WhatsApp usa solo el código, la nueva fecha, la hora y la sede, y exige una autorización aplicable. El texto de la autorización y el apartado 4 del aviso de privacidad están **pendientes de aprobación jurídica** (versión `borrador-2026-11b`).
+
+## La autorización de contacto no prueba la titularidad del teléfono
+Autorizar el contacto y ser titular del teléfono son hechos distintos y se validan por separado. Un aviso automático solo sale con autorización vigente (una revocación lo impide), teléfono verificado del paciente (código o confirmación del personal) y un destino idéntico, en formato internacional, al teléfono verificado. Escribir el documento de otra persona con otro número no hereda su autorización. Los motivos de omisión que se guardan no incluyen teléfonos, correos ni documentos. Los textos de autorización siguen **pendientes de aprobación jurídica**.

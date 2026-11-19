@@ -105,9 +105,17 @@ Formato: decisión · motivo · consecuencia. Las más recientes arriba.
 **Decisión:** la cola vive en la tabla `communications` y se procesa con `FOR UPDATE SKIP LOCKED`; el procesador es un proceso Node (`npm run worker`) o corre dentro de la API.
 **Motivo:** el volumen de una clínica no justifica otra pieza de infraestructura; el mensaje se crea en la misma transacción que el cambio de estado (no se pierde ni se duplica). Revisar si el volumen crece.
 
-### D26. Autorización y estado real en cada mensaje
-**Decisión:** un mensaje solo se envía si el paciente autorizó el contacto (comprobado al crear y al enviar). Si no, queda `OMITIDO` con el motivo; sin credenciales, `SIN_CANAL`. «Enviado» significa que el proveedor lo aceptó; «entregado», que lo confirmó por webhook.
-**Motivo:** no contactar a quien no corresponde, y no mostrar como enviado lo que no lo fue.
+### D26. Autorización y estado real en cada mensaje (reforzada: titularidad del teléfono)
+**Decisión:** un mensaje automático (o enviado desde el centro de comunicaciones) solo sale si se cumplen **tres requisitos independientes**, comprobados al crear el mensaje y de nuevo al enviarlo:
+1. **Autorización vigente:** la última decisión del paciente sobre el contacto es autorizar; una revocación posterior impide nuevos envíos y una autorización nueva los vuelve a habilitar.
+2. **Titularidad verificada:** el teléfono registrado del paciente se comprobó con un código o lo confirmó el personal (`patients.phone_verified_at`).
+3. **Destino idéntico:** el teléfono de la solicitud, normalizado a formato internacional (E.164), es exactamente el teléfono verificado del paciente. Sin coincidencias parciales ni números parecidos; un número sin indicativo claro no se adivina.
+
+**La autorización de contacto no demuestra la titularidad del teléfono.** Por eso no se hereda a otros teléfonos: quien use el documento de un titular con otro número (sin verificar o verificando el suyo) no aprovecha la autorización de ese titular. Una autorización solo **declarada** en una solicitud sin verificación no es consentimiento verificado del paciente. El correo no tiene verificación de titularidad: solo se admite si es exactamente el correo registrado del paciente y su teléfono está verificado.
+
+Si no se cumple, el mensaje queda `OMITIDO` con un motivo genérico (sin datos personales); sin credenciales del canal, `SIN_CANAL`. «Enviado» significa que el proveedor lo aceptó; «entregado», que lo confirmó. Nunca se simula un envío.
+**Motivo:** no contactar a quien no corresponde (ni usar el canal de la Clínica para escribir a números ajenos) y no mostrar como enviado lo que no lo fue.
+**Aviso manual (D29):** conserva sus propias reglas y muestra al personal si el teléfono es verificado del paciente, declarado sin verificar o distinto del verificado. Abrir WhatsApp no verifica nada.
 
 ### D27. Los servidores simulados prueban nuestro código, no al proveedor
 **Decisión:** las pruebas de los adaptadores y webhooks usan servidores locales simulados (pruebas de contrato). Una integración solo pasa a «conexión probada» tras una prueba real documentada en `docs/INTEGRACIONES.md`.
@@ -132,3 +140,12 @@ Formato: decisión · motivo · consecuencia. Las más recientes arriba.
 - El botón aparece en la consulta pública y en la gestión con enlace privado, para todos los estados salvo **Atendida**. Rechazada, Cancelada y No asistió usan el mensaje de **cita nueva**. La API revalida la configuración en cada respuesta: desactivada o inválida = sin botón.
 - **Abrir WhatsApp no cambia el estado de ninguna cita.** Reprogramar y cancelar siguen siendo operaciones autorizadas de Salutis (el paciente con su enlace privado o el personal con sus permisos).
 - Conversaciones: el código `SOL-…` escrito por el paciente se muestra al personal como **referencia de solo lectura** a la solicitud (solo con `appointments:read`, y para el rol Profesional solo su agenda; únicamente código, id y estado). No asocia al paciente ni verifica su identidad.
+
+### D29. Autorización de contacto obligatoria y aviso manual de reprogramación
+- **Autorización de contacto obligatoria en el portal, también en el servidor.** `POST /public/requests` rechaza (400, campo `contactConsent`) toda solicitud que no traiga `contactConsent: true`; no se confía en el formulario. Alcance: solo el portal. Las citas creadas por el personal y los flujos de WhatsApp conservan sus propias reglas (autorización verbal / mensaje de aceptación).
+- **Finalidad y canales limitados.** La casilla autoriza contactar por los medios que el paciente registró (llamada, SMS, WhatsApp, correo) **únicamente** para informarle del estado de su solicitud y de su cita (recibida, confirmada, reprogramada, cancelada) y enviarle recordatorios. No es una autorización general de tratamiento de datos (esa es otra casilla y otro registro).
+- **Trazabilidad.** Con teléfono verificado queda un `consent_records` `CONTACTO_NOTIFICACIONES` asociado a la solicitud, con versión del texto, canal, IP, fecha y la verificación como evidencia. Sin verificar (D16) **no** se registra a nombre del paciente; queda la versión declarada en la solicitud (`declared_consent_version`) y, en la bitácora de creación, `autorizaContactoDeclarada`, `versionTextoAutorizacion`, IP y fecha. La versión `borrador-2026-11b` marca el texto que hizo obligatorio el contacto.
+- **Aviso manual (solución provisional).** Tras reprogramar, el detalle de la solicitud ofrece abrir el WhatsApp de la Clínica con el mensaje escrito (solo código, nueva fecha, hora y sede). Solo si hay una autorización aplicable (`DECLARADA_EN_SOLICITUD` o `REGISTRADA`), con el teléfono de la solicitud y en formato válido. Si el teléfono de la solicitud difiere del registrado y la autorización consta para el registrado, no se ofrece. El teléfono solo se entrega a quien ve datos de contacto (`patients:read`).
+- **Constancia manual.** `POST /staff/appointments/:id/manual-notice` (`appointments:manage`) deja una anotación en el historial y la acción `CONSTANCIA_AVISO_MANUAL` en la auditoría (usuario, fecha y hora, solicitud, canal `WHATSAPP_MANUAL`, `entregaConfirmada: false`). Una por reprogramación; el servidor vuelve a comprobar todo. **No confirma la entrega** ni cambia el estado de la cita; abrir el enlace no registra nada.
+- **Convivencia con el envío automático futuro.** El aviso manual no se ofrece si ya hay un aviso automático «Enviado» o «Entregado» para ese cambio; si falló, sigue disponible. Ver «Notificaciones automáticas de reprogramación» en `INTEGRACIONES.md`.
+- **Pendiente de aprobación jurídica:** el texto de la casilla (`Booking.jsx`) y el apartado 4 del aviso de privacidad (`Legal.jsx`), versión `borrador-2026-11b`. Ninguno está aprobado.
