@@ -9,6 +9,15 @@ import ManageAppointment from './patient/ManageAppointment.jsx';
 import ManageEntry from './patient/ManageEntry.jsx';
 import { Privacy, Terms } from './patient/Legal.jsx';
 import { Spinner } from './ui.jsx';
+import '@fontsource/manrope/600.css';
+import '@fontsource/manrope/700.css';
+import '@fontsource/manrope/800.css';
+import '@fontsource/atkinson-hyperlegible-next/400.css';
+import '@fontsource/atkinson-hyperlegible-next/500.css';
+import '@fontsource/atkinson-hyperlegible-next/600.css';
+import '@fontsource/atkinson-hyperlegible-next/700.css';
+import '@fontsource/atkinson-hyperlegible-mono/400.css';
+import '@fontsource/atkinson-hyperlegible-mono/600.css';
 import './styles.css';
 
 // El panel administrativo se carga en diferido: el paciente nunca descarga ese código
