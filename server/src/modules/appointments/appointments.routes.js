@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../../config.js';
-import { asyncHandler, parse } from '../../lib/errors.js';
+import { asyncHandler, HttpError, parse } from '../../lib/errors.js';
 import { requireAuth, requirePermission } from '../../middleware/auth.js';
 import { audit } from '../audit/audit.service.js';
 import { generatePatientLink } from '../patient-links/patient-links.service.js';
@@ -30,11 +30,11 @@ router.get('/dashboard', requirePermission('appointments:read'), asyncHandler(as
 }));
 
 // Asistente de gestión: solo lectura. Señala y sugiere; nunca modifica solicitudes.
-router.get('/assistant/summary', requirePermission('reports:read'), asyncHandler(async (_req, res) => {
-  res.json(await operationalSummary());
+router.get('/assistant/summary', requirePermission('reports:read'), asyncHandler(async (req, res) => {
+  res.json(await operationalSummary(req.accessContext.scope));
 }));
 
-router.get('/calendar', requirePermission('calendar:read'), asyncHandler(async (req, res) => {
+router.get('/calendar', requirePermission('appointments:read'), asyncHandler(async (req, res) => {
   const filters = parse(z.object({
     from: z.string().datetime({ offset: true }).or(dateStr),
     to: z.string().datetime({ offset: true }).or(dateStr),
@@ -72,10 +72,18 @@ router.get('/appointments/:id', requirePermission('appointments:read'), asyncHan
   res.json(detail);
 }));
 
-const manage = requirePermission('appointments:manage');
+// Un permiso por operación (RBAC). Los permisos heredados (appointments:manage) los concede por implicación.
+const can = {
+  create: requirePermission('appointments:create'),
+  update: requirePermission('appointments:update'),
+  confirm: requirePermission('appointments:confirm'),
+  reschedule: requirePermission('appointments:reschedule'),
+  cancel: requirePermission('appointments:cancel'),
+  noticeManual: requirePermission('communications:manual_notice'),
+};
 
 // Cita creada por el personal para un paciente que llamó o escribió (canal ADMISIONES).
-router.post('/appointments', manage, asyncHandler(async (req, res) => {
+router.post('/appointments', can.create, asyncHandler(async (req, res) => {
   const input = parse(z.object({
     ...appointmentRequestFields,
     dataConsent: z.literal(true, {
@@ -87,20 +95,20 @@ router.post('/appointments', manage, asyncHandler(async (req, res) => {
   res.status(201).json(await createByStaff(req, { ...input, consentVersion: config.consentVersion }));
 }));
 
-router.post('/appointments/:id/take', manage, asyncHandler(async (req, res) => {
+router.post('/appointments/:id/take', can.update, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const { note } = parse(z.object({ note: optionalNote }), req.body ?? {});
   res.json(await svc.takeAppointment(req, id, { note }));
 }));
 
 // Aprobar la solicitud: a partir de aquí es una cita confirmada.
-router.post('/appointments/:id/confirm', manage, asyncHandler(async (req, res) => {
+router.post('/appointments/:id/confirm', can.confirm, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const { note } = parse(z.object({ note: optionalNote }), req.body ?? {});
   res.json(await svc.confirmAppointment(req, id, { note }));
 }));
 
-router.post('/appointments/:id/request-info', manage, asyncHandler(async (req, res) => {
+router.post('/appointments/:id/request-info', can.update, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const { message } = parse(z.object({
     message: requiredText('Escriba qué información necesita del paciente', 300),
@@ -108,13 +116,13 @@ router.post('/appointments/:id/request-info', manage, asyncHandler(async (req, r
   res.json(await svc.requestInfo(req, id, { message }));
 }));
 
-router.post('/appointments/:id/reject', manage, asyncHandler(async (req, res) => {
+router.post('/appointments/:id/reject', can.update, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const { reason } = parse(z.object({ reason: requiredText('Indique el motivo del rechazo') }), req.body);
   res.json(await svc.rejectAppointment(req, id, { reason }));
 }));
 
-router.post('/appointments/:id/reschedule', manage, asyncHandler(async (req, res) => {
+router.post('/appointments/:id/reschedule', can.reschedule, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const body = parse(z.object({
     professionalId: bodyId.nullable().optional(),
@@ -126,10 +134,15 @@ router.post('/appointments/:id/reschedule', manage, asyncHandler(async (req, res
     confirm: z.boolean().default(false),
   }), req.body);
   const { confirm, ...rest } = body;
+  // Reprogramar y confirmar a la vez exige ambos permisos: reprogramar no autoriza a confirmar.
+  if (confirm && !req.user.permissions.includes('appointments:confirm')) {
+    await audit(req, { action: 'ACCESO_DENEGADO', module: 'auth', result: 'DENEGADO', detail: { permission: 'appointments:confirm', method: req.method, path: req.originalUrl } });
+    throw new HttpError(403, 'No tiene permisos para esta acción');
+  }
   res.json(await (confirm ? svc.rescheduleAndConfirm(req, id, rest) : svc.rescheduleAppointment(req, id, rest)));
 }));
 
-router.post('/appointments/:id/cancel', manage, asyncHandler(async (req, res) => {
+router.post('/appointments/:id/cancel', can.cancel, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const { reason } = parse(z.object({ reason: requiredText('Indique el motivo de la cancelación') }), req.body);
   res.json(await svc.cancelAppointment(req, id, { reason }));
@@ -141,32 +154,32 @@ router.post('/appointments/:id/attend', requirePermission('appointments:attend')
   res.json(await svc.markAttended(req, id, { note }));
 }));
 
-router.post('/appointments/:id/no-show', requirePermission('appointments:attend'), asyncHandler(async (req, res) => {
+router.post('/appointments/:id/no-show', requirePermission('appointments:mark_absent'), asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const { note } = parse(z.object({ note: optionalNote }), req.body ?? {});
   res.json(await svc.markNoShow(req, id, { note }));
 }));
 
 // Observación administrativa: queda en el historial con autor y fecha.
-router.post('/appointments/:id/notes', manage, asyncHandler(async (req, res) => {
+router.post('/appointments/:id/notes', can.update, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const { note } = parse(z.object({ note: requiredText('Escriba la observación', 300) }), req.body);
   res.json(await svc.addObservation(req, id, { note }));
 }));
 
 // Constancia manual de que el funcionario avisó del cambio de horario (no confirma la entrega del mensaje ni cambia el estado).
-router.post('/appointments/:id/manual-notice', manage, asyncHandler(async (req, res) => {
+router.post('/appointments/:id/manual-notice', can.noticeManual, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   res.json(await svc.registerManualNotice(req, id));
 }));
 
 // Genera el enlace privado para que el paciente gestione su cita (revoca el anterior).
-router.post('/appointments/:id/patient-link', manage, asyncHandler(async (req, res) => {
+router.post('/appointments/:id/patient-link', can.update, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   res.json(await generatePatientLink(req, id));
 }));
 
-router.post('/appointments/:id/register-saludsystem12', manage, asyncHandler(async (req, res) => {
+router.post('/appointments/:id/register-saludsystem12', can.update, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const body = parse(z.object({
     externalRef: z.string().trim().max(50).optional().transform((v) => v || null),

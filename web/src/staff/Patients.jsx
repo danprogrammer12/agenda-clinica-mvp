@@ -143,7 +143,7 @@ function PatientDetail({ id, onSaved }) {
       <section className="panel">
         <div className="panel-head">
           <h2>{p.fullName}</h2>
-          {can('patients:manage') && !editing && <button type="button" className="btn btn-ghost btn-sm" onClick={startEdit}>Actualizar datos</button>}
+          {can('patients:update') && !editing && <button type="button" className="btn btn-ghost btn-sm" onClick={startEdit}>Actualizar datos</button>}
         </div>
         <Alert kind="success">{notice}</Alert>
         <Alert>{error}</Alert>

@@ -59,7 +59,7 @@ export default function Availability() {
             {can('catalog:manage') ? <Link to={`${BASE}/sedes`}>Sedes</Link> : 'Sedes'}. Aquí se registran las excepciones a ese horario.
           </p>
         </div>
-        <button type="button" className="btn" onClick={() => setCreating(true)}>Nueva excepción</button>
+        {can('schedules:manage') && <button type="button" className="btn" onClick={() => setCreating(true)}>Nueva excepción</button>}
       </div>
 
       {notice && (
@@ -94,7 +94,7 @@ export default function Availability() {
                   <td data-label="Motivo">{e.reason || '—'}</td>
                   <td data-label="Citas afectadas">{e.affectedAppointments > 0 ? <span className="badge badge-red">{e.affectedAppointments}</span> : '0'}</td>
                   <td data-label="Registró">{e.createdBy || '—'}</td>
-                  <td data-label=""><button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => remove(e)}>Eliminar</button></td>
+                  <td data-label="">{can('schedules:manage') && <button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => remove(e)}>Eliminar</button>}</td>
                 </tr>
               ))}
             </tbody>

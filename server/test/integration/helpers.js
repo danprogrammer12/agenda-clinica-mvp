@@ -84,6 +84,16 @@ async function ensureUsers() {
        ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash, role_id = EXCLUDED.role_id, active = TRUE`,
       [username, `Usuario QA ${role}`, hash, role],
     );
+    // RBAC: sin asignación de alcance no hay acceso operativo. El administrador de pruebas conserva además la operación
+    // (perfil Coordinador adicional), como los administradores existentes tras la migración 016.
+    await pool.query(
+      `INSERT INTO user_scopes (user_id, scope_type) SELECT id, 'INSTITUCION' FROM users WHERE username = $1
+        AND NOT EXISTS (SELECT 1 FROM user_scopes s WHERE s.user_id = users.id)`, [username]);
+    if (role === 'ADMINISTRADOR') {
+      await pool.query(
+        `INSERT INTO user_roles (user_id, role_id) SELECT u.id, r.id FROM users u, roles r
+          WHERE u.username = $1 AND r.code = 'COORDINADOR' ON CONFLICT DO NOTHING`, [username]);
+    }
   }
 }
 

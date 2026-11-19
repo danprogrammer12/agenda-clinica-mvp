@@ -12,6 +12,7 @@ import { CHANNELS, channelConfigured } from './providers.js';
 import { enqueueManual } from './queue.service.js';
 import { getSettings, updateSettings } from './settings.service.js';
 import { usedVariables } from './templates.js';
+import { communicationScopeCondition, scopeCondition } from '../security/scope.js';
 
 /**
  * Centro de comunicaciones (panel): historial, envío manual con plantillas, reintentos, plantillas y ajustes.
@@ -24,6 +25,7 @@ router.use(requireAuth);
 const read = requirePermission('communications:read');
 const send = requirePermission('communications:send');
 const manage = requirePermission('communications:manage');
+const manageSettings = requirePermission('communications:manage', 'settings:manage');
 
 const STATUSES = ['PENDIENTE', 'PROCESANDO', 'REINTENTO', 'ENVIADO', 'ENTREGADO', 'FALLIDO', 'OMITIDO', 'SIN_CANAL'];
 const channelEnum = z.enum(CHANNELS);
@@ -68,6 +70,7 @@ router.get('/', read, asyncHandler(async (req, res) => {
     params.push(`%${f.q}%`);
     where.push(`(a.code ILIKE $${params.length} OR p.full_name ILIKE $${params.length} OR p.document_number ILIKE $${params.length})`);
   }
+  where.push(communicationScopeCondition(req.accessContext.scope, 'c', (v) => { params.push(v); return `$${params.length}`; }));
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const { rows } = await query(
     `SELECT c.id, c.channel, c.kind, c.event_type AS "eventType", c.status, c.recipient, c.attempts, c.max_attempts AS "maxAttempts",
@@ -82,8 +85,11 @@ router.get('/', read, asyncHandler(async (req, res) => {
       ORDER BY c.created_at DESC, c.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, f.pageSize, (f.page - 1) * f.pageSize],
   );
+  const countParams = [];
+  const countScope = communicationScopeCondition(req.accessContext.scope, 'c', (v) => { countParams.push(v); return `$${countParams.length}`; });
   const { rows: counts } = await query(
-    "SELECT status, count(*)::int AS n FROM communications WHERE created_at > now() - interval '7 days' GROUP BY status",
+    `SELECT c.status, count(*)::int AS n FROM communications c WHERE c.created_at > now() - interval '7 days' AND ${countScope} GROUP BY c.status`,
+    countParams,
   );
   res.json({
     items: rows.map(({ total: _t, recipient, ...r }) => ({ ...r, recipient: maskRecipient(recipient) })),
@@ -163,7 +169,7 @@ router.patch('/templates/:id', manage, asyncHandler(async (req, res) => {
   res.json(result);
 }));
 
-router.get('/settings', read, asyncHandler(async (_req, res) => {
+router.get('/settings', requirePermission('communications:read', 'settings:read'), asyncHandler(async (_req, res) => {
   res.json({
     settings: await getSettings(),
     // «Configurado» = hay credenciales cargadas. NO significa que la conexión se haya probado (ver docs/INTEGRACIONES.md).
@@ -172,7 +178,7 @@ router.get('/settings', read, asyncHandler(async (_req, res) => {
   });
 }));
 
-router.put('/settings', manage, asyncHandler(async (req, res) => {
+router.put('/settings', manageSettings, asyncHandler(async (req, res) => {
   const body = parse(z.object({
     reminder_hours: z.array(z.number()).optional(),
     auto_channels: z.array(z.string()).optional(),
@@ -199,6 +205,11 @@ router.post('/', send, asyncHandler(async (req, res) => {
   if (key && !IDEMPOTENCY_KEY.test(key)) throw new HttpError(400, 'Idempotency-Key inválida');
   try {
     const created = await withTransaction(async (db) => {
+      // El identificador de la solicitud lo envía el cliente: se comprueba que esté dentro del alcance del usuario.
+      const sendParams = [body.appointmentId];
+      const sendScope = scopeCondition(req.accessContext.scope, { site: 'a.site_id', professional: 'a.professional_id' }, (v) => { sendParams.push(v); return `$${sendParams.length}`; });
+      const { rows: visible } = await db.query(`SELECT 1 FROM appointments a WHERE a.id = $1 AND ${sendScope}`, sendParams);
+      if (!visible[0]) throw notFound('Solicitud no encontrada');
       const row = await enqueueManual(db, { ...body, key: key ?? crypto.randomUUID(), userId: req.user.id });
       if (row && !row.replayed) {
         await audit(req, {
@@ -224,6 +235,8 @@ router.post('/', send, asyncHandler(async (req, res) => {
 
 router.get('/:id', read, asyncHandler(async (req, res) => {
   const { id } = parse(z.object({ id: queryId }), req.params);
+  const detailParams = [id];
+  const detailScope = communicationScopeCondition(req.accessContext.scope, 'c', (v) => { detailParams.push(v); return `$${detailParams.length}`; });
   const { rows: [c] } = await query(
     `SELECT c.id, c.channel, c.kind, c.event_type AS "eventType", c.status, c.recipient, c.template_code AS "templateCode",
             c.template_version AS "templateVersion", c.subject, c.body, c.provider, c.provider_message_id AS "providerMessageId",
@@ -236,8 +249,8 @@ router.get('/:id', read, asyncHandler(async (req, res) => {
        LEFT JOIN appointments a ON a.id = c.appointment_id
        LEFT JOIN patients p ON p.id = c.patient_id
        LEFT JOIN users u ON u.id = c.created_by
-      WHERE c.id = $1`,
-    [id],
+      WHERE c.id = $1 AND ${detailScope}`,
+    detailParams,
   );
   if (!c) throw notFound('Comunicación no encontrada');
   const { rows: events } = await query(
@@ -253,7 +266,9 @@ router.get('/:id', read, asyncHandler(async (req, res) => {
 router.post('/:id/retry', send, asyncHandler(async (req, res) => {
   const { id } = parse(z.object({ id: queryId }), req.params);
   const row = await withTransaction(async (db) => {
-    const { rows: [c] } = await db.query('SELECT id, status, channel, last_error FROM communications WHERE id = $1 FOR UPDATE', [id]);
+    const retryParams = [id];
+    const retryScope = communicationScopeCondition(req.accessContext.scope, 'c', (v) => { retryParams.push(v); return `$${retryParams.length}`; });
+    const { rows: [c] } = await db.query(`SELECT c.id, c.status, c.channel, c.last_error FROM communications c WHERE c.id = $1 AND ${retryScope} FOR UPDATE OF c`, retryParams);
     if (!c) throw notFound('Comunicación no encontrada');
     if (!['FALLIDO', 'SIN_CANAL'].includes(c.status)) throw conflict('Solo se pueden reintentar mensajes fallidos o sin canal');
     if (!channelConfigured(c.channel)) throw conflict('El canal no está configurado: no hay credenciales cargadas');

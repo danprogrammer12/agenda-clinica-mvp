@@ -2,6 +2,7 @@ import { config } from '../../config.js';
 import { query } from '../../db/pool.js';
 import { notificationChannelStatus } from '../integrations/notifications.service.js';
 import { FINAL_SQL } from '../appointments/status.js';
+import { scopedAppointmentsSql } from '../security/scope.js';
 
 /**
  * Agente de gestión de citas — apoyo al personal administrativo.
@@ -16,7 +17,7 @@ import { FINAL_SQL } from '../appointments/status.js';
  */
 const ITEM = `a.id, a.code, a.status, a.start_at AS "startAt", a.created_at AS "createdAt",
               pa.full_name AS "patientName", sp.name AS "specialtyName", pr.full_name AS "professionalName"`;
-const FROM = `FROM appointments a
+const FROM = `FROM __APPTS__ a
               JOIN patients pa ON pa.id = a.patient_id
               JOIN specialties sp ON sp.id = a.specialty_id
               JOIN professionals pr ON pr.id = a.professional_id
@@ -140,10 +141,11 @@ const RULES = [
   },
 ];
 
-export async function operationalSummary() {
+export async function operationalSummary(scope = null) {
+  const apptsSql = scopedAppointmentsSql(scope);
   const findings = [];
   for (const rule of RULES) {
-    const { rows } = await query(rule.sql, rule.params?.() ?? []);
+    const { rows } = await query(rule.sql.replaceAll("__APPTS__", apptsSql), rule.params?.() ?? []);
     if (rows.length) {
       findings.push({
         key: rule.key, severity: rule.severity, title: rule.title(rows.length), suggestion: rule.suggestion, items: rows,

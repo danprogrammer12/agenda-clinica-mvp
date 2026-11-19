@@ -60,7 +60,7 @@ test('sin appointments:read: la conversación se abre pero no hay solicitud vinc
   assert.deepEqual(withPerm.requests.map((r) => r.code), [a.code]);
 
   // Un rol que puede leer conversaciones pero NO solicitudes (se asigna temporalmente al usuario de consulta).
-  const { rows: [{ id: roleId }] } = await ownerPool().query("INSERT INTO roles (code, name) VALUES ('QA_SOLO_CONVERSACIONES', 'QA solo conversaciones') RETURNING id");
+  const { rows: [{ id: roleId }] } = await ownerPool().query("INSERT INTO roles (code, name, institution_id, is_system) VALUES ('QA_SOLO_CONVERSACIONES', 'QA solo conversaciones', (SELECT id FROM institutions WHERE key = 'principal'), FALSE) RETURNING id");
   await ownerPool().query("INSERT INTO role_permissions (role_id, permission_id) SELECT $1, id FROM permissions WHERE code = 'conversations:read'", [roleId]);
   const { rows: [{ role_id: originalRole }] } = await ownerPool().query("SELECT role_id FROM users WHERE username = 'qa_consulta'");
   await ownerPool().query("UPDATE users SET role_id = $1 WHERE username = 'qa_consulta'", [roleId]);
@@ -91,6 +91,10 @@ test('Profesional: por defecto no entra a conversaciones; con el permiso solo ve
   await ownerPool().query("INSERT INTO role_permissions (role_id, permission_id) SELECT $1, id FROM permissions WHERE code = 'conversations:read' ON CONFLICT DO NOTHING", [roleId]);
   try {
     await ownerPool().query("UPDATE users SET professional_id = $1 WHERE id = $2", [fx.professional.id, prev.id]);
+    // Alcance RBAC: la conversación no está vinculada a un paciente de su agenda ni asignada a él, así que para el Profesional
+    // (alcance limitado a su agenda) no existe. Con la conversación asignada sí la abre, y las solicitudes siguen limitadas a su agenda.
+    assert.equal((await api(`/staff/conversations/${convId}`, { cookie: profesional })).status, 404, 'fuera de su alcance: 404');
+    await ownerPool().query('UPDATE conversations SET assigned_to = $1 WHERE id = $2', [prev.id, convId]);
     const detail = expect(await api(`/staff/conversations/${convId}`, { cookie: profesional }), 200);
     assert.deepEqual(detail.requests.map((r) => r.code), [mine.code], 'solo la solicitud de su agenda');
     assert.equal((await api(`/staff/appointments/${mine.id}`, { cookie: profesional })).status, 200);
@@ -101,6 +105,7 @@ test('Profesional: por defecto no entra a conversaciones; con el permiso solo ve
     assert.deepEqual(expect(await api(`/staff/conversations/${convId}`, { cookie: profesional }), 200).requests, []);
   } finally {
     await ownerPool().query('UPDATE users SET professional_id = $1 WHERE id = $2', [prev.professional_id, prev.id]);
+    await ownerPool().query('UPDATE conversations SET assigned_to = NULL WHERE id = $1', [convId]);
     await ownerPool().query("DELETE FROM role_permissions WHERE role_id = $1 AND permission_id = (SELECT id FROM permissions WHERE code = 'conversations:read')", [roleId]);
   }
   assert.equal((await api(`/staff/conversations/${convId}`, { cookie: profesional })).status, 403);

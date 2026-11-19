@@ -1132,3 +1132,32 @@ fieldset.plain legend { font-weight: 700; padding: 0; margin-bottom: .3rem; colo
 .notice-preview .message-text { margin: .5rem 0 0; }
 
 .reschedule-notice .phone-status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: 0 0 .75rem; }
+
+/* ---------- Usuarios, perfiles, permisos y asignaciones (RBAC) ---------- */
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem 1rem; flex-wrap: wrap; margin: 0 0 1rem; }
+.toolbar input[type="search"] { flex: 1 1 260px; max-width: 420px; }
+.toolbar > .small { flex: 1 1 320px; }
+.chip-primary { background: var(--blue-800); color: #fff; }
+.chip-warn { background: var(--orange-100); color: var(--orange-800); }
+td .chip, .perm-groups .chip, .profile-card .chip { display: inline-block; margin: 0 .25rem .25rem 0; cursor: default; }
+.scope-editor { border: 1px solid var(--border); border-radius: var(--r-md); padding: .75rem 1rem 1rem; margin: 0 0 1rem; background: var(--surface-2); min-width: 0; }
+.scope-editor legend { font-weight: 700; font-size: .9rem; color: var(--ink); padding: 0 .4rem; }
+.scope-editor .check.disabled { color: var(--muted); }
+.scope-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .5rem 1.5rem; margin-top: .5rem; }
+.scope-grid > div { min-width: 0; }
+.profile-pick { padding: .35rem 0; border-top: 1px solid var(--border); }
+.profile-pick:first-of-type { border-top: 0; }
+.profile-pick .check { display: inline-flex; margin: 0 .6rem 0 0; }
+.profile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 1rem; align-items: start; }
+.profile-card { display: flex; flex-direction: column; gap: .5rem; }
+.profile-card.inactive { opacity: .7; }
+.profile-card header { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; flex-wrap: wrap; }
+.profile-card h2 { margin: 0; font-size: 1.05rem; }
+.profile-card .badge { margin-left: .25rem; }
+.perm-groups { display: grid; gap: .4rem; }
+.perm-groups > div > div { margin-top: .15rem; }
+.perm-groups .mono { font-size: .72rem; }
+@media (max-width: 640px) {
+  .toolbar { align-items: stretch; }
+  .toolbar input[type="search"] { max-width: none; }
+}

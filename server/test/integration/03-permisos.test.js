@@ -54,13 +54,13 @@ test('matriz de permisos por rol', async () => {
     ['GET', '/staff/calendar?from=2030-01-01&to=2030-01-02', null, { admin: 200, coordinador: 200, recepcion: 200, profesional: 200, consulta: 200 }],
     ['GET', '/staff/assistant/summary', null, { admin: 200, coordinador: 200, recepcion: 200, profesional: 403, consulta: 200 }],
     ['GET', '/staff/patients', null, { admin: 200, coordinador: 200, recepcion: 200, profesional: 403, consulta: 403 }],
-    ['GET', '/staff/catalog/services', null, { admin: 200, coordinador: 200, recepcion: 403, profesional: 403, consulta: 403 }],
+    ['GET', '/staff/catalog/services', null, { admin: 200, coordinador: 200, recepcion: 200, profesional: 403, consulta: 200 }], // catalog:read: lectura del catálogo para quien opera
     ['POST', '/staff/catalog/services', { name: 'x' }, { admin: 400, coordinador: 400, recepcion: 403, profesional: 403, consulta: 403 }],
     ['POST', '/staff/catalog/exceptions', {}, { admin: 400, coordinador: 400, recepcion: 403, profesional: 403, consulta: 403 }],
     ['POST', `/staff/catalog/professionals/${fx.professional.id}/schedules`, {}, { coordinador: 400, recepcion: 403, consulta: 403 }],
     ['GET', '/admin/users', null, { admin: 200, coordinador: 403, recepcion: 403, profesional: 403, consulta: 403 }],
     ['POST', '/admin/users', {}, { admin: 400, coordinador: 403, recepcion: 403 }],
-    ['GET', '/admin/audit-logs', null, { admin: 200, coordinador: 200, recepcion: 403, profesional: 403, consulta: 403 }],
+    ['GET', '/admin/audit-logs', null, { admin: 200, coordinador: 200, recepcion: 403, profesional: 403, consulta: 200 }], // el Auditor lee la auditoría operativa
     // 404 = tiene permiso y pasa al manejador (la solicitud 0 no existe); 403 = sin permiso.
     ['POST', '/staff/appointments/999999999/confirm', {}, { admin: 404, recepcion: 404, profesional: 403, consulta: 403 }],
     ['POST', '/staff/appointments/999999999/cancel', { reason: 'Motivo de prueba' }, { coordinador: 404, profesional: 403, consulta: 403 }],
@@ -118,7 +118,7 @@ test('un profesional solo ve y atiende su propia agenda', async () => {
 test('los accesos denegados y los inicios de sesión quedan en la bitácora', async () => {
   expect(await get('/admin/users', 'recepcion'), 403);
   const denied = expect(await get('/admin/audit-logs?result=DENEGADO&q=qa_recepcion', 'admin'), 200);
-  assert.ok(denied.items.some((l) => l.action === 'ACCESO_DENEGADO' && l.detail?.permission === 'users:manage'));
+  assert.ok(denied.items.some((l) => l.action === 'ACCESO_DENEGADO' && l.detail?.permission === 'users:read'));
 
   assert.equal((await api('/auth/login', { method: 'POST', body: { username: ROLES.recepcion[0], password: 'incorrecta' } })).status, 401);
   assert.equal((await api('/auth/login', { method: 'POST', body: { username: 'no_existe', password: PASSWORD } })).status, 401);
@@ -148,7 +148,7 @@ test('administración de usuarios: roles válidos, vínculo de profesional y des
 
   // Un administrador no puede quitarse a sí mismo el acceso.
   const me = expect(await get('/auth/me', 'admin'), 200).user;
-  expect(await send('PATCH', `/admin/users/${me.id}`, 'admin', { active: false }), 400);
+  expect(await send('PATCH', `/admin/users/${me.id}`, 'admin', { active: false }), 403);
   // La sesión no expone el hash de la contraseña.
   assert.equal(me.password_hash, undefined);
 });

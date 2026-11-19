@@ -49,7 +49,7 @@ export default function Dashboard() {
           <p className="muted">{user.full_name} · {fmtPlainDate(data.today, LONG_DATE)}</p>
         </div>
         <div className="row-actions">
-          {can('appointments:manage') && <Link className="btn" to={`${BASE}/solicitudes/nueva`}>Nueva cita</Link>}
+          {can('appointments:create') && <Link className="btn" to={`${BASE}/solicitudes/nueva`}>Nueva cita</Link>}
           <Link className="btn btn-ghost" to={`${BASE}/calendario`}>Ver calendario</Link>
         </div>
       </div>

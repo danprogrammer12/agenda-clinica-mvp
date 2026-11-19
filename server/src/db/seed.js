@@ -140,6 +140,17 @@ async function main() {
         [u.username, u.fullName, await bcrypt.hash(u.password, 12), u.role, u.professional === undefined ? null : profs[u.professional].id],
       );
       userIds[u.username] = rows[0].id;
+      // RBAC: sin asignación de alcance no hay acceso operativo. El profesional queda en su agenda; los demás, en toda la institución.
+      if (u.professional === undefined) {
+        await db.query("INSERT INTO user_scopes (user_id, scope_type) VALUES ($1, 'INSTITUCION')", [rows[0].id]);
+      } else {
+        await db.query("INSERT INTO user_scopes (user_id, scope_type, professional_id) VALUES ($1, 'AGENDA', $2)", [rows[0].id, profs[u.professional].id]);
+      }
+      // El administrador de demostración conserva la operación con un perfil Coordinador ADICIONAL (como los administradores
+      // existentes tras la migración 016). Con solo «Administrador institucional» no ve solicitudes ni pacientes.
+      if (u.role === 'ADMINISTRADOR') {
+        await db.query("INSERT INTO user_roles (user_id, role_id) SELECT $1, id FROM roles WHERE code = 'COORDINADOR'", [rows[0].id]);
+      }
     }
     const staff = [userIds.admision01, userIds.admision02];
     // El TRUNCATE de usuarios también quitó al usuario de sistema del agente (migración 007): se vuelve a crear, inactivo.

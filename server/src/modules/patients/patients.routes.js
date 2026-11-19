@@ -6,6 +6,7 @@ import { asyncHandler, badRequest, notFound, parse } from '../../lib/errors.js';
 import { requireAuth, requirePermission } from '../../middleware/auth.js';
 import { audit } from '../audit/audit.service.js';
 import { findPatient, listAppointments } from '../appointments/appointments.service.js';
+import { patientScopeCondition } from '../security/scope.js';
 import { documentNumber, documentType, patientIdentityFields, queryId } from '../appointments/schemas.js';
 
 // Gestión de pacientes (/api/staff/patients). Solo identificación y contacto: sin datos clínicos.
@@ -15,9 +16,17 @@ router.use(requireAuth);
 
 const idParam = z.object({ id: queryId });
 
+/** Un paciente fuera del alcance del usuario responde igual que uno inexistente (404). */
+async function assertPatientInScope(req, id) {
+  const params = [id];
+  const cond = patientScopeCondition(req.accessContext.scope, 'p.id', (v) => { params.push(v); return `$${params.length}`; });
+  const { rows } = await query(`SELECT 1 FROM patients p WHERE p.id = $1 AND ${cond}`, params);
+  if (!rows[0]) throw notFound('Paciente no encontrado');
+}
+
 // Búsqueda exacta por documento para prellenar el formulario de nueva cita.
-router.get('/lookup', requirePermission('appointments:manage'), asyncHandler(async (req, res) => {
-  res.json(await findPatient(req, parse(z.object({ documentType, documentNumber }), req.query)));
+router.get('/lookup', requirePermission('patients:read'), asyncHandler(async (req, res) => {
+  res.json(await findPatient(req, parse(z.object({ documentType, documentNumber }), req.query), req.accessContext.scope));
 }));
 
 router.get('/', requirePermission('patients:read'), asyncHandler(async (req, res) => {
@@ -26,6 +35,8 @@ router.get('/', requirePermission('patients:read'), asyncHandler(async (req, res
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(5).max(100).default(20),
   }), req.query);
+  const params = [f.q ? `%${f.q}%` : null, f.pageSize, (f.page - 1) * f.pageSize];
+  const inScope = patientScopeCondition(req.accessContext.scope, 'p.id', (v) => { params.push(v); return `$${params.length}`; });
   const { rows } = await query(
     `SELECT p.id, p.document_type AS "documentType", p.document_number AS "documentNumber", p.full_name AS "fullName",
             p.phone, p.email, p.created_at AS "createdAt",
@@ -33,9 +44,9 @@ router.get('/', requirePermission('patients:read'), asyncHandler(async (req, res
             (SELECT max(a.start_at) FROM appointments a WHERE a.patient_id = p.id) AS "lastAppointmentAt",
             count(*) OVER()::int AS total
        FROM patients p
-      WHERE $1::text IS NULL OR p.full_name ILIKE $1 OR p.document_number ILIKE $1
+      WHERE ($1::text IS NULL OR p.full_name ILIKE $1 OR p.document_number ILIKE $1) AND ${inScope}
       ORDER BY p.full_name, p.id LIMIT $2 OFFSET $3`,
-    [f.q ? `%${f.q}%` : null, f.pageSize, (f.page - 1) * f.pageSize],
+    params,
   );
   // Buscar en el listado de pacientes es un acceso a datos personales: se audita (sin el texto buscado).
   await audit(req, { action: 'LISTAR_PACIENTES', module: 'patients', entity: 'patient', detail: { conFiltro: Boolean(f.q), resultados: rows.length } });
@@ -44,6 +55,7 @@ router.get('/', requirePermission('patients:read'), asyncHandler(async (req, res
 
 router.get('/:id', requirePermission('patients:read'), asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
+  await assertPatientInScope(req, id);
   const { rows } = await query(
     `SELECT id, document_type AS "documentType", document_number AS "documentNumber", full_name AS "fullName",
             first_names AS "firstNames", last_names AS "lastNames", phone, email,
@@ -54,7 +66,7 @@ router.get('/:id', requirePermission('patients:read'), asyncHandler(async (req, 
   );
   if (!rows[0]) throw notFound('Paciente no encontrado');
   const [appointments, consents] = await Promise.all([
-    listAppointments({ patientId: id, sort: 'created', page: 1, pageSize: 100 }),
+    listAppointments({ patientId: id, sort: 'created', page: 1, pageSize: 100 }, req.accessContext),
     query(
       `SELECT c.consent_type AS "consentType", c.granted, c.text_version AS "textVersion", c.channel,
               (c.phone_verification_id IS NOT NULL) AS "phoneVerified",
@@ -71,11 +83,12 @@ router.get('/:id', requirePermission('patients:read'), asyncHandler(async (req, 
 
 // Solo se pueden corregir nombres y datos de contacto. El documento identifica al paciente:
 // no se edita desde aquí (un cambio de documento requiere un proceso de verificación aparte).
-router.patch('/:id', requirePermission('patients:manage'), asyncHandler(async (req, res) => {
+router.patch('/:id', requirePermission('patients:update'), asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const body = parse(z.object(patientIdentityFields).partial(), req.body);
   const changed = Object.keys(body);
   if (!changed.length) throw badRequest('Nada que actualizar');
+  await assertPatientInScope(req, id);
 
   await withTransaction(async (db) => {
     const { rows } = await db.query('SELECT first_names, last_names, full_name FROM patients WHERE id = $1 FOR UPDATE', [id]);
@@ -120,6 +133,7 @@ router.post('/:id/consents', requirePermission('consents:manage'), asyncHandler(
   }), req.body);
 
   const record = await withTransaction(async (db) => {
+    await assertPatientInScope(req, id);
     const { rows: [p] } = await db.query('SELECT id FROM patients WHERE id = $1 FOR UPDATE', [id]);
     if (!p) throw notFound('Paciente no encontrado');
     if (body.appointmentId) {

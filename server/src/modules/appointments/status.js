@@ -61,15 +61,15 @@ export const TRANSITIONS = Object.freeze({
 
 /** Permiso que exige cada acción. */
 export const ACTION_PERMISSION = Object.freeze({
-  TOMAR: 'appointments:manage',
-  SOLICITAR_INFO: 'appointments:manage',
-  CONFIRMAR: 'appointments:manage',
-  RECHAZAR: 'appointments:manage',
-  REPROGRAMAR: 'appointments:manage',
-  CANCELAR: 'appointments:manage',
-  REGISTRAR_SALUDSYSTEM12: 'appointments:manage',
+  TOMAR: 'appointments:update',
+  SOLICITAR_INFO: 'appointments:update',
+  CONFIRMAR: 'appointments:confirm',
+  RECHAZAR: 'appointments:update',
+  REPROGRAMAR: 'appointments:reschedule',
+  CANCELAR: 'appointments:cancel',
+  REGISTRAR_SALUDSYSTEM12: 'appointments:update',
   ATENDER: 'appointments:attend',
-  MARCAR_NO_ASISTIO: 'appointments:attend',
+  MARCAR_NO_ASISTIO: 'appointments:mark_absent',
 });
 
 export function allowedActions(status) {

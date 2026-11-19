@@ -25,7 +25,8 @@ test('el rol de la API no puede cambiar el esquema, la matriz de permisos ni bor
   await denied(pool.query('ALTER TABLE patients ADD COLUMN x int'));
   await denied(pool.query('DROP TABLE rate_limits'));
   await denied(pool.query("INSERT INTO permissions (code, description) VALUES ('todo:poder', 'x')"));
-  await denied(pool.query("UPDATE role_permissions SET role_id = role_id"));
+  // Los perfiles del sistema los defiende además un trigger de la base: ni el rol de la API puede alterar su matriz.
+  await assert.rejects(pool.query('UPDATE role_permissions SET role_id = role_id'), /no se modifican desde la API/);
   await denied(pool.query('DELETE FROM patients WHERE id = -1'));
   await denied(pool.query('TRUNCATE audit_logs'));
   await denied(pool.query("ALTER ROLE salutis_app BYPASSRLS"));

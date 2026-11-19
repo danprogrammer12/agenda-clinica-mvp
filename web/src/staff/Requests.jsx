@@ -43,7 +43,7 @@ export default function Requests() {
     <div>
       <div className="page-head">
         <h1>Solicitudes y citas</h1>
-        {can('appointments:manage') && <Link className="btn" to="/admisiones/solicitudes/nueva">Nueva cita</Link>}
+        {can('appointments:create') && <Link className="btn" to="/admisiones/solicitudes/nueva">Nueva cita</Link>}
       </div>
 
       <form className="filters" onSubmit={(e) => { e.preventDefault(); update({ q }); }}>

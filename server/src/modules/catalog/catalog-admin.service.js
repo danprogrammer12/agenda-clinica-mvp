@@ -25,6 +25,27 @@ async function uniqueCode(db, table, name) {
   throw conflict('No se pudo generar un código único: cambie el nombre');
 }
 
+// ---- Alcance: todo lo del catálogo pertenece a una institución, y un usuario de alcance limitado solo toca sus sedes/agendas.
+// Lo que queda fuera responde 404 (igual que inexistente). Los identificadores del cliente nunca definen la institución.
+
+const instOf = (req) => req.user.institution_id;
+const fullScope = (req) => req.accessContext?.scope?.full === true;
+
+async function assertSite(db, req, siteId, msg = 'Sede no encontrada') {
+  const { rows } = await db.query('SELECT 1 FROM sites WHERE id = $1 AND institution_id = $2', [siteId, instOf(req)]);
+  if (!rows[0] || (!fullScope(req) && !req.accessContext.scope.siteIds.includes(Number(siteId)))) throw notFound(msg);
+}
+
+async function assertProfessional(db, req, professionalId, msg = 'Profesional no encontrado') {
+  const { rows } = await db.query(
+    `SELECT p.id, EXISTS (SELECT 1 FROM professional_sites ps WHERE ps.professional_id = p.id AND ps.site_id = ANY($3::int[])) AS "inSite"
+       FROM professionals p WHERE p.id = $1 AND p.institution_id = $2`,
+    [professionalId, instOf(req), req.accessContext?.scope?.siteIds ?? []],
+  );
+  const scope = req.accessContext.scope;
+  if (!rows[0] || (!scope.full && !rows[0].inSite && !scope.professionalIds.includes(Number(professionalId)))) throw notFound(msg);
+}
+
 function setClause(fields, startAt = 2) {
   const entries = Object.entries(fields).filter(([, v]) => v !== undefined);
   return {
@@ -36,14 +57,15 @@ function setClause(fields, startAt = 2) {
 
 // ---------------------------------------------------------------- servicios
 
-export async function listServices() {
+export async function listServices(req) {
   const { rows } = await query(
     `SELECT sp.id, sp.code, sp.name, sp.description, sp.slot_minutes AS "slotMinutes",
             sp.interval_minutes AS "intervalMinutes", sp.requires_reason AS "requiresReason", sp.active,
             (SELECT count(*)::int FROM professional_services ps
                JOIN professionals p ON p.id = ps.professional_id AND p.active
               WHERE ps.specialty_id = sp.id) AS "professionalCount"
-       FROM specialties sp ORDER BY sp.active DESC, sp.name`,
+       FROM specialties sp WHERE sp.institution_id = $1 ORDER BY sp.active DESC, sp.name`,
+    [instOf(req)],
   );
   return rows;
 }
@@ -52,10 +74,10 @@ export async function createService(req, body) {
   return withTransaction(async (db) => {
     const code = await uniqueCode(db, 'specialties', body.name);
     const { rows } = await db.query(
-      `INSERT INTO specialties (code, name, description, slot_minutes, interval_minutes, requires_reason, active)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      `INSERT INTO specialties (code, name, description, slot_minutes, interval_minutes, requires_reason, active, institution_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
       [code, body.name, body.description ?? null, body.slotMinutes, body.intervalMinutes ?? null,
-        body.requiresReason ?? false, body.active ?? true],
+        body.requiresReason ?? false, body.active ?? true, instOf(req)],
     );
     await audit(req, { action: 'CREAR_SERVICIO', module: 'catalog', entity: 'service', entityId: rows[0].id, detail: { nombre: body.name } }, db);
     return { id: rows[0].id };
@@ -69,7 +91,8 @@ export async function updateService(req, id, body) {
   });
   if (set.empty) throw badRequest('Nada que actualizar');
   const { rows } = await query(
-    `UPDATE specialties SET ${set.sql}, updated_at = now() WHERE id = $1 RETURNING id`, [id, ...set.values],
+    `UPDATE specialties SET ${set.sql}, updated_at = now() WHERE id = $1 AND institution_id = $${set.values.length + 2} RETURNING id`,
+    [id, ...set.values, instOf(req)],
   );
   if (!rows[0]) throw notFound('Servicio no encontrado');
   await audit(req, { action: 'ACTUALIZAR_SERVICIO', module: 'catalog', entity: 'service', entityId: id, detail: body });
@@ -78,7 +101,8 @@ export async function updateService(req, id, body) {
 
 // ---------------------------------------------------------------- sedes
 
-export async function listSites() {
+export async function listSites(req) {
+  const scope = req.accessContext.scope;
   const { rows } = await query(
     `SELECT si.id, si.code, si.name, si.address, si.city, si.phone, si.email, si.active,
             COALESCE((SELECT json_agg(json_build_object('id', h.id, 'weekday', h.weekday,
@@ -89,7 +113,8 @@ export async function listSites() {
             (SELECT count(*)::int FROM professional_sites pt
                JOIN professionals p ON p.id = pt.professional_id AND p.active
               WHERE pt.site_id = si.id) AS "professionalCount"
-       FROM sites si ORDER BY si.active DESC, si.name`,
+       FROM sites si WHERE si.institution_id = $1 AND ($2::boolean OR si.id = ANY($3::int[])) ORDER BY si.active DESC, si.name`,
+    [instOf(req), scope.full, scope.siteIds],
   );
   return rows;
 }
@@ -98,9 +123,9 @@ export async function createSite(req, body) {
   return withTransaction(async (db) => {
     const code = await uniqueCode(db, 'sites', body.name);
     const { rows } = await db.query(
-      `INSERT INTO sites (code, name, address, city, phone, email, active)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-      [code, body.name, body.address ?? null, body.city ?? null, body.phone ?? null, body.email ?? null, body.active ?? true],
+      `INSERT INTO sites (code, name, address, city, phone, email, active, institution_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+      [code, body.name, body.address ?? null, body.city ?? null, body.phone ?? null, body.email ?? null, body.active ?? true, instOf(req)],
     );
     await audit(req, { action: 'CREAR_SEDE', module: 'catalog', entity: 'site', entityId: rows[0].id, detail: { nombre: body.name } }, db);
     return { id: rows[0].id };
@@ -112,6 +137,7 @@ export async function updateSite(req, id, body) {
     name: body.name, address: body.address, city: body.city, phone: body.phone, email: body.email, active: body.active,
   });
   if (set.empty) throw badRequest('Nada que actualizar');
+  await assertSite({ query }, req, id);
   const { rows } = await query(`UPDATE sites SET ${set.sql}, updated_at = now() WHERE id = $1 RETURNING id`, [id, ...set.values]);
   if (!rows[0]) throw notFound('Sede no encontrada');
   await audit(req, { action: 'ACTUALIZAR_SEDE', module: 'catalog', entity: 'site', entityId: id, detail: body });
@@ -129,6 +155,7 @@ export async function setSiteHours(req, id, hours) {
     byDay.set(h.weekday, [...day, block]);
   }
   await withTransaction(async (db) => {
+    await assertSite(db, req, id);
     const { rows } = await db.query('SELECT id FROM sites WHERE id = $1 FOR UPDATE', [id]);
     if (!rows[0]) throw notFound('Sede no encontrada');
     await db.query('DELETE FROM site_hours WHERE site_id = $1', [id]);
@@ -142,7 +169,8 @@ export async function setSiteHours(req, id, hours) {
 
 // ---------------------------------------------------------------- profesionales
 
-export async function listProfessionals() {
+export async function listProfessionals(req) {
+  const scope = req.accessContext.scope;
   const { rows } = await query(
     `SELECT p.id, p.full_name AS "fullName", p.active,
             COALESCE((SELECT array_agg(ps.specialty_id ORDER BY ps.specialty_id)
@@ -154,12 +182,25 @@ export async function listProfessionals() {
                                                         'end', to_char(s.end_time, 'HH24:MI'))
                                ORDER BY s.weekday, s.start_time)
                         FROM schedules s WHERE s.professional_id = p.id), '[]') AS schedules
-       FROM professionals p ORDER BY p.active DESC, p.full_name`,
+       FROM professionals p
+      WHERE p.institution_id = $1
+        AND ($2::boolean OR p.id = ANY($4::int[])
+             OR EXISTS (SELECT 1 FROM professional_sites x WHERE x.professional_id = p.id AND x.site_id = ANY($3::int[])))
+      ORDER BY p.active DESC, p.full_name`,
+    [instOf(req), scope.full, scope.siteIds, scope.professionalIds],
   );
   return rows;
 }
 
-async function replaceAssociations(db, professionalId, { serviceIds, siteIds }) {
+async function replaceAssociations(db, req, professionalId, { serviceIds, siteIds }) {
+  // Servicios y sedes que envía el cliente: deben ser de la institución del usuario (y, las sedes, de su alcance).
+  for (const sid of new Set(serviceIds ?? [])) {
+    const { rows } = await db.query('SELECT 1 FROM specialties WHERE id = $1 AND institution_id = $2', [sid, instOf(req)]);
+    if (!rows[0]) throw badRequest('El servicio o la sede indicados no existen');
+  }
+  for (const sid of new Set(siteIds ?? [])) {
+    try { await assertSite(db, req, sid); } catch { throw badRequest('El servicio o la sede indicados no existen'); }
+  }
   if (serviceIds) {
     await db.query('DELETE FROM professional_services WHERE professional_id = $1', [professionalId]);
     for (const sid of new Set(serviceIds)) {
@@ -186,9 +227,9 @@ export async function createProfessional(req, body) {
   try {
     return await withTransaction(async (db) => {
       const { rows } = await db.query(
-        'INSERT INTO professionals (full_name, active) VALUES ($1,$2) RETURNING id', [body.fullName, body.active ?? true],
+        'INSERT INTO professionals (full_name, active, institution_id) VALUES ($1,$2,$3) RETURNING id', [body.fullName, body.active ?? true, instOf(req)],
       );
-      await replaceAssociations(db, rows[0].id, { serviceIds: body.serviceIds ?? [], siteIds: body.siteIds ?? [] });
+      await replaceAssociations(db, req, rows[0].id, { serviceIds: body.serviceIds ?? [], siteIds: body.siteIds ?? [] });
       await audit(req, { action: 'CREAR_PROFESIONAL', module: 'catalog', entity: 'professional', entityId: rows[0].id, detail: { nombre: body.fullName } }, db);
       return { id: rows[0].id };
     });
@@ -200,13 +241,14 @@ export async function createProfessional(req, body) {
 export async function updateProfessional(req, id, body) {
   try {
     await withTransaction(async (db) => {
+      await assertProfessional(db, req, id);
       const { rows } = await db.query('SELECT id FROM professionals WHERE id = $1 FOR UPDATE', [id]);
       if (!rows[0]) throw notFound('Profesional no encontrado');
       const set = setClause({ full_name: body.fullName, active: body.active });
       if (!set.empty) {
         await db.query(`UPDATE professionals SET ${set.sql}, updated_at = now() WHERE id = $1`, [id, ...set.values]);
       }
-      await replaceAssociations(db, id, body);
+      await replaceAssociations(db, req, id, body);
       await audit(req, { action: 'ACTUALIZAR_PROFESIONAL', module: 'catalog', entity: 'professional', entityId: id, detail: body }, db);
     });
     return { ok: true };
@@ -230,6 +272,8 @@ export async function addSchedule(req, professionalId, { siteId, weekday, start,
   if (endMin <= startMin) throw badRequest('La hora final debe ser posterior a la inicial');
 
   return withTransaction(async (db) => {
+    await assertProfessional(db, req, professionalId);
+    await assertSite(db, req, siteId, 'La sede indicada no existe');
     const { rows: prof } = await db.query('SELECT id FROM professionals WHERE id = $1 FOR UPDATE', [professionalId]);
     if (!prof[0]) throw notFound('Profesional no encontrado');
     const { rows: link } = await db.query(
@@ -266,6 +310,9 @@ export async function addSchedule(req, professionalId, { siteId, weekday, start,
 }
 
 export async function removeSchedule(req, id) {
+  const { rows: owner } = await query('SELECT professional_id FROM schedules WHERE id = $1', [id]);
+  if (!owner[0]) throw notFound('Horario no encontrado');
+  await assertProfessional({ query }, req, owner[0].professional_id, 'Horario no encontrado');
   const { rows } = await query(
     `DELETE FROM schedules WHERE id = $1
      RETURNING professional_id AS "professionalId", site_id AS "siteId", weekday, ${hhmm('start_time', 'start')}, ${hhmm('end_time', 'end')}`,
@@ -278,7 +325,8 @@ export async function removeSchedule(req, id) {
 
 // ---------------------------------------------------------------- bloqueos, festivos, ausencias, aperturas
 
-export async function listExceptions({ from, to }) {
+export async function listExceptions(req, { from, to }) {
+  const scope = req.accessContext.scope;
   const { rows } = await query(
     `SELECT e.id, e.kind, e.site_id AS "siteId", si.name AS "siteName",
             e.professional_id AS "professionalId", p.full_name AS "professionalName",
@@ -293,8 +341,13 @@ export async function listExceptions({ from, to }) {
        LEFT JOIN professionals p ON p.id = e.professional_id
        LEFT JOIN users u ON u.id = e.created_by
       WHERE e.end_at > $1 AND e.start_at < $2
+        -- Cierres generales (sin sede ni profesional) se muestran a todos; los demás, solo los de la institución del usuario.
+        AND ((e.site_id IS NULL AND e.professional_id IS NULL)
+             OR (($3::boolean OR e.site_id = ANY($4::int[]) OR e.professional_id = ANY($5::int[]))
+                 AND (e.site_id IS NULL OR si.institution_id = $6)
+                 AND (e.professional_id IS NULL OR p.institution_id = $6)))
       ORDER BY e.start_at, e.id`,
-    [from, to],
+    [from, to, scope.full, scope.siteIds, scope.professionalIds, instOf(req)],
   );
   return rows;
 }
@@ -313,6 +366,11 @@ export async function createException(req, body) {
 
   try {
     return await withTransaction(async (db) => {
+      // Sede y profesional vienen del cliente: deben ser de la institución y del alcance del usuario. Un cierre general
+      // (sin sede ni profesional) solo lo crea quien tiene alcance completo.
+      if (body.siteId) await assertSite(db, req, body.siteId, 'La sede indicada no existe');
+      if (body.professionalId) await assertProfessional(db, req, body.professionalId, 'El profesional indicado no existe');
+      if (!body.siteId && !body.professionalId && !fullScope(req)) throw notFound('No tiene alcance para registrar cierres generales');
       if (body.kind === 'APERTURA_EXTRA') {
         await db.query('SELECT id FROM professionals WHERE id = $1 FOR UPDATE', [body.professionalId]);
         const { rows: link } = await db.query(
@@ -350,6 +408,11 @@ export async function createException(req, body) {
 }
 
 export async function removeException(req, id) {
+  const { rows: owner } = await query('SELECT site_id, professional_id FROM agenda_exceptions WHERE id = $1', [id]);
+  if (!owner[0]) throw notFound('Registro no encontrado');
+  if (owner[0].site_id) await assertSite({ query }, req, owner[0].site_id, 'Registro no encontrado');
+  if (owner[0].professional_id) await assertProfessional({ query }, req, owner[0].professional_id, 'Registro no encontrado');
+  if (!owner[0].site_id && !owner[0].professional_id && !fullScope(req)) throw notFound('Registro no encontrado');
   const { rows } = await query('DELETE FROM agenda_exceptions WHERE id = $1 RETURNING kind, start_at, end_at', [id]);
   if (!rows[0]) throw notFound('Registro no encontrado');
   await audit(req, { action: 'ELIMINAR_EXCEPCION_AGENDA', module: 'availability', entity: 'agenda_exception', entityId: id, detail: rows[0] });

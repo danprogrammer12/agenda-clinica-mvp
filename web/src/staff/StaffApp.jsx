@@ -28,20 +28,20 @@ const BASE = '/admisiones';
 const NAV = [
   ['Operación', [
     ['', 'Inicio', 'appointments:read', true],
-    ['/calendario', 'Calendario', 'calendar:read'],
+    ['/calendario', 'Calendario', 'appointments:read'],
     ['/solicitudes', 'Solicitudes y citas', 'appointments:read'],
     ['/pacientes', 'Pacientes', 'patients:read'],
     ['/comunicaciones', 'Comunicaciones', 'communications:read'],
     ['/conversaciones', 'Conversaciones', 'conversations:read'],
   ]],
   ['Configuración', [
-    ['/profesionales', 'Profesionales', 'catalog:manage'],
+    ['/profesionales', 'Profesionales', 'professionals:manage'],
     ['/servicios', 'Servicios', 'catalog:manage'],
     ['/sedes', 'Sedes', 'catalog:manage'],
-    ['/disponibilidad', 'Disponibilidad', 'availability:manage'],
+    ['/disponibilidad', 'Disponibilidad', 'schedules:read'],
   ]],
   ['Administración', [
-    ['/usuarios', 'Usuarios y permisos', 'users:manage'],
+    ['/usuarios', 'Usuarios y permisos', 'users:read'],
     ['/auditoria', 'Auditoría', 'audit:read'],
   ]],
 ];
@@ -88,16 +88,16 @@ export default function StaffApp() {
       <StaffLayout>
         <Routes>
           <Route index element={<Dashboard />} />
-          <Route path="calendario" element={guard('calendar:read', <CalendarPage />)} />
+          <Route path="calendario" element={guard('appointments:read', <CalendarPage />)} />
           <Route path="solicitudes" element={<Requests />} />
-          <Route path="solicitudes/nueva" element={guard('appointments:manage', <NewAppointment />)} />
+          <Route path="solicitudes/nueva" element={guard('appointments:create', <NewAppointment />)} />
           <Route path="solicitudes/:id" element={<RequestDetail />} />
           <Route path="pacientes" element={guard('patients:read', <Patients />)} />
-          <Route path="profesionales" element={guard('catalog:manage', <Professionals />)} />
+          <Route path="profesionales" element={guard('professionals:manage', <Professionals />)} />
           <Route path="servicios" element={guard('catalog:manage', <Services />)} />
           <Route path="sedes" element={guard('catalog:manage', <Sites />)} />
-          <Route path="disponibilidad" element={guard('availability:manage', <Availability />)} />
-          <Route path="usuarios" element={guard('users:manage', <AdminUsers />)} />
+          <Route path="disponibilidad" element={guard('schedules:read', <Availability />)} />
+          <Route path="usuarios" element={guard('users:read', <AdminUsers />)} />
           <Route path="auditoria" element={guard('audit:read', <AuditLog />)} />
           <Route path="comunicaciones" element={guard('communications:read', <Communications />)} />
           <Route path="conversaciones" element={guard('conversations:read', <Conversations />)} />

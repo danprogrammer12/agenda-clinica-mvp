@@ -12,9 +12,11 @@ import * as svc from './catalog-admin.service.js';
 const router = Router();
 router.use(requireAuth);
 
-const read = requirePermission('catalog:manage', 'availability:manage');
+// Lectura: quien ve el catálogo, las agendas o los profesionales. Escritura: un permiso por área.
+const read = requirePermission('catalog:read', 'schedules:read', 'professionals:read');
 const catalog = requirePermission('catalog:manage');
-const availability = requirePermission('availability:manage');
+const professionals = requirePermission('professionals:manage');
+const availability = requirePermission('schedules:manage');
 
 const idParam = z.object({ id: queryId });
 const text = (max) => z.string().trim().max(max);
@@ -32,7 +34,7 @@ const serviceFields = {
   requiresReason: z.boolean().optional(),
   active: z.boolean().optional(),
 };
-router.get('/services', read, asyncHandler(async (_req, res) => res.json(await svc.listServices())));
+router.get('/services', requirePermission('catalog:read'), asyncHandler(async (req, res) => res.json(await svc.listServices(req))));
 router.post('/services', catalog, asyncHandler(async (req, res) => {
   res.status(201).json(await svc.createService(req, parse(z.object(serviceFields), req.body)));
 }));
@@ -50,7 +52,7 @@ const siteFields = {
   email: email.nullable().optional().or(z.literal('').transform(() => null)),
   active: z.boolean().optional(),
 };
-router.get('/sites', read, asyncHandler(async (_req, res) => res.json(await svc.listSites())));
+router.get('/sites', read, asyncHandler(async (req, res) => res.json(await svc.listSites(req))));
 router.post('/sites', catalog, asyncHandler(async (req, res) => {
   res.status(201).json(await svc.createSite(req, parse(z.object(siteFields), req.body)));
 }));
@@ -73,11 +75,11 @@ const professionalFields = {
   serviceIds: z.array(id).max(100).optional(),
   siteIds: z.array(id).max(100).optional(),
 };
-router.get('/professionals', read, asyncHandler(async (_req, res) => res.json(await svc.listProfessionals())));
-router.post('/professionals', catalog, asyncHandler(async (req, res) => {
+router.get('/professionals', read, asyncHandler(async (req, res) => res.json(await svc.listProfessionals(req))));
+router.post('/professionals', professionals, asyncHandler(async (req, res) => {
   res.status(201).json(await svc.createProfessional(req, parse(z.object(professionalFields), req.body)));
 }));
-router.patch('/professionals/:id', catalog, asyncHandler(async (req, res) => {
+router.patch('/professionals/:id', professionals, asyncHandler(async (req, res) => {
   const { id: professionalId } = parse(idParam, req.params);
   res.json(await svc.updateProfessional(req, professionalId, parse(z.object(professionalFields).partial(), req.body)));
 }));
@@ -95,7 +97,7 @@ router.delete('/schedules/:id', availability, asyncHandler(async (req, res) => {
 // ---- Bloqueos, festivos, ausencias y aperturas extraordinarias ----
 router.get('/exceptions', read, asyncHandler(async (req, res) => {
   const { from, to } = parse(z.object({ from: dateStr, to: dateStr }), req.query);
-  res.json(await svc.listExceptions({ from: toInstant(from, '00:00'), to: toInstant(to, '23:59') }));
+  res.json(await svc.listExceptions(req, { from: toInstant(from, '00:00'), to: toInstant(to, '23:59') }));
 }));
 router.post('/exceptions', availability, asyncHandler(async (req, res) => {
   const body = parse(z.object({

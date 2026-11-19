@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, withTransaction } from '../../db/pool.js';
 import { asyncHandler, badRequest, conflict, notFound, parse } from '../../lib/errors.js';
-import { accessContext, requireAuth, requirePermission } from '../../middleware/auth.js';
+import { requireAuth, requirePermission } from '../../middleware/auth.js';
+import { conversationScopeCondition, scopeCondition } from '../security/scope.js';
 import { audit } from '../audit/audit.service.js';
 import { queryId } from '../appointments/schemas.js';
 import { maskRecipient } from '../communications/communications.routes.js';
@@ -18,6 +19,8 @@ const router = Router();
 router.use(requireAuth);
 const read = requirePermission('conversations:read');
 const reply = requirePermission('conversations:reply');
+const assign = requirePermission('conversations:assign');
+const close = requirePermission('conversations:close');
 
 const STATUSES = ['BOT', 'ESPERA_ASESOR', 'ASESOR', 'CERRADA'];
 const CODE_IN_TEXT = /(?<![A-Za-z0-9])SOL-[0-9]{4,10}(?![A-Za-z0-9])/gi;
@@ -32,17 +35,18 @@ async function mentionedRequests(user, messages) {
   const codes = [...new Set(messages.filter((m) => m.direction === 'ENTRANTE')
     .flatMap((m) => (m.body ?? '').match(CODE_IN_TEXT) ?? []).map((c) => c.toUpperCase()))].slice(0, 5);
   if (!codes.length) return [];
-  const { professionalId } = accessContext(user);
-  const { rows } = await query(
-    `SELECT id, code, status FROM appointments WHERE code = ANY($1::text[])${professionalId == null ? '' : ' AND professional_id = $2'} ORDER BY code`,
-    professionalId == null ? [codes] : [codes, professionalId],
-  );
+  const params = [codes];
+  const inScope = scopeCondition(user.scope, { site: 'a.site_id', professional: 'a.professional_id' }, (v) => { params.push(v); return `$${params.length}`; });
+  const { rows } = await query(`SELECT a.id, a.code, a.status FROM appointments a WHERE a.code = ANY($1::text[]) AND ${inScope} ORDER BY a.code`, params);
   return rows;
 }
 const idParam = z.object({ id: queryId });
 
-async function lockConversation(db, id) {
-  const { rows: [c] } = await db.query('SELECT * FROM conversations WHERE id = $1 FOR UPDATE', [id]);
+/** Bloquea la conversación; si está fuera del alcance del usuario responde como si no existiera (404). */
+async function lockConversation(db, id, user) {
+  const params = [id];
+  const inScope = conversationScopeCondition(user.scope, user.id, 'c', (v) => { params.push(v); return `$${params.length}`; });
+  const { rows: [c] } = await db.query(`SELECT c.* FROM conversations c WHERE c.id = $1 AND ${inScope} FOR UPDATE OF c`, params);
   if (!c) throw notFound('Conversación no encontrada');
   return c;
 }
@@ -62,6 +66,8 @@ router.get('/', read, asyncHandler(async (req, res) => {
   if (f.status?.length) add('c.status = ANY(?::text[])', f.status);
   else where.push("c.status <> 'CERRADA'");
   if (f.mine) add('c.assigned_to = ?', req.user.id);
+  const push = (v) => { params.push(v); return `$${params.length}`; };
+  where.push(conversationScopeCondition(req.user.scope, req.user.id, 'c', push));
   if (f.q) {
     params.push(`%${f.q}%`);
     where.push(`(c.contact LIKE $${params.length} OR p.full_name ILIKE $${params.length} OR p.document_number ILIKE $${params.length})`);
@@ -80,7 +86,9 @@ router.get('/', read, asyncHandler(async (req, res) => {
       ORDER BY (c.status = 'ESPERA_ASESOR') DESC, c.last_message_at DESC, c.id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, f.pageSize, (f.page - 1) * f.pageSize],
   );
-  const { rows: counts } = await query("SELECT status, count(*)::int AS n FROM conversations WHERE status <> 'CERRADA' GROUP BY status");
+  const countParams = [];
+  const countScope = conversationScopeCondition(req.user.scope, req.user.id, 'c', (v) => { countParams.push(v); return `$${countParams.length}`; });
+  const { rows: counts } = await query(`SELECT c.status, count(*)::int AS n FROM conversations c WHERE c.status <> 'CERRADA' AND ${countScope} GROUP BY c.status`, countParams);
   res.json({
     items: rows.map(({ total: _t, contact, ...r }) => ({ ...r, contact: maskRecipient(contact) })),
     total: rows[0]?.total ?? 0, page: f.page, pageSize: f.pageSize,
@@ -90,13 +98,15 @@ router.get('/', read, asyncHandler(async (req, res) => {
 
 router.get('/:id', read, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
+  const detailParams = [id];
+  const detailScope = conversationScopeCondition(req.user.scope, req.user.id, 'c', (v) => { detailParams.push(v); return `$${detailParams.length}`; });
   const { rows: [c] } = await query(
     `SELECT c.id, c.contact, c.contact_name AS "contactName", c.status, c.assigned_to AS "assignedToId", u.username AS "assignedTo",
             (c.window_expires_at > now()) AS "windowOpen", c.window_expires_at AS "windowExpiresAt", c.created_at AS "createdAt",
             c.patient_id AS "patientId", p.full_name AS "patientName", p.document_type AS "documentType",
             p.document_number AS "documentNumber", c.unread_count AS unread
-       FROM conversations c LEFT JOIN patients p ON p.id = c.patient_id LEFT JOIN users u ON u.id = c.assigned_to WHERE c.id = $1`,
-    [id],
+       FROM conversations c LEFT JOIN patients p ON p.id = c.patient_id LEFT JOIN users u ON u.id = c.assigned_to WHERE c.id = $1 AND ${detailScope}`,
+    detailParams,
   );
   if (!c) throw notFound('Conversación no encontrada');
   const { rows: messages } = await query(
@@ -114,10 +124,10 @@ router.get('/:id', read, asyncHandler(async (req, res) => {
   res.json({ ...c, unread: 0, messages, requests: await mentionedRequests(req.user, messages) });
 }));
 
-router.post('/:id/take', reply, asyncHandler(async (req, res) => {
+router.post('/:id/take', assign, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   await withTransaction(async (db) => {
-    const c = await lockConversation(db, id);
+    const c = await lockConversation(db, id, req.user);
     if (c.status === 'CERRADA') throw conflict('La conversación está cerrada');
     if (c.status === 'ASESOR' && c.assigned_to !== req.user.id) throw conflict('Otra persona ya está atendiendo esta conversación');
     await db.query("UPDATE conversations SET status = 'ASESOR', assigned_to = $2, assigned_at = now(), flow_state = '{}', agent_state = '{}' WHERE id = $1", [id, req.user.id]);
@@ -132,7 +142,7 @@ router.post('/:id/reply', reply, asyncHandler(async (req, res) => {
   const { text } = parse(z.object({ text: z.string().trim().min(1, 'Escriba el mensaje').max(1000, 'Máximo 1000 caracteres') }), req.body);
   if (!channelConfigured('WHATSAPP')) throw conflict('El canal de WhatsApp no está configurado');
   const result = await withTransaction(async (db) => {
-    const c = await lockConversation(db, id);
+    const c = await lockConversation(db, id, req.user);
     if (c.status !== 'ASESOR' || c.assigned_to !== req.user.id) throw conflict('Primero tome la conversación');
     if (!c.window_expires_at || new Date(c.window_expires_at) <= new Date()) {
       throw conflict('Pasaron más de 24 horas desde el último mensaje del paciente: solo se pueden enviar plantillas desde el centro de comunicaciones');
@@ -144,10 +154,10 @@ router.post('/:id/reply', reply, asyncHandler(async (req, res) => {
   res.status(201).json({ communicationId: result, status: 'PENDIENTE' });
 }));
 
-router.post('/:id/release', reply, asyncHandler(async (req, res) => {
+router.post('/:id/release', assign, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   await withTransaction(async (db) => {
-    const c = await lockConversation(db, id);
+    const c = await lockConversation(db, id, req.user);
     if (c.status === 'CERRADA') throw conflict('La conversación está cerrada');
     if (c.status === 'ASESOR' && c.assigned_to !== req.user.id) throw conflict('Otra persona está atendiendo esta conversación');
     await db.query("UPDATE conversations SET status = 'BOT', assigned_to = NULL, assigned_at = NULL, flow_state = '{}', agent_state = '{}' WHERE id = $1", [id]);
@@ -157,10 +167,10 @@ router.post('/:id/release', reply, asyncHandler(async (req, res) => {
   res.json({ id, status: 'BOT' });
 }));
 
-router.post('/:id/close', reply, asyncHandler(async (req, res) => {
+router.post('/:id/close', close, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   await withTransaction(async (db) => {
-    const c = await lockConversation(db, id);
+    const c = await lockConversation(db, id, req.user);
     if (c.status === 'CERRADA') throw badRequest('La conversación ya está cerrada');
     if (c.status === 'ASESOR' && c.assigned_to !== req.user.id) throw conflict('Otra persona está atendiendo esta conversación');
     await db.query("UPDATE conversations SET status = 'CERRADA', closed_at = now(), assigned_to = NULL, agent_state = '{}' WHERE id = $1", [id]);

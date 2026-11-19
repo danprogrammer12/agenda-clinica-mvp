@@ -2,6 +2,9 @@ import { query, withTransaction } from '../../db/pool.js';
 import { conflict, HttpError, notFound, badRequest } from '../../lib/errors.js';
 import { localDate, localTime, toInstant } from '../../lib/time.js';
 import { audit } from '../audit/audit.service.js';
+import { inScope } from '../security/authz.js';
+import { assertBookingTargetInScope } from '../security/targets.js';
+import { patientScopeCondition, scopeCondition, scopeFragment } from '../security/scope.js';
 import { getAvailability, assertBookableDate, reserveSlot, validateForConfirmation } from '../catalog/availability.service.js';
 import { enqueueNotification, NotificationEvent, notificationChannelStatus } from '../integrations/notifications.service.js';
 import { saludSystem12 } from '../integrations/saludsystem12.adapter.js';
@@ -18,7 +21,7 @@ const SELECT_APPOINTMENT = `
          a.saludsystem_ref AS "saludsystemRef", a.saludsystem_reg_at AS "saludsystemRegAt",
          a.specialty_id AS "specialtyId", sp.name AS "specialtyName",
          a.professional_id AS "professionalId", pr.full_name AS "professionalName",
-         a.site_id AS "siteId", si.name AS "siteName",
+         a.site_id AS "siteId", si.name AS "siteName", si.institution_id AS "institutionId",
          a.patient_id AS "patientId", pa.full_name AS "patientName",
          pa.document_type AS "documentType", pa.document_number AS "documentNumber",
          pa.phone, pa.email,
@@ -38,10 +41,17 @@ function isUniqueViolation(err) {
 }
 
 /**
- * Contexto de acceso del usuario. `professionalId` restringe todo a la agenda propia
- * (rol PROFESIONAL); `permissions` filtra las acciones que se le ofrecen.
+ * Contexto de acceso del usuario (de la sesión, nunca del cliente): `scope` limita todo a su institución, sedes y agendas
+ * (el perfil heredado PROFESIONAL solo tiene su agenda); `permissions` filtra las acciones que se le ofrecen.
+ * Sin contexto (tareas internas del sistema) no se restringe.
  */
-const NO_CONTEXT = Object.freeze({ professionalId: null, permissions: null });
+const NO_CONTEXT = Object.freeze({ scope: null, permissions: null });
+
+/** Fuera de alcance = igual que inexistente (404): no se revela que el recurso existe. */
+const outOfScope = (ctx, row) => !inScope(ctx.scope, {
+  institutionId: row.institutionId ?? row.institution_id, siteId: row.siteId ?? row.site_id, professionalId: row.professionalId ?? row.professional_id,
+});
+const LOCK_WITH_SITE = `SELECT a.*, si.institution_id FROM appointments a JOIN sites si ON si.id = a.site_id WHERE a.id = $1 FOR UPDATE OF a`;
 
 /** ¿El usuario puede ver los datos de identificación y contacto del paciente? */
 const seesPatientData = (ctx) => !ctx.permissions || ctx.permissions.includes('patients:read');
@@ -65,7 +75,7 @@ export async function listAppointments(f, ctx = NO_CONTEXT) {
     params.push(value);
     where.push(sql.replace('?', `$${params.length}`));
   };
-  if (ctx.professionalId) add('a.professional_id = ?', ctx.professionalId);
+  where.push(scopeCondition(ctx.scope, { site: 'a.site_id', professional: 'a.professional_id' }, (v) => { params.push(v); return `$${params.length}`; }));
   if (f.status?.length) add('a.status = ANY(?::text[])', f.status);
   if (f.specialtyId) add('a.specialty_id = ?', f.specialtyId);
   if (f.professionalId) add('a.professional_id = ?', f.professionalId);
@@ -101,7 +111,7 @@ export async function getAppointmentDetail(id, ctx = NO_CONTEXT) {
   const { rows } = await query(`${SELECT_APPOINTMENT} WHERE a.id = $1`, [id]);
   const appointment = rows[0];
   // Un profesional solo ve su propia agenda: una cita ajena responde igual que una inexistente.
-  if (!appointment || (ctx.professionalId && appointment.professionalId !== ctx.professionalId)) {
+  if (!appointment || outOfScope(ctx, appointment)) {
     throw notFound('Solicitud no encontrada');
   }
 
@@ -166,6 +176,7 @@ export async function getAppointmentDetail(id, ctx = NO_CONTEXT) {
 
 export async function calendarEvents({ from, to, specialtyId, professionalId, siteId, status, channel }, ctx = NO_CONTEXT) {
   const statuses = status?.length ? status : Object.values(Status).filter((s) => s !== Status.CANCELADA && s !== Status.RECHAZADA);
+  const [scopeSql, scopeParams] = scopeFragment(ctx.scope, { site: 'a.site_id', professional: 'a.professional_id' }, 8);
   const { rows } = await query(
     `SELECT a.id, a.code, a.status, a.start_at AS "startAt", a.end_at AS "endAt",
             pa.full_name AS "patientName", sp.name AS "specialtyName", pr.full_name AS "professionalName",
@@ -178,11 +189,11 @@ export async function calendarEvents({ from, to, specialtyId, professionalId, si
        JOIN sites si ON si.id = a.site_id
       WHERE a.start_at >= $1 AND a.start_at < $2 AND a.status = ANY($3::text[])
         AND ($4::int IS NULL OR a.specialty_id = $4) AND ($5::int IS NULL OR a.professional_id = $5)
-        AND ($6::int IS NULL OR a.site_id = $6) AND ($7::int IS NULL OR a.professional_id = $7)
-        AND ($8::text IS NULL OR a.channel = $8)
+        AND ($6::int IS NULL OR a.site_id = $6) AND ($7::text IS NULL OR a.channel = $7)
+        AND ${scopeSql}
       ORDER BY a.start_at`,
     [new Date(from), new Date(to), statuses, specialtyId ?? null, professionalId ?? null, siteId ?? null,
-      ctx.professionalId ?? null, channel ?? null],
+      channel ?? null, ...scopeParams],
   );
   return rows;
 }
@@ -191,8 +202,14 @@ export async function calendarEvents({ from, to, specialtyId, professionalId, si
 export async function dashboard(ctx = NO_CONTEXT) {
   const today = localDate();
   const dayStart = toInstant(today, '00:00');
-  const scope = ctx.professionalId ?? null;
-  const scoped = '($1::int IS NULL OR a.professional_id = $1)';
+  // El alcance del usuario viaja como un único parámetro JSON ($1): institución, sedes y agendas permitidas (nulo = sin restricción).
+  const s = ctx.scope;
+  const scope = s ? JSON.stringify({ i: s.institutionId, f: s.full, s: s.siteIds, p: s.professionalIds }) : null;
+  const scoped = `($1::jsonb IS NULL OR (a.site_id IN (SELECT id FROM sites WHERE institution_id = ($1::jsonb->>'i')::int)
+    AND (($1::jsonb->>'f')::boolean OR a.site_id IN (SELECT jsonb_array_elements_text($1::jsonb->'s')::int)
+         OR a.professional_id IN (SELECT jsonb_array_elements_text($1::jsonb->'p')::int))))`;
+  // Disponibilidad del día: con una única agenda o sede se acota; con más, se muestra la de la institución (solo cuenta de turnos libres).
+  const onlyAgenda = s && !s.full && !s.siteIds.length && s.professionalIds.length === 1 ? s.professionalIds[0] : null;
 
   const [counts, received, todayList, pending, upcoming, byService, byProfessional, services] = await Promise.all([
     query(`SELECT a.status, count(*)::int AS total FROM appointments a WHERE ${scoped} GROUP BY a.status`, [scope]),
@@ -233,15 +250,15 @@ export async function dashboard(ctx = NO_CONTEXT) {
         GROUP BY pr.id, pr.full_name ORDER BY total DESC, pr.full_name`,
       [scope, dayStart],
     ),
-    query('SELECT id, name FROM specialties WHERE active ORDER BY name'),
+    query(`SELECT id, name FROM specialties WHERE active AND ($1::jsonb IS NULL OR institution_id = ($1::jsonb->>'i')::int) ORDER BY name`, [scope]),
   ]);
 
   const availabilityToday = [];
-  for (const s of services.rows) {
+  for (const svc of services.rows) {
     availabilityToday.push({
-      specialtyId: s.id,
-      specialtyName: s.name,
-      freeSlots: (await getAvailability({ specialtyId: s.id, professionalId: scope, date: today })).length,
+      specialtyId: svc.id,
+      specialtyName: svc.name,
+      freeSlots: (await getAvailability({ specialtyId: svc.id, professionalId: onlyAgenda, date: today })).length,
     });
   }
 
@@ -276,9 +293,9 @@ export async function transition(req, id, action, {
   const ctx = req.accessContext ?? NO_CONTEXT;
   try {
     await withTransaction(async (db) => {
-      const { rows } = await db.query('SELECT * FROM appointments WHERE id = $1 FOR UPDATE', [id]);
+      const { rows } = await db.query(LOCK_WITH_SITE, [id]);
       const current = rows[0];
-      if (!current || (ctx.professionalId && current.professional_id !== ctx.professionalId)) {
+      if (!current || outOfScope(ctx, current)) {
         throw notFound('Solicitud no encontrada');
       }
       if (!rule.from.includes(current.status)) {
@@ -387,6 +404,8 @@ export const registerInSaludSystem12 = (req, id, { externalRef, note }) =>
 /** `options` (rule, auditModule) permite reutilizarla para la reprogramación hecha por el paciente. */
 export async function rescheduleAppointment(req, id, { professionalId = null, siteId = null, date, time, note }, options = {}) {
   assertBookableDate(date);
+  // Sede y profesional nuevos los envía el cliente: deben ser de su institución y de su alcance (sin indicar, se conserva lo actual).
+  if (siteId != null || professionalId != null) await assertBookingTargetInScope(req, { siteId, professionalId });
   const historyExtra = {};
   return transition(req, id, 'REPROGRAMAR', {
     ...options,
@@ -422,9 +441,9 @@ export async function rescheduleAndConfirm(req, id, body) {
 export async function addObservation(req, id, { note }) {
   const ctx = req.accessContext ?? NO_CONTEXT;
   await withTransaction(async (db) => {
-    const { rows } = await db.query('SELECT code, status, professional_id FROM appointments WHERE id = $1 FOR UPDATE', [id]);
+    const { rows } = await db.query(LOCK_WITH_SITE, [id]);
     const current = rows[0];
-    if (!current || (ctx.professionalId && current.professional_id !== ctx.professionalId)) {
+    if (!current || outOfScope(ctx, current)) {
       throw notFound('Solicitud no encontrada');
     }
     await db.query(
@@ -448,7 +467,7 @@ export async function registerManualNotice(req, id) {
   const rejected = await withTransaction(async (db) => {
     const { rows } = await db.query(`${SELECT_APPOINTMENT} WHERE a.id = $1 FOR UPDATE OF a`, [id]);
     const current = rows[0];
-    if (!current || (ctx.professionalId && current.professionalId !== ctx.professionalId)) throw notFound('Solicitud no encontrada');
+    if (!current || outOfScope(ctx, current)) throw notFound('Solicitud no encontrada');
     const { rows: history } = await db.query(
       `SELECT h.id, h.action, h.note, h.previous_start_at AS "previousStartAt", h.created_at AS "createdAt",
               u.username, u.full_name AS "userFullName"
@@ -483,13 +502,15 @@ export async function registerManualNotice(req, id) {
 }
 
 /** Busca un paciente por documento para prellenar el formulario del personal. Se audita. */
-export async function findPatient(req, { documentType, documentNumber }) {
+export async function findPatient(req, { documentType, documentNumber }, scope = null) {
+  const params = [documentType, documentNumber];
+  const inScope = patientScopeCondition(scope, 'p.id', (v) => { params.push(v); return `$${params.length}`; });
   const { rows } = await query(
     `SELECT p.id, p.full_name AS "fullName", p.first_names AS "firstNames", p.last_names AS "lastNames", p.phone, p.email,
             (SELECT count(*)::int FROM appointments a
               WHERE a.patient_id = p.id AND a.status NOT IN ${FINAL_SQL} AND a.start_at > now()) AS "activeAppointments"
-       FROM patients p WHERE p.document_type = $1 AND p.document_number = $2`,
-    [documentType, documentNumber],
+       FROM patients p WHERE p.document_type = $1 AND p.document_number = $2 AND ${inScope}`,
+    params,
   );
   await audit(req, {
     action: 'BUSCAR_PACIENTE', module: 'appointments', entity: 'patient',

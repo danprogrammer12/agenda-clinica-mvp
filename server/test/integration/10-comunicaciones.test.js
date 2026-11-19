@@ -648,9 +648,9 @@ test('ajustes: se validan al guardar y los permisos de comunicaciones quedan por
   assert.deepEqual(saved.reminder_hours, [24, 2], 'ordenado y sin repetidos');
 
   const roles = expect(await api('/admin/roles', { cookie: admin }), 200);
-  const perms = (code) => roles.find((r) => r.code === code).permissions.filter((p) => p.startsWith('communications:'));
-  assert.deepEqual(perms('ADMINISTRADOR'), ['communications:manage', 'communications:read', 'communications:send']);
-  assert.deepEqual(perms('COORDINADOR'), ['communications:manage', 'communications:read', 'communications:send']);
-  assert.deepEqual(perms('ADMISIONISTA'), ['communications:read', 'communications:send']);
+  const perms = (code) => roles.find((r) => r.code === code).permissions.filter((p) => p.startsWith('communications:')).sort();
+  assert.deepEqual(perms('ADMINISTRADOR'), ['communications:manage']); // administra plantillas y ajustes; no lee mensajes a pacientes
+  assert.deepEqual(perms('COORDINADOR'), ['communications:manage', 'communications:manual_notice', 'communications:read', 'communications:send']);
+  assert.deepEqual(perms('ADMISIONISTA'), ['communications:manual_notice', 'communications:read', 'communications:send']);
   for (const r of ['PROFESIONAL', 'CONSULTA']) assert.deepEqual(perms(r), []);
 });

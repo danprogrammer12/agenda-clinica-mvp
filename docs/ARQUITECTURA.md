@@ -251,7 +251,57 @@ Base `/api`. Todas las mutaciones exigen `Content-Type: application/json`. Error
 | `GET/POST/PATCH /admin/users` · `GET /admin/roles` | `users:manage` |
 | `GET /admin/audit-logs` | `audit:read` |
 
-## 8. Roles y permisos (matriz inicial, pendiente de validación)
+## 8. Roles, permisos y alcance (RBAC)
+
+Decisión D30 (`DECISIONES.md`). Propuesta y justificación de tablas: `PROPUESTA-RBAC.md`.
+
+### 8.1 Modelo
+
+```
+Institución ──< Sede ──< Agenda (profesional)           institutions → sites / users / specialties / professionals (institution_id)
+Usuario ──< user_roles >── Perfil (roles) ──< role_permissions >── Permiso ──< permission_implications
+Usuario ──< user_scopes   (INSTITUCION | SEDE | AGENDA)
+```
+
+- **Perfil** (`roles`): clave estable (`code`, no el nombre). Del sistema (`is_system`, institución nula) o **personalizado** (de una institución). `is_protected` marca el perfil administrativo protegido. El perfil principal sigue en `users.role_id` (compatibilidad y política de MFA); los adicionales van en `user_roles`. Los permisos efectivos son la **unión** de todos los perfiles activos más las **implicaciones**.
+- **Permiso** (`permissions`): catálogo cerrado, definido solo por migración. Campos `module`, `privileged` (protegido: nunca se delega), `legacy` (heredado: se conserva y se expande a los finos). Nadie crea ni edita permisos desde la API.
+- **Implicaciones** (`permission_implications`): `appointments:manage` ⇒ `appointments:create/update/confirm/reschedule/cancel` + `communications:manual_notice`; `availability:manage` ⇒ `schedules:manage/read`; `patients:manage` ⇒ `patients:create/update`; `catalog:manage` ⇒ `catalog:read`, `professionals:manage`; un permiso de gestión implica su lectura. No se escala entre módulos.
+- **Alcance** (`user_scopes`): institución completa, sedes concretas y/o agendas concretas (varias a la vez). **Sin asignaciones no hay acceso operativo.** El perfil heredado PROFESIONAL queda siempre limitado a su agenda.
+
+### 8.2 Jerarquía de autorización (siempre en el servidor, en cada petición)
+
+1. Autenticación y sesión vigente (`sv`). 2. Usuario activo y perfiles activos (se releen de la base: **no hay caché que invalidar**, todo cambio vale en la siguiente petición). 3. **Permiso** (`requirePermission`, un permiso por operación). 4. **Alcance**, derivado solo de la sesión (`req.accessContext.scope`): institución primero y luego sede/agenda, en la consulta SQL (`security/scope.js`) y, para ids que envía el cliente (servicio, sede, profesional, solicitud), con `security/targets.js`. 5. Condiciones de la operación (estado, no autoeditarse, última cuenta administradora). Sin permiso: **403**. Fuera de alcance: **404** (no se revela que existe).
+
+Permiso y alcance son independientes: tener `appointments:read` no abre solicitudes de otra sede ni de otra institución. Los ids de institución, sede o agenda del cuerpo de una petición **nunca** definen el alcance.
+
+### 8.3 Perfiles iniciales (claves estables)
+
+| Permiso | `ADMINISTRADOR` | `COORDINADOR` | `ADMISIONISTA` | `CONSULTA` | `PROFESIONAL` (heredado) |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Nombre visible | Administrador institucional | Coordinador | Admisiones / Recepción | Auditor / Consulta | Profesional |
+| `users:*`, `roles:*`, `settings:*`, `audit:security_read` | ✅ | — | — | — | — |
+| `catalog:manage`, `professionals:manage` | ✅ | ✅ | — | — | — |
+| `schedules:manage` | — | ✅ | — | — | — |
+| `appointments:read` | — | ✅ | ✅ | ✅ | ✅ *(su agenda)* |
+| `appointments:create/update/confirm/reschedule/cancel/mark_absent` | — | ✅ | ✅ | — | `mark_absent` |
+| `patients:read/create/update` | — | ✅ | ✅ | — | — |
+| `communications:read/send/manual_notice` | — | ✅ | ✅ | — | — |
+| `communications:manage` | ✅ | ✅ | — | — | — |
+| `conversations:read/reply/assign/close` | — | ✅ | ✅ | — | — |
+| `audit:read` | ✅ | ✅ | — | ✅ | — |
+| `schedules:read`, `catalog:read`, `reports:read` | según perfil: lectura de agendas y catálogo en todos los operativos | | | | |
+
+El **Administrador institucional no accede a pacientes, solicitudes ni contacto por ser administrador**: necesita un perfil con esos permisos. Los administradores que ya existían reciben, al migrar, el perfil Coordinador adicional (auditable y retirable) para no perder la operación.
+
+### 8.4 Reglas de seguridad de la cuenta
+
+Nadie modifica sus propios perfiles, alcance ni estado (intento auditado `AUTOMODIFICACION_DENEGADA`). Perfiles personalizados: solo permisos del catálogo que no sean protegidos ni heredados; no se editan ni eliminan los perfiles del sistema; un perfil con usuarios asignados no se elimina ni se desactiva. El perfil protegido solo lo asigna o modifica quien ya lo tiene. No se desactiva ni se le quita el perfil a la última cuenta administradora activa de la institución. Estas reglas viven en el servidor **y** en la base de datos (triggers `salutis_proteger_*`, `salutis_conservar_administrador`) para que el rol `salutis_app` no pueda saltárselas aunque el código fallara. Todo cambio queda en la auditoría de seguridad (`module = security|admin|auth`, con antes y después); `audit:read` ve la operativa y `audit:security_read` ambas.
+
+### 8.5 Alcance derivado de las solicitudes (decisión aprobada)
+
+Pacientes, comunicaciones y conversaciones no tienen sede propia: se ven si pertenecen a una solicitud dentro del alcance. Con alcance limitado, una conversación se ve solo si está asignada al propio usuario o su paciente tiene solicitudes en su alcance; una sin paciente ni asignación solo la ve el alcance completo. **Límite conocido:** el registro de pacientes y las conversaciones son globales y se aíslan por derivación; con varias instituciones reales conviene añadir `institution_id` a esas tablas (ver riesgos en D30).
+
+### 8.6 Matriz anterior (histórica, hasta la migración 016)
 
 | Permiso | Administrador | Coordinador | Recepción | Profesional | Consulta |
 |---|:-:|:-:|:-:|:-:|:-:|

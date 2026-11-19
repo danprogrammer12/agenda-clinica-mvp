@@ -3,6 +3,7 @@ import { config } from '../config.js';
 import { query } from '../db/pool.js';
 import { HttpError } from '../lib/errors.js';
 import { audit } from '../modules/audit/audit.service.js';
+import { loadAuthorization } from '../modules/security/authz.js';
 
 export const SESSION_COOKIE = 'agenda_session';
 
@@ -36,29 +37,34 @@ export function clearSession(res) {
  */
 export async function loadUser(userId) {
   const { rows } = await query(
-    `SELECT u.id, u.username, u.full_name, u.active, u.professional_id, u.session_version, r.code AS role, r.name AS role_name,
-            (u.mfa_enabled_at IS NOT NULL) AS "mfaEnabled",
-            COALESCE(array_agg(p.code) FILTER (WHERE p.code IS NOT NULL), '{}') AS permissions
-       FROM users u
-       JOIN roles r ON r.id = u.role_id
-       LEFT JOIN role_permissions rp ON rp.role_id = r.id
-       LEFT JOIN permissions p ON p.id = rp.permission_id
-      WHERE u.id = $1
-      GROUP BY u.id, r.code, r.name`,
+    `SELECT u.id, u.username, u.full_name, u.active, u.professional_id, u.session_version, u.role_id, u.institution_id,
+            r.code AS role, r.name AS role_name, (u.mfa_enabled_at IS NOT NULL) AS "mfaEnabled"
+       FROM users u JOIN roles r ON r.id = u.role_id
+      WHERE u.id = $1`,
     [userId],
   );
   const user = rows[0];
   if (user) {
-    user.mfaRequired = mfaRequiredFor(user.role);
+    // Perfiles (principal + adicionales), permisos efectivos (con implicaciones) y alcance: siempre desde la base.
+    const authz = await loadAuthorization(user);
+    user.profiles = authz.profiles;
+    user.permissions = authz.permissions;
+    user.scope = authz.scope;
+    // Perfil heredado PROFESIONAL: su alcance es siempre su propia agenda (sin vínculo no ve ninguna: el id -1 no existe).
+    if (user.role === 'PROFESIONAL') {
+      user.scope = { institutionId: user.institution_id, full: false, siteIds: [], professionalIds: [user.professional_id ?? -1] };
+    }
+    user.mfaRequired = mfaRequiredFor(user.profiles.map((p) => p.code));
     user.mfaSetupRequired = user.mfaRequired && !user.mfaEnabled;
   }
   return user;
 }
 
 /** Política de doble factor (MFA_ENFORCE): off · admins (Administrador y Coordinador) · all. */
-export function mfaRequiredFor(role) {
+export function mfaRequiredFor(roles) {
+  const codes = Array.isArray(roles) ? roles : [roles];
   if (config.mfaEnforce === 'all') return true;
-  if (config.mfaEnforce === 'admins') return ['ADMINISTRADOR', 'COORDINADOR'].includes(role);
+  if (config.mfaEnforce === 'admins') return codes.some((c) => ['ADMINISTRADOR', 'COORDINADOR'].includes(c));
   return false;
 }
 
@@ -99,12 +105,14 @@ function authenticate({ allowMfaSetup }) {
 }
 
 /**
- * Alcance de datos del usuario. El rol PROFESIONAL solo ve su propia agenda: si su usuario no está
- * vinculado a un profesional, no ve ninguna (id -1 no existe).
+ * Contexto de acceso del usuario, derivado SOLO de la sesión autenticada: permisos efectivos y alcance (institución, sedes, agendas).
+ * `professionalId` se conserva como compatibilidad para el perfil heredado PROFESIONAL (agenda propia; sin vínculo no ve ninguna).
  */
 export function accessContext(user) {
   return {
+    userId: user.id,
     permissions: user.permissions,
+    scope: user.scope,
     professionalId: user.role === 'PROFESIONAL' ? (user.professional_id ?? -1) : null,
   };
 }

@@ -9,7 +9,7 @@ import {
 test('una solicitud pendiente NO está confirmada y solo el personal puede confirmarla', () => {
   assert.notEqual(Status.PENDIENTE, Status.CONFIRMADA);
   assert.ok(TRANSITIONS.CONFIRMAR.from.includes(Status.PENDIENTE));
-  assert.equal(ACTION_PERMISSION.CONFIRMAR, 'appointments:manage');
+  assert.equal(ACTION_PERMISSION.CONFIRMAR, 'appointments:confirm');
   // Ninguna regla del paciente lleva a un estado confirmado.
   for (const s of Object.values(Status)) {
     assert.ok(![Status.CONFIRMADA, Status.REGISTRADA_EN_SALUDSYSTEM12].includes(PATIENT_TRANSITIONS.REPROGRAMAR.to(s)));
@@ -37,7 +37,7 @@ test('solo se atiende una cita confirmada', () => {
   assert.deepEqual(TRANSITIONS.ATENDER.from, [Status.CONFIRMADA, Status.REGISTRADA_EN_SALUDSYSTEM12]);
   assert.equal(ACTION_PERMISSION.ATENDER, 'appointments:attend');
   assert.deepEqual(TRANSITIONS.MARCAR_NO_ASISTIO.from, [Status.CONFIRMADA, Status.REGISTRADA_EN_SALUDSYSTEM12]);
-  assert.equal(ACTION_PERMISSION.MARCAR_NO_ASISTIO, 'appointments:attend');
+  assert.equal(ACTION_PERMISSION.MARCAR_NO_ASISTIO, 'appointments:mark_absent');
 });
 
 test('toda transición parte de estados activos, llega a un estado válido y tiene permiso', () => {

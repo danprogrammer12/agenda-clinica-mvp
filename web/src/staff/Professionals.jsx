@@ -74,7 +74,7 @@ export default function Professionals() {
                   <td data-label="Estado">{p.active ? <span className="badge badge-green">Activo</span> : <span className="badge badge-gray">Inactivo</span>}</td>
                   <td data-label="" className="row-actions">
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(p)}>Editar</button>
-                    {can('availability:manage') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setScheduleOf(p.id)}>Horario</button>}
+                    {can('schedules:manage') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setScheduleOf(p.id)}>Horario</button>}
                     <Link className="btn btn-ghost btn-sm" to={`/admisiones/solicitudes?professionalId=${p.id}&sort=start`}>Agenda</Link>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggle(p)}>{p.active ? 'Desactivar' : 'Activar'}</button>
                   </td>

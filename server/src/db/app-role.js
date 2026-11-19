@@ -16,8 +16,12 @@ export const APP_ROLE = 'salutis_app';
 const APPEND_ONLY = ['audit_logs', 'appointment_status_history', 'consent_records'];
 // Nunca se borran desde la API (la depuración será un procedimiento aprobado y auditado).
 const NO_DELETE = ['appointments', 'patients', 'users', 'phone_verifications', 'communications', 'communication_events', 'conversations', 'conversation_messages'];
-// Catálogo de seguridad y control de migraciones: la API solo los lee.
-const READ_ONLY = ['schema_migrations', 'roles', 'permissions', 'role_permissions'];
+// Catálogo de seguridad y control de migraciones: la API solo los lee. Los perfiles personalizados (roles, role_permissions,
+// user_roles, user_scopes) sí se escriben desde la API, defendidos por triggers de la base (migración 016): no se tocan los perfiles
+// del sistema ni se conceden permisos protegidos. El catálogo de permisos y sus implicaciones solo lo cambia una migración.
+const READ_ONLY = ['schema_migrations', 'permissions', 'permission_implications', 'institutions', 'role_permissions_pre016'];
+// Los perfiles del sistema y los permisos no se borran con DELETE masivo desde la API (la baja de un perfil personalizado es lógica).
+
 
 export async function roleExists(db) {
   const { rows } = await db.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [APP_ROLE]);

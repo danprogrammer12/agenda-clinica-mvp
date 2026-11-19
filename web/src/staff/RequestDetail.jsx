@@ -189,7 +189,8 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
 
   // Atender solo aplica a citas que ya ocurrieron (el backend también lo exige).
   const has = (action) => a.allowedActions.includes(action) && (!['ATENDER', 'MARCAR_NO_ASISTIO'].includes(action) || new Date(a.startAt) <= new Date());
-  const manage = can('appointments:manage');
+  const manage = can('appointments:update');
+  const canNotice = can('communications:manual_notice');
   const registered = a.status === 'REGISTRADA_EN_SALUDSYSTEM12';
   const unconfirmed = ['PENDIENTE', 'EN_GESTION', 'INFO_SOLICITADA'].includes(a.status);
 
@@ -206,7 +207,7 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
 
       <Alert kind="success">{notice}</Alert>
       <Alert>{error}</Alert>
-      {manage && <RescheduleNotice a={a} busy={busy} onRegister={() => run('manual-notice', {}, 'Constancia de aviso manual registrada en el historial.')} />}
+      {canNotice && <RescheduleNotice a={a} busy={busy} onRegister={() => run('manual-notice', {}, 'Constancia de aviso manual registrada en el historial.')} />}
       {unconfirmed && (
         <Alert kind="warning">
           Esta solicitud <strong>no es una cita confirmada</strong>. El horario elegido es una preferencia del paciente: no queda

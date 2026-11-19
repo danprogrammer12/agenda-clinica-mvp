@@ -4,6 +4,7 @@ import { withTransaction } from '../../db/pool.js';
 import { badRequest, conflict, HttpError } from '../../lib/errors.js';
 import { addDays, localDate, localTime, toInstant } from '../../lib/time.js';
 import { audit } from '../audit/audit.service.js';
+import { assertBookingTargetInScope } from '../security/targets.js';
 import { assertBookableDate, getAvailability, reserveSlot } from '../catalog/availability.service.js';
 import { enqueueNotification, NotificationEvent } from '../integrations/notifications.service.js';
 import { toE164 } from '../integrations/otp-channels.js';
@@ -298,6 +299,7 @@ export async function requestFromWhatsApp(req, input, { idempotencyKey } = {}) {
 
 /** Panel: el personal registra una cita para un paciente que llamó o escribió (CONFIRMADA o EN_GESTION). */
 export async function createByStaff(req, { confirmNow, note, ...input }, { idempotencyKey } = {}) {
+  await assertBookingTargetInScope(req, input);
   return createAppointment(req, input, {
     channel: 'ADMISIONES',
     status: confirmNow ? Status.CONFIRMADA : Status.EN_GESTION,

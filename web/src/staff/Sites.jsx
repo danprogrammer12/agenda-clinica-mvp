@@ -64,7 +64,7 @@ export default function Sites() {
                   <td data-label="Estado">{s.active ? <span className="badge badge-green">Habilitada</span> : <span className="badge badge-gray">Deshabilitada</span>}</td>
                   <td data-label="" className="row-actions">
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(s)}>Editar</button>
-                    {can('availability:manage') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setHoursOf(s)}>Horario</button>}
+                    {can('schedules:manage') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setHoursOf(s)}>Horario</button>}
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggle(s)}>{s.active ? 'Deshabilitar' : 'Habilitar'}</button>
                   </td>
                 </tr>
