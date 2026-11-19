@@ -1108,3 +1108,10 @@ fieldset.plain legend { font-weight: 700; padding: 0; margin-bottom: .3rem; colo
 .whatsapp-contact h3 { margin-top: 1.5rem; }
 @media (max-width: 720px) { .wa-contact .btn { width: 100%; } .wa-contact { padding: 1.25rem 1.1rem; } }
 @media print { .wa-contact { display: none; } }
+
+/* ---------- Conversaciones: solicitudes mencionadas (solo lectura) ---------- */
+.mentioned-requests { margin: 1rem 0; padding: .9rem 1rem; background: #fff; border: 1px solid var(--paper-line-strong); border-radius: var(--r-md); }
+.mentioned-requests h3 { margin: 0 0 .5rem; font-size: 1rem; }
+.mentioned-requests ul { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .35rem; }
+.mentioned-requests li { display: flex; align-items: center; gap: .6rem; }
+.mentioned-requests p { margin: 0; }

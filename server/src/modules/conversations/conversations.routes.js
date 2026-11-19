@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, withTransaction } from '../../db/pool.js';
 import { asyncHandler, badRequest, conflict, notFound, parse } from '../../lib/errors.js';
-import { requireAuth, requirePermission } from '../../middleware/auth.js';
+import { accessContext, requireAuth, requirePermission } from '../../middleware/auth.js';
 import { audit } from '../audit/audit.service.js';
 import { queryId } from '../appointments/schemas.js';
 import { maskRecipient } from '../communications/communications.routes.js';
@@ -20,6 +20,25 @@ const read = requirePermission('conversations:read');
 const reply = requirePermission('conversations:reply');
 
 const STATUSES = ['BOT', 'ESPERA_ASESOR', 'ASESOR', 'CERRADA'];
+const CODE_IN_TEXT = /(?<![A-Za-z0-9])SOL-[0-9]{4,10}(?![A-Za-z0-9])/gi;
+
+/**
+ * Solicitudes cuyo código escribió el paciente en la conversación. Es solo una REFERENCIA de lectura para el personal:
+ * no asocia al paciente a la conversación, no verifica su identidad y no cambia nada. Solo se devuelve a quien puede
+ * ver solicitudes (y, si es profesional, solo las de su agenda) y únicamente código, identificador y estado.
+ */
+async function mentionedRequests(user, messages) {
+  if (!user.permissions.includes('appointments:read')) return [];
+  const codes = [...new Set(messages.filter((m) => m.direction === 'ENTRANTE')
+    .flatMap((m) => (m.body ?? '').match(CODE_IN_TEXT) ?? []).map((c) => c.toUpperCase()))].slice(0, 5);
+  if (!codes.length) return [];
+  const { professionalId } = accessContext(user);
+  const { rows } = await query(
+    `SELECT id, code, status FROM appointments WHERE code = ANY($1::text[])${professionalId == null ? '' : ' AND professional_id = $2'} ORDER BY code`,
+    professionalId == null ? [codes] : [codes, professionalId],
+  );
+  return rows;
+}
 const idParam = z.object({ id: queryId });
 
 async function lockConversation(db, id) {
@@ -92,7 +111,7 @@ router.get('/:id', read, asyncHandler(async (req, res) => {
   // Abrir la conversación la marca como leída y muestra el teléfono completo y los datos del paciente: queda en la bitácora.
   await query('UPDATE conversations SET unread_count = 0 WHERE id = $1', [id]);
   await audit(req, { action: 'VER_CONVERSACION', module: 'whatsapp', entity: 'conversation', entityId: id });
-  res.json({ ...c, unread: 0, messages });
+  res.json({ ...c, unread: 0, messages, requests: await mentionedRequests(req.user, messages) });
 }));
 
 router.post('/:id/take', reply, asyncHandler(async (req, res) => {

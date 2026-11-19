@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { fmtDateTime } from '../format.js';
-import { Alert, Drawer, Empty, Pager, Spinner } from '../ui.jsx';
+import { Alert, Drawer, Empty, Pager, Spinner, StatusBadge as RequestStatusBadge } from '../ui.jsx';
 import { useAuth } from './StaffApp.jsx';
 
 /**
@@ -155,6 +156,21 @@ function Thread({ id, canReply, onClose, onChanged }) {
               ? `Puede responder con texto libre hasta ${fmtDateTime(c.windowExpiresAt)} (24 h desde el último mensaje del paciente).`
               : 'Pasaron más de 24 horas desde el último mensaje del paciente: solo se pueden enviar plantillas desde el centro de comunicaciones.'}
           </p>
+
+          {c.requests?.length > 0 && (
+            <section className="mentioned-requests" aria-labelledby="mentioned-title">
+              <h3 id="mentioned-title">Solicitudes mencionadas por el paciente</h3>
+              <ul>
+                {c.requests.map((r) => (
+                  <li key={r.id}><Link to={`/admisiones/solicitudes/${r.id}`} className="mono">{r.code}</Link> <RequestStatusBadge status={r.status} short /></li>
+                ))}
+              </ul>
+              <p className="muted small">
+                Referencia de solo lectura: el paciente escribió este código, pero eso no verifica su identidad. Confirme sus datos antes de dar
+                información, y registre cualquier reprogramación o cancelación con las acciones de la solicitud.
+              </p>
+            </section>
+          )}
 
           <ol className="chat" aria-label="Historial de mensajes">
             {c.messages.map((m) => (
