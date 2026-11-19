@@ -418,7 +418,6 @@ function Receipt({ result, patient, contactConsent, headingRef }) {
     <div className="page-narrow">
       <section className="card receipt">
         <div className="receipt-head">
-          <div className="receipt-icon" aria-hidden="true">✓</div>
           <div>
             <h1 ref={headingRef} tabIndex={-1}>Recibimos su solicitud</h1>
             <StatusBadge status={result.status} />
