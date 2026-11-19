@@ -34,7 +34,7 @@ export const backoffSeconds = (attempts, base = config.comms.retryBaseSeconds) =
 // ---------------------------------------------------------------- consentimiento y bajas
 
 /** ¿La última decisión del paciente sobre el contacto fue autorizar? (Una revocación posterior prevalece.) */
-async function contactAuthorized(db, patientId) {
+export async function contactAuthorized(db, patientId) {
   if (!patientId) return false;
   const { rows } = await db.query(
     `SELECT granted FROM consent_records WHERE patient_id = $1 AND consent_type = 'CONTACTO_NOTIFICACIONES'

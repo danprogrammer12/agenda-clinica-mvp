@@ -28,6 +28,87 @@ const BASE = '/admisiones';
  * Detalle de una solicitud con sus acciones. Se usa como página (/solicitudes/:id) y también
  * dentro del panel lateral del calendario (`embedded`), con la misma lógica.
  */
+// Por qué no se ofrece el aviso manual (lo decide el servidor; aquí solo se explica).
+const NOTICE_BLOCKED = {
+  SIN_AUTORIZACION: ['warning', 'No hay una autorización de contacto aplicable. Confírmela con el paciente (por ejemplo por llamada) y regístrela antes de avisarle por WhatsApp.'],
+  TELEFONO_DISTINTO: ['warning', 'El teléfono de esta solicitud es distinto del registrado del paciente, y la autorización consta para el registrado. Confirme con el paciente qué número autoriza.'],
+  SIN_TELEFONO: ['info', 'El teléfono de la solicitud no tiene un formato válido para WhatsApp. Avise al paciente por otro medio y deje una observación.'],
+};
+const AUTO_STATE = {
+  ENVIADO: 'aceptado por el proveedor (todavía sin confirmación de entrega)',
+  ENTREGADO: 'entregado, según el proveedor',
+};
+
+/**
+ * Aviso del cambio de horario cuando el sistema no lo envía solo. Abre el WhatsApp de la Clínica con el mensaje escrito y permite dejar
+ * una CONSTANCIA MANUAL: es una anotación del funcionario (usuario, fecha y hora), no una confirmación de entrega. Abrir WhatsApp no cambia
+ * la cita. Si ya hay un aviso automático enviado para este cambio, no se ofrece el manual (evita duplicados); si falló, sigue disponible.
+ */
+function RescheduleNotice({ a, busy, onRegister }) {
+  const n = a.manualNotice;
+  if (!n || ['SIN_REPROGRAMACION', 'ESTADO'].includes(n.reason)) return null;
+  const since = new Date(n.rescheduledAt).getTime() - 1000;
+  const automatic = a.notifications.filter((x) => x.eventType === 'CITA_REPROGRAMADA' && new Date(x.createdAt).getTime() >= since);
+  const sent = automatic.find((x) => AUTO_STATE[x.status]);
+  const failed = automatic.some((x) => x.status === 'FALLIDO');
+  const text = `Hola, le escribimos de la Clínica Salud Divina de la Costa. El horario de su solicitud ${a.code} cambió: ahora es el ${fmtDate(a.startAt)} a las ${fmtTime(a.startAt)} en ${a.siteName}. La Clínica confirmará el nuevo horario si hace falta. Si no le sirve, responda a este mensaje.`;
+
+  let body;
+  if (n.done) {
+    body = (
+      <p className="muted">
+        Constancia manual registrada por <strong>{n.done.by ?? 'un funcionario'}</strong> el {fmtDateTime(n.done.at)}. Es una anotación de
+        quien avisó: no confirma que el mensaje se haya entregado.
+      </p>
+    );
+  } else if (sent) {
+    body = (
+      <p>
+        El aviso automático por {CHANNEL_NAME[sent.channel] ?? sent.channel} figura como <strong>{AUTO_STATE[sent.status]}</strong>. No hace
+        falta avisar a mano.
+      </p>
+    );
+  } else if (NOTICE_BLOCKED[n.reason]) {
+    body = <Alert kind={NOTICE_BLOCKED[n.reason][0]}>{NOTICE_BLOCKED[n.reason][1]}</Alert>;
+  } else {
+    body = (
+      <>
+        <p>
+          El aviso automático solo sale si hay un canal de envío configurado y una autorización registrada.{' '}
+          {failed ? 'El último intento automático falló: ' : 'Mientras tanto, '}avise al paciente desde el WhatsApp de la Clínica. El mensaje queda escrito y
+          usted lo revisa antes de enviarlo. {n.authorization === 'DECLARADA_EN_SOLICITUD' && 'Autorización: la marcó el paciente en esta solicitud.'}
+        </p>
+        {n.whatsappDigits ? (
+          <div className="row-actions">
+            <a className="btn" href={`https://wa.me/${n.whatsappDigits}?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
+              Avisar por WhatsApp
+            </a>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={onRegister}>
+              Registrar constancia de aviso manual
+            </button>
+          </div>
+        ) : (
+          <Alert kind="info">Su rol no puede ver el teléfono del paciente: pida a Admisiones que le avise.</Alert>
+        )}
+        <p className="muted small">
+          Abrir WhatsApp no cambia el estado de la cita ni queda registrado. La constancia es una anotación suya en el historial (con su usuario,
+          fecha y hora): no envía el mensaje ni confirma que se haya entregado.
+        </p>
+        <details className="notice-preview">
+          <summary>Ver el mensaje</summary>
+          <p className="message-text small">{text}</p>
+        </details>
+      </>
+    );
+  }
+  return (
+    <section className="panel reschedule-notice" aria-labelledby="rn-title">
+      <h2 id="rn-title">Avisar al paciente del cambio de horario</h2>
+      {body}
+    </section>
+  );
+}
+
 export default function RequestDetail({ id: idProp, embedded = false, onChanged }) {
   const params = useParams();
   const id = idProp ?? params.id;
@@ -112,6 +193,7 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
 
       <Alert kind="success">{notice}</Alert>
       <Alert>{error}</Alert>
+      {manage && <RescheduleNotice a={a} busy={busy} onRegister={() => run('manual-notice', {}, 'Constancia de aviso manual registrada en el historial.')} />}
       {unconfirmed && (
         <Alert kind="warning">
           Esta solicitud <strong>no es una cita confirmada</strong>. El horario elegido es una preferencia del paciente: no queda
@@ -312,7 +394,7 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
         onSubmit={(body) => run('register-saludsystem12', body, 'Registro en SaludSystem12 documentado.')} />}
 
       {modal === 'reschedule' && <RescheduleModal appt={a} busy={busy} error={error} registered={registered} onClose={() => setModal(null)}
-        onSubmit={(body) => run('reschedule', body, 'Reprogramada. Debe confirmarse nuevamente con el paciente.')} />}
+        onSubmit={(body) => run('reschedule', body, 'Reprogramada. Debe confirmarse nuevamente con el paciente. Avísele del cambio (sección «Avisar al paciente»).')} />}
     </div>
   );
 }

@@ -154,6 +154,12 @@ router.post('/appointments/:id/notes', manage, asyncHandler(async (req, res) => 
   res.json(await svc.addObservation(req, id, { note }));
 }));
 
+// Constancia manual de que el funcionario avisó del cambio de horario (no confirma la entrega del mensaje ni cambia el estado).
+router.post('/appointments/:id/manual-notice', manage, asyncHandler(async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  res.json(await svc.registerManualNotice(req, id));
+}));
+
 // Genera el enlace privado para que el paciente gestione su cita (revoca el anterior).
 router.post('/appointments/:id/patient-link', manage, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);

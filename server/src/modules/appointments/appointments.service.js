@@ -8,6 +8,7 @@ import { saludSystem12 } from '../integrations/saludsystem12.adapter.js';
 import { activeLinkInfo } from '../patient-links/patient-links.service.js';
 import { getSettings } from '../communications/settings.service.js';
 import { buildWhatsappContact } from '../communications/whatsapp-contact.js';
+import { manualNoticeState, MANUAL_NOTICE_PREFIX, REASON_TEXT } from './manual-notice.js';
 import { ACTION_PERMISSION, allowedActions, BLOCKING_SQL, FINAL_SQL, RELEASED_SQL, TRANSITIONS, Status, UNRESOLVED_STATUSES } from './status.js';
 
 
@@ -137,6 +138,10 @@ export async function getAppointmentDetail(id, ctx = NO_CONTEXT) {
     ),
   ]);
   const unresolved = UNRESOLVED_STATUSES.includes(appointment.status);
+  const notice = await manualNoticeState({ query }, appointment, history.rows);
+  // El teléfono para el enlace solo se entrega a quien puede ver los datos de contacto del paciente.
+  const { digits: noticeDigits, ...manualNotice } = notice;
+  manualNotice.whatsappDigits = notice.eligible && seesPatientData(ctx) ? noticeDigits : null;
 
   const actions = allowedActions(appointment.status)
     .filter((action) => !ctx.permissions || ctx.permissions.includes(ACTION_PERMISSION[action]));
@@ -145,6 +150,7 @@ export async function getAppointmentDetail(id, ctx = NO_CONTEXT) {
     allowedActions: actions,
     history: history.rows,
     notifications: notifications.rows,
+    manualNotice,
     notificationChannel: notificationChannelStatus(),
     patientLink,
     possibleDuplicates: duplicates.rows,
@@ -429,6 +435,50 @@ export async function addObservation(req, id, { note }) {
     await db.query('UPDATE appointments SET updated_at = now() WHERE id = $1', [id]);
     await audit(req, { action: 'OBSERVACION', module: 'appointments', entity: 'appointment', entityId: current.code }, db);
   });
+  return getAppointmentDetail(id, ctx);
+}
+
+/**
+ * Constancia MANUAL de que el funcionario avisó al paciente del cambio de horario por el WhatsApp de la Clínica. Queda en el historial
+ * (usuario, fecha y hora) y en la auditoría. NO confirma que el mensaje se haya entregado y no cambia el estado de la cita. Se vuelve a
+ * comprobar toda la elegibilidad en el servidor y solo se admite una constancia por cada reprogramación.
+ */
+export async function registerManualNotice(req, id) {
+  const ctx = req.accessContext ?? NO_CONTEXT;
+  const rejected = await withTransaction(async (db) => {
+    const { rows } = await db.query(`${SELECT_APPOINTMENT} WHERE a.id = $1 FOR UPDATE OF a`, [id]);
+    const current = rows[0];
+    if (!current || (ctx.professionalId && current.professionalId !== ctx.professionalId)) throw notFound('Solicitud no encontrada');
+    const { rows: history } = await db.query(
+      `SELECT h.id, h.action, h.note, h.previous_start_at AS "previousStartAt", h.created_at AS "createdAt",
+              u.username, u.full_name AS "userFullName"
+         FROM appointment_status_history h LEFT JOIN users u ON u.id = h.changed_by
+        WHERE h.appointment_id = $1 ORDER BY h.created_at, h.id`,
+      [id],
+    );
+    const state = await manualNoticeState(db, current, history);
+    // El intento rechazado se audita FUERA de la transacción (si no, el rechazo la deshace y no queda rastro).
+    if (!state.eligible) return { code: current.code, reason: state.reason };
+    const note = `${MANUAL_NOTICE_PREFIX} (${localDate(current.startAt)} ${localTime(current.startAt)}). La registra el funcionario: no confirma que el mensaje se haya entregado.`;
+    await db.query(
+      `INSERT INTO appointment_status_history (appointment_id, action, from_status, to_status, changed_by, note)
+       VALUES ($1, 'OBSERVACION', $2, $2, $3, $4)`,
+      [id, current.status, req.user.id, note],
+    );
+    await db.query('UPDATE appointments SET updated_at = now() WHERE id = $1', [id]);
+    await audit(req, {
+      action: 'CONSTANCIA_AVISO_MANUAL', module: 'appointments', entity: 'appointment', entityId: current.code,
+      detail: { canal: 'WHATSAPP_MANUAL', autorizacion: state.authorization, entregaConfirmada: false, nuevoHorario: current.startAt },
+    }, db);
+    return null;
+  });
+  if (rejected) {
+    await audit(req, {
+      action: 'CONSTANCIA_AVISO_MANUAL', module: 'appointments', entity: 'appointment', entityId: rejected.code, result: 'FALLO',
+      detail: { motivo: rejected.reason },
+    });
+    throw conflict(REASON_TEXT[rejected.reason] ?? 'No se puede registrar la constancia');
+  }
   return getAppointmentDetail(id, ctx);
 }
 
