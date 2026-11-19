@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { fmtClock, fmtDateTime, fmtPlainDate, LONG_DATE } from '../format.js';
 import { Alert, Field, StatusBadge } from '../ui.jsx';
+import WhatsAppContact from './WhatsAppContact.jsx';
 
 // Qué significa cada estado para el paciente. Solo CONFIRMADA (y registrada) equivale a tener cita.
 export const EXPLAIN = {
@@ -105,6 +106,7 @@ export default function StatusLookup() {
               <dt>{timeLabel}</dt><dd>{fmtClock(result.time)}</dd>
               <dt>Solicitud recibida</dt><dd>{fmtDateTime(result.receivedAt)}</dd>
             </dl>
+            <WhatsAppContact contact={result.whatsappContact} />
           </div>
         )}
       </section>

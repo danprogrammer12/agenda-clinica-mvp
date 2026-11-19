@@ -1099,5 +1099,12 @@ fieldset.plain legend { font-weight: 700; padding: 0; margin-bottom: .3rem; colo
 }
 
 /* ---------- Canal de atención por WhatsApp ---------- */
+.wa-contact { margin-top: 2.25rem; padding: 1.5rem 1.6rem 1.4rem; background: #fff; border: 1px solid var(--paper-line-strong); border-radius: var(--r-lg); }
+.wa-contact h2 { margin: 0 0 .5rem; font-size: 1.25rem; }
+.wa-contact p { max-width: 38rem; }
+.wa-number { margin: .9rem 0 .5rem; color: var(--ink); }
+.wa-number .mono { font-size: 1.05rem; user-select: all; }
 .whatsapp-contact .wa-preview { display: block; margin-top: .5rem; padding: .55rem .75rem; background: var(--paper-2); border-radius: var(--r-sm); color: var(--text); font-size: .88rem; line-height: 1.45; }
 .whatsapp-contact h3 { margin-top: 1.5rem; }
+@media (max-width: 720px) { .wa-contact .btn { width: 100%; } .wa-contact { padding: 1.25rem 1.1rem; } }
+@media print { .wa-contact { display: none; } }

@@ -4,6 +4,7 @@ import { api, errorText } from '../api.js';
 import { addDays, fmtClock, fmtPlainDate, isoDate, LONG_DATE } from '../format.js';
 import { Alert, Field, Spinner, StatusBadge } from '../ui.jsx';
 import { DATE_LABEL, EXPLAIN, StatusTrack } from './StatusLookup.jsx';
+import WhatsAppContact from './WhatsAppContact.jsx';
 
 const DAYS_SHOWN = 21;
 
@@ -99,6 +100,8 @@ export default function ManageAppointment() {
       {['CANCELADA', 'RECHAZADA'].includes(appt.status) && (
         <div className="row-actions"><Link className="btn" to="/agendar">Solicitar una nueva cita</Link></div>
       )}
+
+      {!mode && <WhatsAppContact contact={appt.whatsappContact} />}
     </section>
     </div>
   );
