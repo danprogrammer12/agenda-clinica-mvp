@@ -177,10 +177,15 @@ router.put('/settings', manage, asyncHandler(async (req, res) => {
     reminder_hours: z.array(z.number()).optional(),
     auto_channels: z.array(z.string()).optional(),
     quiet_hours: z.object({ start: z.string(), end: z.string() }).optional(),
+    whatsapp_contact: z.object({
+      enabled: z.boolean(),
+      phone: z.string().max(40).optional(),
+      messages: z.object({ consulta: z.string().max(600), gestion: z.string().max(600), nueva_cita: z.string().max(600) }).partial().optional(),
+    }).strict().optional(),
   }), req.body);
   const settings = await withTransaction(async (db) => {
     const saved = await updateSettings(body, req.user.id, db);
-    await audit(req, { action: 'CAMBIAR_AJUSTES_COMUNICACIONES', module: 'communications', entity: 'settings', detail: body }, db);
+    await audit(req, { action: 'CAMBIAR_AJUSTES_COMUNICACIONES', module: 'communications', entity: 'settings', detail: body.whatsapp_contact ? { ...body, whatsapp_contact: saved.whatsapp_contact } : body }, db);
     return saved;
   });
   res.json({ settings });

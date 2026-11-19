@@ -6,6 +6,8 @@ import { getAvailability, assertBookableDate, reserveSlot, validateForConfirmati
 import { enqueueNotification, NotificationEvent, notificationChannelStatus } from '../integrations/notifications.service.js';
 import { saludSystem12 } from '../integrations/saludsystem12.adapter.js';
 import { activeLinkInfo } from '../patient-links/patient-links.service.js';
+import { getSettings } from '../communications/settings.service.js';
+import { buildWhatsappContact } from '../communications/whatsapp-contact.js';
 import { ACTION_PERMISSION, allowedActions, BLOCKING_SQL, FINAL_SQL, RELEASED_SQL, TRANSITIONS, Status, UNRESOLVED_STATUSES } from './status.js';
 
 
@@ -487,6 +489,8 @@ export async function lookupPublic(req, { code, documentNumber }) {
     site: found.site,
     patientName: maskName(found.full_name),
     infoRequest,
+    // Botón «Contactar por WhatsApp»: solo si el canal está activado y válido; el mensaje lleva únicamente el código.
+    whatsappContact: buildWhatsappContact(await getSettings(), { code: found.code, status: found.status, context: 'consulta' }),
   };
 }
 

@@ -6,6 +6,8 @@ import { localDate, localTime } from '../../lib/time.js';
 import { audit } from '../audit/audit.service.js';
 import { cancelAppointment, maskName, rescheduleAppointment } from '../appointments/appointments.service.js';
 import { ACTIVE_STATUSES, PATIENT_TRANSITIONS } from '../appointments/status.js';
+import { getSettings } from '../communications/settings.service.js';
+import { buildWhatsappContact } from '../communications/whatsapp-contact.js';
 
 /**
  * Enlace privado para que el paciente gestione su cita sin usuario ni contraseña.
@@ -110,10 +112,16 @@ function view(a) {
   };
 }
 
+/** La vista del paciente más el botón de contacto por WhatsApp (solo si el canal está activado y válido). No cambia ningún estado. */
+async function viewWithContact(a) {
+  const v = view(a);
+  return { ...v, whatsappContact: buildWhatsappContact(await getSettings(), { code: v.code, status: v.status, context: 'gestion' }) };
+}
+
 export async function viewByLink(req, input) {
   const a = await resolve(req, input, 'VER_CITA_ENLACE');
   await audit(req, { action: 'VER_CITA_ENLACE', module: 'portal', entity: 'appointment', entityId: a.code });
-  return view(a);
+  return viewWithContact(a);
 }
 
 function assertAllowed(v, allowed) {
@@ -128,7 +136,7 @@ export async function cancelByLink(req, { reason, ...input }) {
   const a = await resolve(req, input, 'CANCELAR');
   assertAllowed(view(a), view(a).canCancel);
   await cancelAppointment(req, a.id, { reason: `Cancelada por el paciente: ${reason}` }, { auditModule: 'portal' });
-  return view(await resolve(req, input, 'CANCELAR'));
+  return viewWithContact(await resolve(req, input, 'CANCELAR'));
 }
 
 export async function rescheduleByLink(req, { professionalId, siteId, date, time, ...input }) {
@@ -139,5 +147,5 @@ export async function rescheduleByLink(req, { professionalId, siteId, date, time
     { professionalId: professionalId ?? null, siteId: siteId ?? null, date, time, note: 'Reprogramada por el paciente desde su enlace' },
     { rule: PATIENT_TRANSITIONS.REPROGRAMAR, auditModule: 'portal' },
   );
-  return view(await resolve(req, input, 'REPROGRAMAR'));
+  return viewWithContact(await resolve(req, input, 'REPROGRAMAR'));
 }

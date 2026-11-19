@@ -1,5 +1,6 @@
 import { query } from '../../db/pool.js';
 import { badRequest } from '../../lib/errors.js';
+import { validateWhatsappContact, WHATSAPP_CONTACT_DEFAULT } from './whatsapp-contact.js';
 
 /**
  * Ajustes administrables de las comunicaciones (tabla settings). Se validan al guardar: un valor inválido
@@ -25,11 +26,13 @@ const VALIDATORS = {
     if (!v || !HHMM.test(v.start ?? '') || !HHMM.test(v.end ?? '')) throw badRequest('quiet_hours: {start, end} en formato HH:MM');
     return { start: v.start, end: v.end };
   },
+  // Canal público de atención por WhatsApp (número al que escribe el paciente). Ver whatsapp-contact.js.
+  whatsapp_contact: validateWhatsappContact,
 };
 
 export const SETTING_KEYS = Object.keys(VALIDATORS);
 
-const DEFAULTS = { reminder_hours: [24, 2], auto_channels: ['WHATSAPP'], quiet_hours: { start: '21:00', end: '07:00' } };
+const DEFAULTS = { reminder_hours: [24, 2], auto_channels: ['WHATSAPP'], quiet_hours: { start: '21:00', end: '07:00' }, whatsapp_contact: WHATSAPP_CONTACT_DEFAULT };
 
 /** Lee todos los ajustes (con `db` si se está dentro de una transacción). */
 export async function getSettings(db = { query }) {
