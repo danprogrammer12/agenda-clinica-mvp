@@ -1123,9 +1123,12 @@ fieldset.plain legend { font-weight: 700; padding: 0; margin-bottom: .3rem; colo
 .manage-help p { max-width: 38rem; color: var(--muted); }
 .manage-hint { margin: 1.25rem 0 0; max-width: 38rem; color: var(--muted); }
 @media (max-width: 720px) { .manage-help .row-actions .btn { flex: 1 1 100%; } }
+
 /* ---------- Panel: aviso manual del cambio de horario ---------- */
 .reschedule-notice { margin: 0 0 1rem; border-color: var(--orange-200); background: #fffaf3; }
 .reschedule-notice h2 { margin-bottom: .5rem; }
 .notice-preview { margin-top: .75rem; }
 .notice-preview summary { cursor: pointer; color: var(--blue-700); font-weight: 600; }
 .notice-preview .message-text { margin: .5rem 0 0; }
+
+.reschedule-notice .phone-status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: 0 0 .75rem; }

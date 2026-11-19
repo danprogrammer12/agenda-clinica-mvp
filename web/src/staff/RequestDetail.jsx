@@ -34,6 +34,12 @@ const NOTICE_BLOCKED = {
   TELEFONO_DISTINTO: ['warning', 'El teléfono de esta solicitud es distinto del registrado del paciente, y la autorización consta para el registrado. Confirme con el paciente qué número autoriza.'],
   SIN_TELEFONO: ['info', 'El teléfono de la solicitud no tiene un formato válido para WhatsApp. Avise al paciente por otro medio y deje una observación.'],
 };
+// Qué se sabe del teléfono de la solicitud (lo calcula el servidor comparando números en formato internacional).
+const PHONE_STATUS = {
+  VERIFICADO_DEL_PACIENTE: ['green', 'Teléfono verificado del paciente', 'Es el teléfono registrado del paciente y su titularidad está verificada (código o confirmación del personal).'],
+  DECLARADO_SIN_VERIFICAR: ['orange', 'Teléfono declarado en la solicitud, sin verificar', 'Lo escribió quien hizo la solicitud y no se ha verificado que sea del paciente. La autorización de contacto no demuestra la titularidad del teléfono: por eso el aviso automático se omite.'],
+  DISTINTO_DEL_VERIFICADO: ['red', 'Teléfono distinto del verificado del paciente', 'El paciente tiene otro teléfono verificado. Antes de avisar a este número, confirme con el paciente (por su teléfono verificado) que es suyo.'],
+};
 const AUTO_STATE = {
   ENVIADO: 'aceptado por el proveedor (todavía sin confirmación de entrega)',
   ENTREGADO: 'entregado, según el proveedor',
@@ -101,9 +107,16 @@ function RescheduleNotice({ a, busy, onRegister }) {
       </>
     );
   }
+  const phone = PHONE_STATUS[n.phoneStatus];
   return (
     <section className="panel reschedule-notice" aria-labelledby="rn-title">
       <h2 id="rn-title">Avisar al paciente del cambio de horario</h2>
+      {phone && (
+        <p className="phone-status">
+          <span className={`badge badge-${phone[0]}`}>{phone[1]}</span>
+          <span className="muted small">{phone[2]}</span>
+        </p>
+      )}
       {body}
     </section>
   );

@@ -1,4 +1,5 @@
 import { contactAuthorized } from '../communications/queue.service.js';
+import { toE164 } from '../integrations/otp-channels.js';
 import { Status } from './status.js';
 
 /**
@@ -38,6 +39,21 @@ export function whatsappDigits(phone) {
   return /^57(3\d{9}|60\d{8})$/.test(digits) ? digits : null;
 }
 
+/**
+ * Qué se sabe del teléfono de la solicitud, para que el personal distinga:
+ *  - VERIFICADO_DEL_PACIENTE: es el teléfono registrado del paciente y su titularidad se verificó (código o confirmación del personal).
+ *  - DECLARADO_SIN_VERIFICAR: lo escribió quien hizo la solicitud y no se ha verificado su titularidad.
+ *  - DISTINTO_DEL_VERIFICADO: el paciente tiene un teléfono verificado y este es otro.
+ * Compara números normalizados a formato internacional, sin coincidencias parciales. Abrir WhatsApp nunca verifica nada.
+ */
+export function phoneStatus(appointment) {
+  const requestPhone = toE164(appointment.contactPhone || appointment.phone);
+  const registered = toE164(appointment.phone);
+  const verified = Boolean(appointment.phoneVerifiedAt);
+  if (requestPhone && registered && requestPhone === registered) return verified ? 'VERIFICADO_DEL_PACIENTE' : 'DECLARADO_SIN_VERIFICAR';
+  return verified ? 'DISTINTO_DEL_VERIFICADO' : 'DECLARADO_SIN_VERIFICAR';
+}
+
 export const REASON_TEXT = {
   SIN_REPROGRAMACION: 'Esta solicitud no se ha reprogramado.',
   ESTADO: 'La solicitud ya no está vigente: no corresponde avisar el cambio de horario.',
@@ -55,7 +71,7 @@ export async function manualNoticeState(db, appointment, history) {
   let at = -1;
   history.forEach((h, i) => { if (h.previousStartAt) at = i; });
   if (at < 0) return { eligible: false, reason: 'SIN_REPROGRAMACION' };
-  const base = { rescheduledAt: history[at].createdAt };
+  const base = { rescheduledAt: history[at].createdAt, phoneStatus: phoneStatus(appointment) };
   if (!NOTICE_STATUSES.includes(appointment.status)) return { ...base, eligible: false, reason: 'ESTADO' };
 
   const doneEntry = history.slice(at + 1).find((h) => h.action === 'OBSERVACION' && h.note?.startsWith(MANUAL_NOTICE_PREFIX));

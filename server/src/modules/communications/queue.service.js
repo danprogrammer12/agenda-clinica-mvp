@@ -44,6 +44,41 @@ export async function contactAuthorized(db, patientId) {
   return rows[0]?.granted === true;
 }
 
+/**
+ * D26 · Quién puede recibir mensajes AUTOMÁTICOS (y los enviados desde el centro de comunicaciones).
+ * La autorización de contacto registrada a nombre del paciente NO demuestra que el teléfono sea suyo. Son tres requisitos independientes,
+ * y los tres deben cumplirse:
+ *   1. Autorización vigente: la última decisión del paciente es autorizar (una revocación posterior impide nuevos envíos).
+ *   2. Titularidad verificada: el teléfono registrado del paciente se comprobó con un código o lo confirmó el personal (`phone_verified_at`).
+ *   3. Destino idéntico: el teléfono de la solicitud, normalizado a formato internacional, es EXACTAMENTE el teléfono verificado del
+ *      paciente. Sin coincidencias parciales ni números «parecidos». Un teléfono alternativo escrito en otra solicitud nunca hereda la
+ *      autorización de otro titular, aunque se use su documento.
+ * El correo no tiene verificación de titularidad: solo se admite si es exactamente el correo registrado del paciente (y el teléfono del
+ * paciente está verificado). Cualquier otro destino se omite.
+ */
+export async function contactEligibility(db, { patientId, channel, recipient }) {
+  if (!patientId || !(await contactAuthorized(db, patientId))) {
+    return { ok: false, code: 'SIN_AUTORIZACION', reason: 'El paciente no tiene autorización de contacto registrada' };
+  }
+  const { rows: [p] } = await db.query('SELECT phone, email, phone_verified_at FROM patients WHERE id = $1', [patientId]);
+  if (!p?.phone_verified_at) {
+    return { ok: false, code: 'TELEFONO_NO_VERIFICADO', reason: 'El teléfono del paciente no está verificado: la autorización de contacto no demuestra la titularidad del teléfono' };
+  }
+  if (channel === 'EMAIL') {
+    const registered = p.email ? String(p.email).trim().toLowerCase() : null;
+    if (!registered || !recipient || String(recipient).trim().toLowerCase() !== registered) {
+      return { ok: false, code: 'DESTINO_DISTINTO', reason: 'El correo de la solicitud no es el registrado del paciente' };
+    }
+    return { ok: true };
+  }
+  const verified = toE164(p.phone);
+  const destination = toE164(recipient);
+  if (!verified || !destination || verified !== destination) {
+    return { ok: false, code: 'DESTINO_DISTINTO', reason: 'El teléfono de la solicitud no coincide con el teléfono verificado del paciente' };
+  }
+  return { ok: true };
+}
+
 async function optedOut(db, channel, recipient) {
   const { rows } = await db.query('SELECT 1 FROM communication_optouts WHERE channel = $1 AND recipient = $2', [channel, recipient]);
   return rows.length > 0;
@@ -66,7 +101,6 @@ async function loadContext(db, appointmentId) {
   if (!a) return null;
   return {
     appointment: a,
-    authorized: await contactAuthorized(db, a.patient_id),
     variables: { code: a.code, date: formatDateEs(localDate(a.start_at)), time: formatTimeEs(localTime(a.start_at)), site: a.site },
   };
 }
@@ -83,8 +117,9 @@ async function decide(db, ctx, channel, templateCode) {
   );
   let status = 'PENDIENTE';
   let reason = null;
+  let eligibility;
   if (!recipient) { status = 'OMITIDO'; reason = channel === 'EMAIL' ? 'La solicitud no tiene un correo válido' : 'La solicitud no tiene un teléfono válido'; }
-  else if (!ctx.authorized) { status = 'OMITIDO'; reason = 'El paciente no tiene autorización de contacto registrada'; }
+  else if (!(eligibility = await contactEligibility(db, { patientId: a.patient_id, channel, recipient })).ok) { status = 'OMITIDO'; reason = eligibility.reason; }
   else if (await optedOut(db, channel, recipient)) { status = 'OMITIDO'; reason = 'El destinatario pidió no recibir mensajes por este canal'; }
   else if (!tpl) { status = 'OMITIDO'; reason = 'No hay una plantilla activa para este evento y canal'; }
   else if (!channelConfigured(channel)) { status = 'SIN_CANAL'; reason = 'El canal no está configurado: no se envió ningún mensaje'; }
@@ -183,7 +218,10 @@ async function deliver(row) {
     }
   }
   // Se vuelve a comprobar al enviar: la autorización pudo retirarse o el destinatario darse de baja mientras estaba en cola.
-  if (!(await contactAuthorized({ query }, row.patient_id))) return { outcome: 'OMITIDO', error: 'El paciente ya no tiene autorización de contacto' };
+  const stillEligible = await contactEligibility({ query }, { patientId: row.patient_id, channel: row.channel, recipient: row.recipient });
+  if (!stillEligible.ok) {
+    return { outcome: 'OMITIDO', error: stillEligible.code === 'SIN_AUTORIZACION' ? 'El paciente ya no tiene autorización de contacto' : stillEligible.reason };
+  }
   if (await optedOut({ query }, row.channel, row.recipient)) return { outcome: 'OMITIDO', error: 'El destinatario pidió no recibir mensajes por este canal' };
 
   const { rows: [tpl] } = row.template_code
