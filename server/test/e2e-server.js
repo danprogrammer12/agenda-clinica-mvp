@@ -54,6 +54,8 @@ for (const script of ['src/db/migrate.js', 'src/db/seed.js']) {
   for (const [contact, status, minutes, texts] of [
     ['573000000101', 'ESPERA_ASESOR', 5, ['Hola', '4']],
     ['573000000102', 'BOT', 60, ['Buenas tardes']],
+    // Menciona solicitudes del semillero (SOL-000006 confirmada, SOL-000012 cancelada) y un código que no existe.
+    ['573000000103', 'BOT', 120, ['Hola, quiero cambiar mi cita. Mi código es sol-000006 y la otra era SOL-000012. SOL-999999 no existe.']],
   ]) {
     const { rows: [c] } = await pool.query(
       `INSERT INTO conversations (contact, status, unread_count, last_message_at, window_expires_at)
