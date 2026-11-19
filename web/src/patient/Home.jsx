@@ -4,6 +4,10 @@ import { api } from '../api.js';
 import { minutesLabel, WEEKDAYS } from '../format.js';
 import { StatusBadge, usePublicConfig } from '../ui.jsx';
 
+// Fotografía institucional de la portada. Mientras la clínica no entregue imágenes autorizadas queda en null y no se
+// muestra nada. Cuando existan: { src: '/brand/portada.jpg', alt: 'Descripción de lo que muestra la foto' }.
+const HERO_PHOTO = null;
+
 const FAQ = [
   ['¿Al enviar el formulario mi cita queda confirmada?',
     'No. Usted envía una solicitud con su fecha y horario de preferencia. El personal de la Clínica la revisa y, si es posible atenderla, la confirma. Solo cuando el estado es «Confirmada» tiene una cita asignada.'],
@@ -48,26 +52,36 @@ export default function Home() {
       <section className="hero">
         <div className="hero-inner">
           <div>
-            <h1>Solicite su cita odontológica en línea</h1>
+            <h1>Su cita de salud, clara de principio a fin</h1>
             <p className="lead">
-              Indique el servicio, la sede y el horario que prefiere. El personal de la Clínica revisa su solicitud
-              y le confirma la cita.
+              Salutis reúne en un solo lugar la solicitud de su cita y el seguimiento de su estado. Una persona del
+              equipo de la Clínica la revisa y se la confirma.
             </p>
             <div className="row-actions">
               <Link to="/agendar" className="btn btn-success btn-lg">Solicitar una cita</Link>
               <Link to="/consultar" className="btn btn-outline btn-lg">Consultar mi solicitud</Link>
             </div>
-            <p className="hero-note">Sin crear cuenta. Toma pocos minutos.</p>
-          </div>
-          <aside className="hero-aside" aria-label="Estados de una solicitud">
-            <h2>Su solicitud no es una cita hasta que la Clínica la confirma</h2>
-            <ul className="status-flow">
-              <li><StatusBadge status="PENDIENTE" /><span>Recibimos su solicitud y está en revisión.</span></li>
-              <li><StatusBadge status="CONFIRMADA" /><span>El personal aprobó la fecha y la hora: ya tiene cita.</span></li>
-              <li><StatusBadge status="REPROGRAMADA" /><span>Se propuso un nuevo horario y debe reconfirmarse.</span></li>
-              <li><StatusBadge status="RECHAZADA" /><span>No fue posible atender la solicitud.</span></li>
+            <p className="hero-note">Portal de citas de la Clínica Salud Divina de la Costa.</p>
+            <ul className="hero-facts">
+              <li><strong>Sin crear cuenta</strong>Se identifica con su documento.</li>
+              <li><strong>Una persona confirma</strong>La solicitud no es una cita hasta entonces.</li>
+              <li><strong>Siga su estado</strong>Con el código que recibe al enviar.</li>
             </ul>
-          </aside>
+          </div>
+          <div className="hero-side">
+            {HERO_PHOTO && (
+              <figure className="hero-photo"><img src={HERO_PHOTO.src} alt={HERO_PHOTO.alt} /></figure>
+            )}
+            <aside className="hero-aside" aria-label="Estados de una solicitud">
+              <h2>Su solicitud no es una cita hasta que la Clínica la confirma</h2>
+              <ul className="status-flow">
+                <li><StatusBadge status="PENDIENTE" /><span>Recibimos su solicitud y está en revisión.</span></li>
+                <li><StatusBadge status="CONFIRMADA" /><span>El personal aprobó la fecha y la hora: ya tiene cita.</span></li>
+                <li><StatusBadge status="REPROGRAMADA" /><span>Se propuso un nuevo horario y debe reconfirmarse.</span></li>
+                <li><StatusBadge status="RECHAZADA" /><span>No fue posible atender la solicitud.</span></li>
+              </ul>
+            </aside>
+          </div>
         </div>
       </section>
 
@@ -86,7 +100,7 @@ export default function Home() {
 
       <section className="section section-alt" id="servicios">
         <div className="section-inner">
-          <h2>Servicios odontológicos</h2>
+          <h2>Servicios disponibles</h2>
           <p className="section-lead">Servicios habilitados actualmente para solicitud en línea.</p>
           {services === null ? null : services.length === 0 ? (
             <p className="pending-note">

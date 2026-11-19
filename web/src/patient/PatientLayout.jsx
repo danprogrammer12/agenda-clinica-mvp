@@ -18,9 +18,13 @@ export default function PatientLayout() {
       <DemoBanner />
       <header className="site-header">
         <div className="site-header-inner">
-          <Link to="/" className="logo-link" aria-label={`${CLINIC_NAME} — inicio`}>
-            <Logo height={64} subtitle="SALUTIS · Portal de citas" />
+          <Link to="/" className="brand-link" aria-label="Salutis — inicio">
+            <span className="wordmark">Salutis<i>.</i></span>
           </Link>
+          <span className="header-institution">
+            <small>Portal de citas de</small>
+            <Logo height={44} />
+          </span>
           <nav className="site-nav" aria-label="Principal">
             <Link to="/#proceso">Cómo funciona</Link>
             <Link to="/#servicios">Servicios</Link>
@@ -39,8 +43,13 @@ export default function PatientLayout() {
       <footer className="site-footer">
         <div className="site-footer-inner">
           <div>
-            <Logo light subtitle="SALUTIS · Portal de citas" height={40} />
-            <p style={{ marginTop: '.9rem' }}>
+            <span className="wordmark">Salutis<i>.</i></span>
+            <p className="footer-about">Plataforma de experiencia y gestión del paciente.</p>
+            <div className="footer-institution">
+              <Logo light height={36} />
+              <span>Institución que presta el servicio</span>
+            </div>
+            <p>
               Este portal es exclusivamente para solicitar y consultar citas de consulta externa odontológica.
               No ingrese información clínica.
             </p>
