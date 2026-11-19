@@ -76,7 +76,7 @@ Todo el código de WhatsApp, SMS y correo existe y está probado contra servidor
 4. **Doble factor y bloqueo de cuenta**: implementados (fase 0). En producción `MFA_ENFORCE=all` es el valor por defecto. Falta definir con la Clínica el procedimiento para reiniciar el doble factor de alguien que pierde el teléfono (hoy lo hace un administrador desde el panel, con auditoría).
 5. **El paciente no puede cambiar de sede** desde su enlace privado (sí de fecha, hora y profesional).
 6. **Cambiar el horario de una sede** no revisa los horarios de profesionales ya registrados fuera del nuevo horario.
-7. **Vista móvil** implementada pero no revisada en un dispositivo real.
+7. **Vista móvil**: probada con 3 pruebas de navegador en emulación Pixel 7 (portal, panel y bandeja sin desbordes, 18-nov-2026); falta revisarla en un dispositivo real.
 8. **Sin pruebas automatizadas de interfaz**, de accesibilidad formal ni de carga.
 9. **Sin reportes exportables** ni exportación de auditoría.
 10. Nombres técnicos heredados: la tabla `specialties` es el catálogo de servicios y la ruta del panel es `/admisiones` (ver `DECISIONES.md`).
