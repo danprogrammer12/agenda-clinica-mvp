@@ -300,17 +300,18 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([ta
 
 /* Encabezado: la marca del producto a la izquierda; la institución que presta el servicio, separada y con su logo */
 .site-header { background: #fff; border-bottom: 1px solid var(--paper-line); }
-.site-header-inner { max-width: calc(var(--wrap) + 2.5rem); margin: 0 auto; padding: .9rem 1.25rem; display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
+.site-header-inner { max-width: calc(var(--wrap) + 2.5rem); margin: 0 auto; padding: .9rem 1.25rem; display: flex; align-items: center; gap: 1rem 1.25rem; flex-wrap: wrap; }
 .brand-link { display: inline-flex; text-decoration: none; border-radius: var(--r-sm); }
 .wordmark { font-family: var(--font-display); font-weight: 800; font-size: 1.7rem; line-height: 1; letter-spacing: -.035em; color: var(--blue-900); }
 .wordmark i { font-style: normal; color: var(--green-600); }
 .header-institution { display: inline-flex; align-items: center; gap: .8rem; }
 .header-institution::before { content: ""; width: 1px; height: 2.25rem; background: var(--paper-line-strong); }
 .header-institution small { color: var(--muted); font-size: .8rem; line-height: 1.25; white-space: nowrap; }
+@media (max-width: 1360px) and (min-width: 1001px) { .header-institution small { display: none; } }
 .site-nav { display: flex; align-items: center; gap: .1rem; margin-left: auto; flex-wrap: wrap; }
-.site-nav a:not(.btn) { color: var(--ink); text-decoration: none; font-weight: 600; font-size: .95rem; padding: .55rem .75rem; border-radius: var(--r-sm); }
+.site-nav a:not(.btn) { color: var(--ink); text-decoration: none; font-weight: 600; font-size: .93rem; padding: .55rem .6rem; border-radius: var(--r-sm); }
 .site-nav a:not(.btn):hover { color: var(--blue-900); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .35em; }
-.site-nav .btn { margin-left: .75rem; }
+.site-nav .btn { margin-left: .5rem; }
 
 /* Pie */
 .site-footer { background: var(--blue-950); color: #cfdaee; font-size: .95rem; }
@@ -1115,3 +1116,10 @@ fieldset.plain legend { font-weight: 700; padding: 0; margin-bottom: .3rem; colo
 .mentioned-requests ul { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .35rem; }
 .mentioned-requests li { display: flex; align-items: center; gap: .6rem; }
 .mentioned-requests p { margin: 0; }
+
+/* ---------- Gestionar mi solicitud: puerta de entrada ---------- */
+.manage-help { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--paper-line-strong); }
+.manage-help h2 { margin: 0 0 .5rem; font-size: 1.2rem; }
+.manage-help p { max-width: 38rem; color: var(--muted); }
+.manage-hint { margin: 1.25rem 0 0; max-width: 38rem; color: var(--muted); }
+@media (max-width: 720px) { .manage-help .row-actions .btn { flex: 1 1 100%; } }

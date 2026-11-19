@@ -6,6 +6,7 @@ import Home from './patient/Home.jsx';
 import Booking from './patient/Booking.jsx';
 import StatusLookup from './patient/StatusLookup.jsx';
 import ManageAppointment from './patient/ManageAppointment.jsx';
+import ManageEntry from './patient/ManageEntry.jsx';
 import { Privacy, Terms } from './patient/Legal.jsx';
 import { Spinner } from './ui.jsx';
 import './styles.css';
@@ -23,6 +24,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="agendar" element={<Booking />} />
           <Route path="consultar" element={<StatusLookup />} />
           <Route path="cita/:token" element={<ManageAppointment />} />
+          <Route path="gestionar" element={<ManageEntry />} />
           <Route path="privacidad" element={<Privacy />} />
           <Route path="terminos" element={<Terms />} />
           <Route path="*" element={<Navigate to="/" replace />} />

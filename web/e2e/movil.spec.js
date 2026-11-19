@@ -10,7 +10,7 @@ async function expectNoHorizontalScroll(page) {
 }
 
 test('portal del paciente en móvil', async ({ page }) => {
-  for (const path of ['/', '/agendar', '/consultar', '/privacidad', '/terminos']) {
+  for (const path of ['/', '/agendar', '/consultar', '/gestionar', '/privacidad', '/terminos']) {
     await page.goto(path);
     await expect(page.locator('h1').first()).toBeVisible();
     await expectNoHorizontalScroll(page);

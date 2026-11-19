@@ -31,6 +31,7 @@ export default function PatientLayout() {
             <Link to="/#sedes">Sedes</Link>
             <Link to="/#preguntas">Preguntas frecuentes</Link>
             <Link to="/consultar">Consultar mi solicitud</Link>
+            <Link to="/gestionar">Gestionar mi solicitud</Link>
             <Link to="/agendar" className="btn btn-success">Solicitar cita</Link>
           </nav>
         </div>
@@ -59,6 +60,7 @@ export default function PatientLayout() {
             <ul>
               <li><Link to="/agendar">Solicitar una cita</Link></li>
               <li><Link to="/consultar">Consultar mi solicitud</Link></li>
+              <li><Link to="/gestionar">Gestionar mi solicitud</Link></li>
               <li><Link to="/#sedes">Sedes y contacto</Link></li>
               <li><Link to="/#preguntas">Preguntas frecuentes</Link></li>
             </ul>

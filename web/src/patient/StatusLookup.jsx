@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { fmtClock, fmtDateTime, fmtPlainDate, LONG_DATE } from '../format.js';
 import { Alert, Field, StatusBadge } from '../ui.jsx';
@@ -106,6 +106,10 @@ export default function StatusLookup() {
               <dt>{timeLabel}</dt><dd>{fmtClock(result.time)}</dd>
               <dt>Solicitud recibida</dt><dd>{fmtDateTime(result.receivedAt)}</dd>
             </dl>
+            <p className="manage-hint">
+              ¿Quiere cambiar la fecha u hora, o cancelar? Use <Link to="/gestionar">Gestionar mi solicitud</Link> con el enlace privado
+              que recibió al enviarla.
+            </p>
             <WhatsAppContact contact={result.whatsappContact} />
           </div>
         )}

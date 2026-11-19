@@ -490,6 +490,7 @@ function Receipt({ result, patient, contactConsent, headingRef }) {
           <p className="muted small">Guárdelo y no lo comparta. Se muestra solo esta vez; para usarlo se le pedirá su número de documento.</p>
           <p className="mono break">{link}</p>
           <div className="row-actions">
+            <Link className="btn" to={result.managePath}>Gestionar mi solicitud</Link>
             <button type="button" className="btn btn-ghost" onClick={copyLink}>{copied ? 'Enlace copiado' : 'Copiar enlace'}</button>
             <button type="button" className="btn btn-ghost" onClick={() => window.print()}>Imprimir comprobante</button>
           </div>
