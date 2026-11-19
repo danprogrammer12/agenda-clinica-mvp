@@ -180,5 +180,4 @@ Qué definir con INFOTEC y para WhatsApp: [`docs/PENDIENTES.md`](docs/PENDIENTES
 
 ## 11. Material de referencia en el repositorio
 
-`SALUTIS/` y `Salud Divina — Citas.html` son un prototipo visual estático anterior (sin backend). No forman parte
-del sistema y no se modificaron.
+`SALUTIS/` y `Salud Divina — Citas.html` (prototipo visual estático anterior, sin backend) se retiraron del repositorio el 18-nov-2026. Siguen en el historial de git: commit `c5b05ec`.

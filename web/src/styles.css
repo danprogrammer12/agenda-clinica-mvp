@@ -7,7 +7,7 @@
    - Naranja: solo atención (pendientes, avisos); nunca como color dominante.
    Los tonos de texto y botones están oscurecidos respecto al logo para
    cumplir WCAG AA (≥ 4.5:1). Cambiar solo estos tokens.
-   Respaldo de la versión anterior: styles.backup-pre-rediseno.css
+   La versión anterior del CSS está en el historial de git.
    ===================================================================== */
 :root {
   /* Marca (tal cual el logo; uso decorativo, no para texto pequeño) */

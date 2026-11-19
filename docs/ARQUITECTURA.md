@@ -23,7 +23,7 @@ Documentos relacionados: [SEGUIMIENTO](SEGUIMIENTO.md) · [PENDIENTES](PENDIENTE
 | Notificaciones | Cola con estado «SIMULADO» | Cola sin simulación (`SIN_CANAL`) |
 | Base de datos | Proyecto Supabase | **Ya no existe** en la cuenta; no hay base disponible |
 | Pruebas | 4 de extremo a extremo contra la base de trabajo | 21 unitarias + 29 de integración herméticas |
-| `SALUTIS/` y `Salud Divina — Citas.html` | Prototipo visual estático (sin backend, sin logo real) | No se tocaron. Sirvieron de referencia de vistas |
+| `SALUTIS/` y `Salud Divina — Citas.html` | Prototipo visual estático anterior | Retirados del repositorio (18-nov-2026); siguen en el historial de git (commit c5b05ec) |
 
 ## 2. Arquitectura
 
@@ -98,7 +98,6 @@ agenda-clinica-mvp/
 │       └── staff/             StaffApp · Login · Dashboard · CalendarPage · Requests · RequestDetail ·
 │                              NewAppointment · Patients · Professionals · Services · Sites ·
 │                              Availability · AdminUsers · AuditLog · useCatalog
-├── SALUTIS/                   prototipo visual estático de referencia (no forma parte del sistema)
 └── Salud Divina — Citas.html  material de referencia recibido
 ```
 
