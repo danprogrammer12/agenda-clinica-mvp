@@ -151,18 +151,23 @@ export default function Home() {
 
       <section className="section section-alt" id="preguntas">
         <div className="section-inner faq">
-          <h2>Preguntas frecuentes</h2>
-          <p className="section-lead">
-            {config?.patientChangeMinHours
-              ? `Los cambios y cancelaciones en línea se permiten hasta ${config.patientChangeMinHours} horas antes de la cita.`
-              : 'Lo esencial sobre el proceso de solicitud.'}
-          </p>
-          {FAQ.map(([q, a]) => (
-            <details key={q}>
-              <summary>{q}</summary>
-              <p>{a}</p>
-            </details>
-          ))}
+          <div className="faq-head">
+            <h2>Preguntas frecuentes</h2>
+            <p className="section-lead">
+              {config?.patientChangeMinHours
+                ? `Los cambios y cancelaciones en línea se permiten hasta ${config.patientChangeMinHours} horas antes de la cita.`
+                : 'Lo esencial sobre el proceso de solicitud.'}
+            </p>
+            <p className="faq-more">¿Otra duda? <Link to="/#sedes">Vea los datos de contacto de la sede</Link>.</p>
+          </div>
+          <div className="faq-list">
+            {FAQ.map(([q, a], i) => (
+              <details key={q} open={i === 0 ? true : undefined}>
+                <summary>{q}</summary>
+                <p>{a}</p>
+              </details>
+            ))}
+          </div>
         </div>
       </section>
 

@@ -460,7 +460,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([ta
 .stepper li.current span { color: var(--ink); }
 .stepper li.done { color: var(--green-700); }
 .stepper li.done::before { background: var(--green-600); }
-.stepper li.done b::after { content: " · completado"; font-weight: 600; }
 
 .choice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .65rem; margin-bottom: 1.25rem; }
 .choice {
@@ -516,6 +515,151 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([ta
 .manage-panel { margin-top: 1.25rem; border-top: 1px solid var(--border); padding-top: 1rem; }
 .link-box { display: flex; flex-direction: column; gap: .5rem; }
 .link-box textarea { font-size: .9rem; font-family: var(--font-mono); }
+
+/* ---------- Portal del paciente, fase 2: formulario guiado, comprobante, consulta ----------
+   Todo va acotado a .patient-shell para no alterar el panel del personal, que comparte clases (.slot, .day, .summary). */
+.patient-shell input:not([type=checkbox]):not([type=radio]):not([type=file]), .patient-shell select, .patient-shell textarea {
+  border: 1.5px solid var(--field-border); border-radius: var(--r-md); min-height: 48px; padding: .65rem .85rem; background: #fff;
+}
+.patient-shell select:not([multiple]):not([size]) { padding-right: 2.4rem; }
+.patient-shell ::placeholder { color: var(--muted); opacity: 1; }
+.patient-shell textarea { min-height: 6rem; }
+.patient-shell input:hover:not(:disabled):not(:focus), .patient-shell select:hover:not(:disabled):not(:focus), .patient-shell textarea:hover:not(:disabled):not(:focus) { border-color: var(--blue-900); }
+.patient-shell input:focus, .patient-shell select:focus, .patient-shell textarea:focus { border-color: var(--blue-700); }
+.patient-shell .field { margin-bottom: 1.35rem; }
+.patient-shell .field label { font-size: 1rem; margin-bottom: .45rem; }
+.patient-shell .hint { font-size: .9rem; margin-top: .4rem; }
+.patient-shell .has-error input, .patient-shell .has-error select, .patient-shell .has-error textarea { border-color: var(--red-600); }
+.patient-shell .form-grid { gap: 0 1.5rem; }
+
+/* Avisos: el texto fluye en línea (con negritas y enlaces) y el indicador queda fijo a la izquierda */
+.patient-shell .alert { display: block; position: relative; padding: .9rem 1.1rem .9rem 3.2rem; font-size: 1rem; }
+.patient-shell .alert::before { position: absolute; left: 1.05rem; top: 1rem; margin: 0; }
+
+/* Página de pasos y de flujos cortos (comprobante, consulta, gestión) */
+.flow-page { max-width: 760px; margin: 0 auto; padding: 3.5rem 1.25rem 5.5rem; }
+.flow-page h1 { font-size: clamp(2rem, 4vw, 2.75rem); font-weight: 800; line-height: 1.1; letter-spacing: -.03em; margin-bottom: .75rem; }
+.flow-page h2 { font-size: 1.35rem; font-weight: 800; margin: 2.25rem 0 .75rem; }
+.step-lead { color: var(--muted); font-size: 1.1rem; line-height: 1.55; max-width: 38rem; margin-bottom: 1.75rem; }
+
+/* Formulario: una columna de lectura, el paso actual como protagonista y el resumen a un lado */
+.booking-page { max-width: calc(1080px + 2.5rem); margin: 0 auto; padding: 3.5rem 1.25rem 5.5rem; display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 4.5rem; align-items: start; }
+.booking-main { max-width: 41rem; min-width: 0; }
+.booking-head { margin-bottom: 1.75rem; }
+.booking-head h1 { font-size: clamp(2rem, 4vw, 2.75rem); font-weight: 800; line-height: 1.1; letter-spacing: -.03em; margin: 0; }
+.step-meta { display: none; margin: .5rem 0 0; color: var(--muted); font-weight: 600; }
+.booking h2 { font-size: 1.6rem; font-weight: 800; margin-bottom: .6rem; }
+.booking h3 { font-size: 1.1rem; font-weight: 800; margin: 1.5rem 0 .75rem; }
+.booking-summary { position: sticky; top: 2rem; background: #fff; border: 1px solid var(--paper-line); border-radius: var(--r-lg); padding: 1.5rem; }
+.booking-summary h2 { font-size: 1.05rem; margin-bottom: .9rem; }
+.booking-summary dl { margin: 0 0 1rem; }
+.booking-summary dt { color: var(--muted); font-size: .85rem; margin-top: .85rem; }
+.booking-summary dd { margin: .1rem 0 0; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.booking-summary-note { margin: 1rem 0 0; padding-top: 1rem; border-top: 1px solid var(--paper-line); color: var(--muted); font-size: .9rem; }
+
+/* Indicador de pasos: tramos con regla; actual en azul, hechos en verde */
+.stepper { margin-bottom: 2.5rem; }
+.stepper li::before { background: var(--field-border); opacity: .55; }
+.stepper li.current::before, .stepper li.done::before { opacity: 1; }
+
+/* Opciones de servicio y sede: filas completas con un indicador de selección a la izquierda */
+.patient-shell .choice-grid { grid-template-columns: 1fr; gap: .75rem; margin-bottom: 1.75rem; }
+.patient-shell .choice {
+  padding: 1.1rem 1.25rem 1.1rem 3.5rem; border: 1.5px solid var(--field-border); border-radius: var(--r-md); min-height: 4rem; gap: .25rem;
+}
+.patient-shell .choice::before {
+  content: ""; position: absolute; left: 1.2rem; top: 1.2rem; width: 1.4rem; height: 1.4rem; border-radius: 50%;
+  border: 2px solid var(--field-border); background: #fff; box-sizing: border-box;
+}
+.patient-shell .choice::after, .patient-shell .choice.selected::after { content: none; }
+.patient-shell .choice strong { font-family: var(--font-display); font-size: 1.1rem; color: var(--blue-900); }
+.patient-shell .choice small { font-size: .95rem; }
+.patient-shell .choice:hover { border-color: var(--blue-900); background: #fff; }
+.patient-shell .choice.selected { border-color: var(--blue-900); background: var(--blue-50); box-shadow: inset 0 0 0 1px var(--blue-900); }
+.patient-shell .choice.selected::before { border-color: var(--blue-900); background: var(--blue-900); box-shadow: inset 0 0 0 4px #fff; }
+
+/* Fecha y hora */
+.patient-shell .day-strip { gap: .6rem; padding: .35rem .25rem .9rem; margin-bottom: 1rem; }
+.patient-shell .day { flex: 0 0 4.6rem; padding: .7rem 0; border: 1.5px solid var(--field-border); border-radius: var(--r-md); }
+.patient-shell .day:hover { border-color: var(--blue-900); background: #fff; }
+.patient-shell .day.selected { background: var(--blue-900); border-color: var(--blue-900); }
+.patient-shell .slot-grid { grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .65rem; margin-bottom: 1.5rem; }
+.patient-shell .slot { min-height: 48px; border: 1.5px solid var(--field-border); border-radius: var(--r-md); font-size: 1.05rem; }
+.patient-shell .slot:hover { border-color: var(--blue-900); background: #fff; }
+.patient-shell .slot.selected { background: var(--blue-900); border-color: var(--blue-900); }
+
+/* Resumen y consentimientos */
+.patient-shell .summary { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 0 1.5rem; margin: .75rem 0 1rem; }
+.patient-shell .summary dt, .patient-shell .summary dd { padding: .8rem 0; border-top: 1px solid var(--paper-line); }
+.patient-shell .summary dt { color: var(--muted); font-size: .95rem; }
+.patient-shell .consent { background: #fff; border: 1.5px solid var(--paper-line-strong); border-radius: var(--r-md); padding: 1.1rem 1.25rem; margin-top: .85rem; font-size: 1rem; }
+.patient-shell .consent input { width: 1.35rem; height: 1.35rem; margin-top: .1rem; }
+.patient-shell .consent.has-error { border-color: var(--red-600); background: var(--red-100); }
+.patient-shell .wizard-nav { margin-top: 2.25rem; padding-top: 1.5rem; border-top: 1px solid var(--paper-line-strong); }
+
+/* Comprobante: el código es la pieza central */
+.receipt-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-bottom: 1.25rem; }
+.receipt-head h1 { margin: 0; }
+.receipt-code { background: var(--blue-900); color: #fff; border: 0; border-radius: var(--r-lg); padding: 1.75rem 2rem; margin: 1.75rem 0 .5rem; }
+.receipt-label { margin: 0; color: #c9d6ec; font-size: .95rem; }
+.receipt-code .big-code { color: #fff; font-size: clamp(2rem, 7vw, 3.25rem); margin: .25rem 0 .6rem; line-height: 1.1; }
+.next-steps { margin: 0; padding: 0; list-style: none; counter-reset: next; }
+.next-steps li { counter-increment: next; position: relative; padding: .9rem 0 .9rem 3.25rem; border-top: 1px solid var(--paper-line); }
+.next-steps li::before { content: counter(next); position: absolute; left: 0; top: .8rem; font-family: var(--font-display); font-weight: 800; font-size: 1.4rem; line-height: 1.3; color: var(--blue-900); }
+.private-link { background: var(--paper-2); border: 1px solid var(--paper-line); border-radius: var(--r-lg); padding: 1.5rem 1.5rem 1.6rem; margin: 2.25rem 0 1.75rem; }
+.private-link h2 { margin-top: 0; font-size: 1.15rem; }
+.receipt-actions { margin-top: 1rem; }
+
+/* Consulta de solicitud y estados */
+.lookup-form { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; align-items: start; }
+.lookup-form .btn { grid-column: 1 / -1; justify-self: start; }
+.lookup-result { margin-top: 3rem; border-top: 1px solid var(--paper-line-strong); padding-top: 2rem; }
+.lookup-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+.lookup-label { margin: 0; color: var(--muted); font-size: .95rem; }
+.lookup-code { font-size: clamp(1.8rem, 5vw, 2.5rem); color: var(--blue-900); line-height: 1.15; }
+.lookup-explain { font-size: 1.15rem; line-height: 1.55; max-width: 38rem; margin: 1.25rem 0 1.5rem; color: var(--ink); }
+.track { list-style: none; margin: 1.5rem 0 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .6rem; }
+.track li { color: var(--muted); font-weight: 600; font-size: .95rem; }
+.track li::before { content: ""; display: block; height: 4px; border-radius: 2px; background: var(--paper-line-strong); margin-bottom: .6rem; }
+.track li.done { color: var(--green-700); }
+.track li.done::before { background: var(--green-600); }
+.track li.current { color: var(--blue-900); }
+.track li.current::before { background: var(--blue-900); }
+.manage .lookup-head h1 { font-size: clamp(1.6rem, 4vw, 2.25rem); }
+.manage-panel { margin-top: 2rem; border-top: 1px solid var(--paper-line-strong); padding-top: 1.5rem; }
+.manage-panel h2 { margin-top: 0; }
+
+/* Preguntas frecuentes */
+.faq-more { margin: 1.5rem 0 0; color: var(--muted); }
+
+@media (max-width: 1000px) {
+  .booking-page { grid-template-columns: 1fr; gap: 0; }
+  .booking-summary { display: none; }
+}
+@media (max-width: 720px) {
+  .flow-page, .booking-page { padding: 2rem 1rem 3.5rem; }
+  .step-lead { font-size: 1.05rem; margin-bottom: 1.5rem; }
+  .step-meta { display: block; }
+  .booking-head { margin-bottom: 1.25rem; }
+  .booking h2 { font-size: 1.4rem; }
+  .patient-shell .form-grid { gap: 0; }
+  .patient-shell .summary { grid-template-columns: 1fr; gap: 0; }
+  .patient-shell .summary dt { border-top: 1px solid var(--paper-line); padding-bottom: 0; }
+  .patient-shell .summary dd { border-top: 0; padding-top: .15rem; }
+  .patient-shell .day { flex-basis: 4.2rem; }
+  .patient-shell .slot-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Barra de acciones fija abajo: la acción siguiente siempre al alcance del pulgar */
+  .patient-shell .wizard-nav { position: sticky; bottom: 0; z-index: 5; background: var(--paper); margin: 1.5rem -1rem 0; padding: .9rem 1rem calc(.9rem + env(safe-area-inset-bottom)); }
+  .receipt-code { padding: 1.4rem 1.25rem; }
+  .lookup-form { grid-template-columns: 1fr; }
+  .lookup-form .btn { justify-self: stretch; }
+  .track li { font-size: .85rem; }
+  .receipt-actions .btn, .private-link .row-actions .btn { flex: 1 1 100%; }
+}
+@media print {
+  .receipt-code { background: none; color: #000; border: 1px solid #000; }
+  .receipt-code .big-code, .receipt-label { color: #000; }
+}
 
 /* ---------- Panel administrativo ---------- */
 .staff-shell { min-height: 100vh; display: grid; grid-template-columns: 236px minmax(0, 1fr); grid-template-rows: auto 1fr; font-size: .95rem;
@@ -758,13 +902,10 @@ fieldset.plain legend { font-weight: 700; padding: 0; margin-bottom: .3rem; colo
   .booking .form-grid { grid-template-columns: 1fr; }
   .page-narrow { padding: 1.25rem 1rem 2.5rem; }
 
-  /* Móvil: solo los tramos; el nombre del paso actual se muestra bajo la fila */
-  .stepper { gap: .35rem; margin-bottom: 1.5rem; padding-bottom: 2.6rem; position: relative; }
+  /* Móvil: solo los tramos; el nombre del paso lo da la línea "Paso X de Y" */
+  .stepper { gap: .35rem; margin-bottom: 1.5rem; }
   .stepper li::before { margin-bottom: 0; }
   .stepper li > b, .stepper li > span { display: none; }
-  .stepper li.current > b, .stepper li.current > span { display: block; position: absolute; left: 0; right: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .stepper li.current > b { bottom: 1.3rem; }
-  .stepper li.current > span { bottom: 0; font-size: .95rem; }
 
   .table.responsive thead { display: none; }
   .table.responsive, .table.responsive tbody, .table.responsive tr, .table.responsive td { display: block; width: 100%; }

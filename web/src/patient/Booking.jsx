@@ -166,23 +166,27 @@ export default function Booking() {
   const professionalName = professionalId ? professionals.find((p) => String(p.id) === professionalId)?.fullName : null;
 
   return (
-    <div className="page-narrow">
-      <section className="card booking" aria-labelledby="booking-title">
-        <h1 id="booking-title" className="sr-only">Solicitud de cita</h1>
+    <div className="booking-page">
+      <div className="booking-main">
+        <header className="booking-head">
+          <h1 id="booking-title">Solicitud de cita</h1>
+          <p className="step-meta">Paso {step + 1} de {STEPS.length} · {STEPS[step]}</p>
+        </header>
         <ol className="stepper" aria-label="Pasos de la solicitud">
           {STEPS.map((s, i) => (
             <li key={s} className={i === step ? 'current' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}>
-              <b>Paso {i + 1}</b><span>{s}</span>
+              <b>Paso {i + 1}{i < step && <span className="sr-only"> (completado)</span>}</b><span>{s}</span>
             </li>
           ))}
         </ol>
+        <section className="booking" aria-labelledby="booking-title">
 
         <Alert>{error}</Alert>
 
         {step === 0 && (
           <form onSubmit={(e) => { e.preventDefault(); if (validatePatient()) go(1); }} noValidate>
             <h2 ref={headingRef} tabIndex={-1}>Identificación del paciente</h2>
-            <p className="muted">Solo pedimos los datos necesarios para gestionar su solicitud. Los campos con * son obligatorios.</p>
+            <p className="step-lead">Solo pedimos los datos necesarios para gestionar su solicitud. Los campos con * son obligatorios.</p>
             <div className="form-grid">
               <Field label="Tipo de documento" htmlFor="dt" required>
                 <select id="dt" value={patient.documentType} onChange={set('documentType')}>
@@ -229,6 +233,7 @@ export default function Booking() {
         {step === 2 && (
           <div>
             <h2 ref={headingRef} tabIndex={-1}>¿Qué servicio necesita?</h2>
+            <p className="step-lead">Estos son los servicios habilitados para solicitud en línea.</p>
             {!services ? <Spinner /> : services.length === 0 ? (
               <Alert kind="info">
                 Por ahora no hay servicios habilitados para solicitud en línea. Comuníquese con la Clínica por los
@@ -257,7 +262,7 @@ export default function Booking() {
         {step === 3 && (
           <div>
             <h2 ref={headingRef} tabIndex={-1}>Sede y profesional</h2>
-            <p className="muted">{service?.name}</p>
+            <p className="step-lead">{service?.name}. Elija la sede donde quiere ser atendido.</p>
             {!sites ? <Spinner /> : sites.length === 0 ? (
               <Alert kind="info">Este servicio aún no tiene sedes con agenda configurada. Elija otro servicio o comuníquese con la Clínica.</Alert>
             ) : (
@@ -293,7 +298,7 @@ export default function Booking() {
         {step === 4 && (
           <div>
             <h2 ref={headingRef} tabIndex={-1}>Fecha y horario de preferencia</h2>
-            <p className="muted">{service?.name} · {site?.name}{professionalName ? ` · ${professionalName}` : ''}</p>
+            <p className="step-lead">{service?.name} · {site?.name}{professionalName ? ` · ${professionalName}` : ''}. Elija un día y una hora de preferencia: la Clínica los confirma.</p>
             <div className="day-strip" role="listbox" aria-label="Día">
               {days.map((d) => (
                 <button key={d} type="button" role="option" aria-selected={d === date}
@@ -394,7 +399,24 @@ export default function Booking() {
             </div>
           </div>
         )}
-      </section>
+        </section>
+      </div>
+
+      <aside className="booking-summary" aria-label="Resumen de su solicitud">
+        <h2>Su solicitud hasta ahora</h2>
+        {service ? (
+          <dl>
+            {patient.firstNames.trim() && step > 0 && (<><dt>Paciente</dt><dd>{patient.firstNames.trim()} {patient.lastNames.trim()}</dd></>)}
+            <dt>Servicio</dt><dd>{service.name}</dd>
+            {site && step >= 3 && (<><dt>Sede</dt><dd>{site.name}</dd></>)}
+            {step >= 4 && (<><dt>Profesional</dt><dd>{professionalName || 'Sin preferencia'}</dd></>)}
+            {date && step >= 4 && (<><dt>Fecha</dt><dd>{fmtPlainDate(date, LONG_DATE)}{slot ? ` · ${fmtClock(slot.time)}` : ''}</dd></>)}
+          </dl>
+        ) : (
+          <p className="muted small">Aquí verá el resumen a medida que avance.</p>
+        )}
+        <p className="booking-summary-note">Una persona de la Clínica revisa su solicitud y la confirma. Hasta entonces no es una cita.</p>
+      </aside>
     </div>
   );
 }
@@ -415,13 +437,11 @@ function Receipt({ result, patient, contactConsent, headingRef }) {
   }
 
   return (
-    <div className="page-narrow">
-      <section className="card receipt">
+    <div className="flow-page">
+      <section className="receipt">
         <div className="receipt-head">
-          <div>
-            <h1 ref={headingRef} tabIndex={-1}>Recibimos su solicitud</h1>
-            <StatusBadge status={result.status} />
-          </div>
+          <h1 ref={headingRef} tabIndex={-1}>Recibimos su solicitud</h1>
+          <StatusBadge status={result.status} />
         </div>
         {result.verification === 'SIN_VERIFICAR' && (
           <Alert kind="info">
@@ -434,36 +454,42 @@ function Receipt({ result, patient, contactConsent, headingRef }) {
           de la Clínica la revisará y podrá confirmarla, proponerle otro horario o pedirle información adicional.
         </Alert>
 
-        <div className="receipt-box">
-          <p className="muted small" style={{ margin: 0 }}>Código de solicitud</p>
-          <p className="big-code" style={{ margin: 0 }}>{result.code}</p>
-          <p className="muted small" style={{ margin: 0 }}>Recibida el {fmtDateTime(result.receivedAt)}</p>
-          <dl className="summary">
-            <dt>Paciente</dt><dd>{patient.firstNames} {patient.lastNames}</dd>
-            <dt>Servicio</dt><dd>{result.serviceName}</dd>
-            <dt>Sede</dt><dd>{result.siteName}</dd>
-            <dt>Profesional</dt><dd>{result.professionalName}</dd>
-            <dt>Fecha solicitada</dt><dd>{fmtPlainDate(result.date, LONG_DATE)}</dd>
-            <dt>Horario solicitado</dt><dd>{fmtClock(result.time)}</dd>
-          </dl>
+        <div className="receipt-code receipt-box">
+          <p className="receipt-label">Código de solicitud</p>
+          <p className="big-code">{result.code}</p>
+          <p className="receipt-label">Recibida el {fmtDateTime(result.receivedAt)}</p>
         </div>
 
+        <h2>Datos de su solicitud</h2>
+        <dl className="summary">
+          <dt>Paciente</dt><dd>{patient.firstNames} {patient.lastNames}</dd>
+          <dt>Servicio</dt><dd>{result.serviceName}</dd>
+          <dt>Sede</dt><dd>{result.siteName}</dd>
+          <dt>Profesional</dt><dd>{result.professionalName}</dd>
+          <dt>Fecha solicitada</dt><dd>{fmtPlainDate(result.date, LONG_DATE)}</dd>
+          <dt>Horario solicitado</dt><dd>{fmtClock(result.time)}</dd>
+        </dl>
+
         <h2>Qué sigue</h2>
-        <ul>
+        <ol className="next-steps">
           <li>Guarde su código: con él y su número de documento puede <Link to="/consultar" state={{ code: result.code }}>consultar el estado</Link> cuando quiera.</li>
           <li>
             {config?.notificationsConfigured && contactConsent
               ? 'Le avisaremos por los canales que autorizó cuando su solicitud sea gestionada.'
               : 'Por ahora el portal no envía avisos automáticos: consulte el estado con su código.'}
           </li>
-        </ul>
+        </ol>
 
-        <h2>Enlace privado para cambiar o cancelar</h2>
-        <p className="muted small">Guárdelo y no lo comparta. Se muestra solo esta vez; para usarlo se le pedirá su número de documento.</p>
-        <p className="mono break">{link}</p>
-        <div className="row-actions">
-          <button type="button" className="btn btn-ghost" onClick={copyLink}>{copied ? 'Enlace copiado' : 'Copiar enlace'}</button>
-          <button type="button" className="btn btn-ghost" onClick={() => window.print()}>Imprimir comprobante</button>
+        <div className="private-link">
+          <h2>Enlace privado para cambiar o cancelar</h2>
+          <p className="muted small">Guárdelo y no lo comparta. Se muestra solo esta vez; para usarlo se le pedirá su número de documento.</p>
+          <p className="mono break">{link}</p>
+          <div className="row-actions">
+            <button type="button" className="btn btn-ghost" onClick={copyLink}>{copied ? 'Enlace copiado' : 'Copiar enlace'}</button>
+            <button type="button" className="btn btn-ghost" onClick={() => window.print()}>Imprimir comprobante</button>
+          </div>
+        </div>
+        <div className="row-actions receipt-actions">
           <Link className="btn" to="/consultar" state={{ code: result.code }}>Consultar estado</Link>
           <Link className="btn btn-ghost" to="/">Volver al inicio</Link>
         </div>
@@ -549,7 +575,7 @@ function VerifyPhone({ patient, config, verification, onVerified, onBack, onNext
     <div>
       <h2 ref={headingRef} tabIndex={-1}>Verifique su teléfono</h2>
       {channels.length > 0 && (
-        <p className="muted">
+        <p className="step-lead">
           Le enviaremos un código de 6 dígitos al <strong>{patient.phone}</strong> para comprobar que ese número es suyo. Así,
           nadie más puede hacer solicitudes que cuenten como suyas con su número de documento. Esta verificación confirma su
           teléfono de contacto; no reemplaza la validación de identidad que hace la Clínica.

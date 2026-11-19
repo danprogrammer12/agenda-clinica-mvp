@@ -149,3 +149,21 @@ URL pública: https://agenda-clinica-mvp.vercel.app (proyecto `agenda-clinica-mv
 - **Estado de los datos**: base con las 14 migraciones y SIN datos (catálogo vacío, sin usuarios). No se cargó la demostración porque trae usuarios con claves conocidas y el sitio es público. Falta crear el primer administrador (`npm run db:create-admin`) y cargar servicios, sede y profesionales desde el panel.
 - **Antes de activar WhatsApp/agente aquí**: comprobar que el webhook de Meta recibe el cuerpo crudo intacto (firma `x-hub-signature-256`), y decidir si el procesamiento de mensajes entrantes corre en el contenedor (`WORKER_INPROCESS=true`) o por un disparador frecuente.
 - **Producción real**: no usar este entorno; exige `NODE_ENV=production` sin `APP_ENV`, rol `salutis_app`, `DB_SSL_CA`, doble factor y CAPTCHA (`npm run check:prod`).
+
+## Tipografía: alojamiento local antes de producción
+
+Hoy `web/index.html` carga **Manrope** (títulos) y **Atkinson Hyperlegible Next/Mono** (texto) desde Google Fonts. Es cómodo en la demostración, pero en producción conviene alojarlas en el propio sitio porque:
+
+- cada visita envía la IP del paciente a un tercero (Google), algo que el aviso de privacidad no declara;
+- si Google Fonts no responde, el portal cae a la fuente del sistema y cambia su aspecto;
+- evita la dependencia externa en la política de seguridad de contenido (CSP).
+
+Alternativa recomendada (`@fontsource`, sin descargar archivos a mano):
+
+1. En `web/`: `npm i @fontsource-variable/manrope @fontsource/atkinson-hyperlegible-next @fontsource/atkinson-hyperlegible-mono`.
+2. En `web/src/main.jsx`, importar los pesos usados: Manrope 600–800; Atkinson Next 400, 500, 600 y 700; Atkinson Mono 400 y 600.
+3. Quitar de `web/index.html` los `<link>` a `fonts.googleapis.com` / `fonts.gstatic.com`.
+4. Los nombres de familia en `styles.css` (`--font-sans`, `--font-mono`, `--font-display`) no cambian; comprobar que coincidan con los que registra cada paquete.
+5. Si se activa una CSP, no hace falta permitir dominios de fuentes externos.
+
+Verificar después con `npm run build`, las pruebas e2e y una captura del portal para confirmar que la tipografía no cambió.

@@ -22,6 +22,27 @@ export const DATE_LABEL = (status) => (
   ['CONFIRMADA', 'REGISTRADA_EN_SALUDSYSTEM12', 'ATENDIDA'].includes(status) ? ['Fecha', 'Hora'] : ['Fecha solicitada', 'Horario solicitado']
 );
 
+// Avance de una solicitud en el flujo normal. Los estados que cierran la solicitud sin cita (rechazada, cancelada, no asistió)
+// no muestran avance: lo dice la etiqueta y la explicación.
+const TRACK = ['Recibida', 'En revisión', 'Confirmada', 'Atendida'];
+const TRACK_STAGE = {
+  PENDIENTE: 0, EN_GESTION: 1, INFO_SOLICITADA: 1, REPROGRAMADA: 1, CONFIRMADA: 2, REGISTRADA_EN_SALUDSYSTEM12: 2, ATENDIDA: 3,
+};
+
+export function StatusTrack({ status }) {
+  const stage = TRACK_STAGE[status];
+  if (stage === undefined) return null;
+  return (
+    <ol className="track" aria-label="Avance de la solicitud">
+      {TRACK.map((label, i) => (
+        <li key={label} className={i === stage ? 'current' : i < stage ? 'done' : ''} aria-current={i === stage ? 'step' : undefined}>
+          {label}{i < stage && <span className="sr-only"> (listo)</span>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export default function StatusLookup() {
   const location = useLocation();
   const [code, setCode] = useState(location.state?.code || '');
@@ -47,27 +68,31 @@ export default function StatusLookup() {
   const [dateLabel, timeLabel] = DATE_LABEL(result?.status);
 
   return (
-    <div className="page-narrow">
-      <section className="card narrow">
+    <div className="flow-page">
+      <section>
         <h1>Consultar mi solicitud</h1>
-        <p className="muted">Escriba el código que recibió al enviar la solicitud y el número de documento del paciente.</p>
-        <form onSubmit={submit}>
+        <p className="step-lead">Escriba el código que recibió al enviar la solicitud y el número de documento del paciente.</p>
+        <form onSubmit={submit} className="lookup-form">
           <Field label="Código de solicitud" htmlFor="code" hint="Ejemplo: SOL-000123">
             <input id="code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="SOL-000000" autoComplete="off" aria-describedby="code-hint" />
           </Field>
           <Field label="Número de documento del paciente" htmlFor="doc">
             <input id="doc" value={documentNumber} onChange={(e) => setDocumentNumber(e.target.value)} inputMode="numeric" autoComplete="off" />
           </Field>
-          <button className="btn btn-block" disabled={loading || !code || !documentNumber}>{loading ? 'Consultando…' : 'Consultar'}</button>
+          <button className="btn btn-lg" disabled={loading || !code || !documentNumber}>{loading ? 'Consultando…' : 'Consultar'}</button>
         </form>
         <Alert>{error}</Alert>
         {result && (
           <div className="lookup-result" aria-live="polite">
             <div className="lookup-head">
-              <strong className="mono">{result.code}</strong>
+              <div>
+                <p className="lookup-label">Solicitud</p>
+                <strong className="mono lookup-code">{result.code}</strong>
+              </div>
               <StatusBadge status={result.status} />
             </div>
-            <p>{EXPLAIN[result.status]}</p>
+            <StatusTrack status={result.status} />
+            <p className="lookup-explain">{EXPLAIN[result.status]}</p>
             {result.infoRequest && (
               <Alert kind="warning"><strong>Mensaje de la Clínica:</strong> {result.infoRequest}</Alert>
             )}

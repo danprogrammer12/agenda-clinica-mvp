@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { addDays, fmtClock, fmtPlainDate, isoDate, LONG_DATE } from '../format.js';
 import { Alert, Field, Spinner, StatusBadge } from '../ui.jsx';
-import { DATE_LABEL, EXPLAIN } from './StatusLookup.jsx';
+import { DATE_LABEL, EXPLAIN, StatusTrack } from './StatusLookup.jsx';
 
 const DAYS_SHOWN = 21;
 
@@ -35,15 +35,15 @@ export default function ManageAppointment() {
 
   if (!appt) {
     return (
-      <div className="page-narrow">
-      <section className="card narrow">
+      <div className="flow-page">
+      <section>
         <h1>Gestionar mi solicitud</h1>
-        <p className="muted">Por seguridad, escriba el número de documento del paciente.</p>
+        <p className="step-lead">Por seguridad, escriba el número de documento del paciente.</p>
         <form onSubmit={(e) => { e.preventDefault(); call('view', {}, ''); }}>
           <Field label="Número de documento" htmlFor="doc">
             <input id="doc" value={documentNumber} onChange={(e) => setDocumentNumber(e.target.value)} inputMode="numeric" autoComplete="off" />
           </Field>
-          <button className="btn btn-block" disabled={busy || !documentNumber.trim()}>{busy ? 'Verificando…' : 'Continuar'}</button>
+          <button className="btn btn-lg" disabled={busy || !documentNumber.trim()}>{busy ? 'Verificando…' : 'Continuar'}</button>
         </form>
         <Alert>{error}</Alert>
       </section>
@@ -54,15 +54,16 @@ export default function ManageAppointment() {
   const [dateLabel, timeLabel] = DATE_LABEL(appt.status);
 
   return (
-    <div className="page-narrow">
-    <section className="card narrow manage">
+    <div className="flow-page">
+    <section className="manage">
       <div className="lookup-head">
         <h1>Mi solicitud <span className="mono">{appt.code}</span></h1>
         <StatusBadge status={appt.status} />
       </div>
       <Alert kind="success">{notice}</Alert>
       <Alert>{error}</Alert>
-      <p>{EXPLAIN[appt.status]}</p>
+      <StatusTrack status={appt.status} />
+      <p className="lookup-explain">{EXPLAIN[appt.status]}</p>
       <dl className="summary">
         <dt>Paciente</dt><dd>{appt.patientName}</dd>
         <dt>Servicio</dt><dd>{appt.specialty}</dd>
