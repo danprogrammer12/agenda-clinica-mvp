@@ -2,6 +2,7 @@
   "name": "salutis",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "SALUTIS — portal institucional de citas. Clínica Salud Divina de la Costa S.A.S.",
   "scripts": {
     "install:all": "npm --prefix server install && npm --prefix web install",

@@ -136,3 +136,14 @@ punto PITR, aplicar `db:migrate` y `db:app-role`, verificar con el paso 5, reanu
 
 La lista de verificación previa, el plan de reversión y las validaciones posteriores están en la sección
 «Despliegue controlado» (fase 8) de este documento, que se completa en esa fase.
+
+## Vercel (staging) — preparado el 2026-11-18, sin desplegar
+
+Archivos: `vercel.json`, `api/index.js` (función sin servidor que exporta `createApp()`), `server/src/modules/communications/cron.routes.js`.
+
+- **Web**: se compila con `npm --prefix web run build` y se sirve como sitio estático (`web/dist`); las rutas que no son `/api/*` caen en `index.html`.
+- **API**: Vercel reescribe `/api/*` hacia `api/index.js`. Sin proceso permanente: **no** usar `WORKER_INPROCESS`.
+- **Procesador de comunicaciones**: lo dispara Vercel Cron en `GET /api/cron/comunicaciones` (exige `Authorization: Bearer $CRON_SECRET`; sin `CRON_SECRET` queda deshabilitado, 503). El plan Hobby solo permite cron **diario** (`0 8 * * *`); para recordatorios cada pocos minutos hace falta plan Pro o un disparador externo.
+- **Base de datos**: Supabase por el **Transaction pooler** (puerto 6543) para la API, con `DB_POOL_MAX=1`; el **Session pooler** (5432) solo para migrar (`npm run db:migrate`).
+- **Variables mínimas (staging)**: `DATABASE_URL`, `JWT_SECRET`, `NODE_ENV=production`, `DEMO_MODE=true`, `CAPTCHA_MODE=off`, `MFA_ENFORCE=off` (solo con datos ficticios), `WEB_ORIGIN` y `PUBLIC_BASE_URL` = URL de Vercel, `TRUST_PROXY=1`, `DB_POOL_MAX=1`, `CRON_SECRET`.
+- **Pendiente antes de activar WhatsApp/agente en Vercel**: (1) comprobar que el webhook de Meta recibe el cuerpo crudo intacto para validar la firma `x-hub-signature-256`; (2) el procesamiento de mensajes entrantes (`processInbound`) hoy lo hace el procesador: con cron diario no sirve, hay que procesarlo en la misma invocación del webhook (`waitUntil`) o con un disparador frecuente; (3) tiempos de la función (máx. 60 s configurados).
