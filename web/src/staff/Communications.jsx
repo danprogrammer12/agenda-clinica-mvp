@@ -4,6 +4,7 @@ import { api, errorText } from '../api.js';
 import { CHANNEL_NAME, fmtDate, fmtDateTime, fmtTime, NOTIFICATION_LABEL, NOTIFICATION_STATUS } from '../format.js';
 import { Alert, Drawer, Empty, Field, Modal, Pager, Spinner } from '../ui.jsx';
 import { useAuth } from './StaffApp.jsx';
+import WhatsappContactSettings from './WhatsappContactSettings.jsx';
 
 /**
  * Centro de comunicaciones: historial de mensajes (WhatsApp, SMS y correo), envío manual con plantillas,
@@ -507,6 +508,9 @@ function Settings({ canManage }) {
         <p className="muted small">Hora de Colombia. Los recordatorios que caen en este rango se envían al terminar.</p>
         {canManage ? <button className="btn" disabled={busy}>{busy ? 'Guardando…' : 'Guardar ajustes'}</button> : <p className="muted small">Solo quien administra las comunicaciones puede cambiar estos ajustes.</p>}
       </form>
+
+      <WhatsappContactSettings saved={data.settings.whatsapp_contact} canManage={canManage}
+        onSaved={(next) => setData((d) => ({ ...d, settings: { ...d.settings, whatsapp_contact: next } }))} />
     </div>
   );
 }

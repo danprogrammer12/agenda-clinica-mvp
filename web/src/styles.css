@@ -1097,3 +1097,7 @@ fieldset.plain legend { font-weight: 700; padding: 0; margin-bottom: .3rem; colo
   .filters input[type=search], .filters select { grid-column: 1 / -1; }
   .stat strong { font-size: 1.7rem; }
 }
+
+/* ---------- Canal de atención por WhatsApp ---------- */
+.whatsapp-contact .wa-preview { display: block; margin-top: .5rem; padding: .55rem .75rem; background: var(--paper-2); border-radius: var(--r-sm); color: var(--text); font-size: .88rem; line-height: 1.45; }
+.whatsapp-contact h3 { margin-top: 1.5rem; }
