@@ -236,19 +236,16 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([ta
 .badge-slate { background: #e8edf3; color: #354559; border-color: #cbd5e1; }
 .badge-red { background: var(--red-100); color: var(--red-700); border-color: var(--red-200); }
 .badge-gray { background: #f1f3f6; color: #4c5a6c; border-color: #d9dfe7; }
-.badge[data-status]::before { flex-shrink: 0; font-size: .82em; line-height: 1; }
-.badge[data-status="PENDIENTE"]::before,
-.badge[data-status="EN_GESTION"]::before,
-.badge[data-status="ATENDIDA"]::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; border: 2px solid currentColor; }
-.badge[data-status="EN_GESTION"]::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+/* La forma del punto acompaña al texto: anillo = en curso, relleno = resuelto a favor, raya = no se llevó a cabo */
+.badge[data-status]::before { content: ""; flex-shrink: 0; width: .5rem; height: .5rem; border-radius: 50%; border: 2px solid currentColor; box-sizing: content-box; }
+.badge[data-status="CONFIRMADA"]::before,
+.badge[data-status="REGISTRADA_EN_SALUDSYSTEM12"]::before,
 .badge[data-status="ATENDIDA"]::before { background: currentColor; }
-.badge[data-status="INFO_SOLICITADA"]::before { content: "?"; content: "?" / ""; font-weight: 700; }
-.badge[data-status="CONFIRMADA"]::before { content: "\2713"; content: "\2713" / ""; font-weight: 700; }
-.badge[data-status="REGISTRADA_EN_SALUDSYSTEM12"]::before { content: "\2713\2713"; content: "\2713\2713" / ""; letter-spacing: -.35em; padding-right: .3em; }
-.badge[data-status="REPROGRAMADA"]::before { content: "\21BB"; content: "\21BB" / ""; font-weight: 700; }
-.badge[data-status="NO_ASISTIO"]::before { content: "\2013"; content: "\2013" / ""; font-weight: 700; }
-.badge[data-status="RECHAZADA"]::before { content: "\2715"; content: "\2715" / ""; font-weight: 700; }
-.badge[data-status="CANCELADA"]::before { content: "\2298"; content: "\2298" / ""; }
+.badge[data-status="EN_GESTION"]::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.badge[data-status="REPROGRAMADA"]::before { border-style: dashed; }
+.badge[data-status="NO_ASISTIO"]::before,
+.badge[data-status="RECHAZADA"]::before,
+.badge[data-status="CANCELADA"]::before { width: .6rem; height: 0; border-radius: 1px; border-width: 0 0 2px 0; }
 
 .spinner { display: flex; align-items: center; gap: .6rem; color: var(--muted); padding: 1.5rem; justify-content: center; }
 .spinner-dot { width: 18px; height: 18px; border: 3px solid var(--blue-100); border-top-color: var(--blue-700); border-radius: 50%; animation: spin .8s linear infinite; }
@@ -308,28 +305,17 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([ta
 .site-footer ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
 .site-footer-legal { border-top: 1px solid rgba(255, 255, 255, .14); max-width: calc(1120px + 2.5rem); margin: 0 auto; padding: 1rem 1.25rem 1.4rem; font-size: .82rem; color: #aebcd6; }
 
-/* Landing: hero azul con retícula de cruces; el patrón se desvanece bajo el texto */
-.hero {
-  background-color: var(--blue-900);
-  background-image: linear-gradient(90deg, var(--blue-900) 0%, var(--blue-900) 38%, rgba(10, 34, 89, 0) 78%), var(--pattern-cross-light);
-  color: #fff; border-bottom: 4px solid var(--green-500);
-}
-.hero-inner { max-width: calc(1120px + 2.5rem); margin: 0 auto; padding: 4rem 1.25rem 4.25rem; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 3rem; align-items: center; }
-.hero .eyebrow { display: inline-flex; align-items: center; gap: .55rem; color: #a9e3b4; font-weight: 700; font-size: .82rem; letter-spacing: .1em; text-transform: uppercase; margin-bottom: .9rem; }
-.hero .eyebrow::before { content: ""; width: 1.5rem; height: 3px; border-radius: 2px; background: var(--green-500); }
-.hero h1 { color: #fff; font-size: clamp(2rem, 4.4vw, 2.9rem); line-height: 1.1; margin-bottom: 1rem; letter-spacing: -.02em; }
-.hero p.lead { font-size: 1.14rem; color: #d6e0f2; max-width: 34rem; margin-bottom: 1.75rem; line-height: 1.6; }
-.hero .btn-success { border-color: var(--green-600); }
-.hero .btn-success:hover:not(:disabled) { background: var(--green-700); border-color: var(--green-700); }
-.hero .btn-outline { background: transparent; border-color: rgba(255, 255, 255, .6); color: #fff; }
-.hero .btn-outline:hover { background: rgba(255, 255, 255, .1); border-color: #fff; color: #fff; }
-.hero a:focus-visible, .hero button:focus-visible { outline-color: #a9e3b4; }
-.hero-note { margin-top: 1.1rem; font-size: .9rem; color: #bfcde6; }
-.hero-aside { background: #fff; color: var(--text); border-radius: var(--r-lg); padding: 1.6rem 1.7rem; box-shadow: var(--shadow-3); }
-.hero-aside h2 { font-size: 1.04rem; margin-bottom: 1rem; line-height: 1.35; }
+/* Landing: encabezado claro y directo. El estado de la solicitud ES el contenido; no hay adorno de fondo. */
+.hero { background: var(--blue-50); color: var(--text); border-bottom: 1px solid var(--border); }
+.hero-inner { max-width: calc(1120px + 2.5rem); margin: 0 auto; padding: 4.5rem 1.25rem 4.5rem; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 4rem; align-items: start; }
+.hero h1 { color: var(--blue-900); font-size: clamp(2.1rem, 4.6vw, 3.1rem); line-height: 1.08; margin-bottom: 1.1rem; letter-spacing: -.025em; text-wrap: balance; }
+.hero p.lead { font-size: 1.15rem; color: var(--text); max-width: 34rem; margin-bottom: 1.9rem; line-height: 1.6; }
+.hero-note { margin-top: 1.1rem; font-size: .92rem; color: var(--muted); }
+.hero-aside { border-top: 3px solid var(--blue-900); padding-top: 1.15rem; }
+.hero-aside h2 { font-size: 1.12rem; margin-bottom: .9rem; line-height: 1.35; color: var(--blue-900); text-wrap: balance; }
 .status-flow { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
-.status-flow li { display: grid; grid-template-columns: 10rem 1fr; gap: .9rem; align-items: start; font-size: .92rem; padding: .7rem 0; border-top: 1px solid var(--border); }
-.status-flow li:first-child { border-top: 0; padding-top: 0; }
+.status-flow li { display: grid; grid-template-columns: 11rem 1fr; gap: .9rem; align-items: start; font-size: .95rem; padding: .85rem 0; border-top: 1px solid var(--border-strong); }
+.status-flow li:first-child { border-top: 0; padding-top: .2rem; }
 .status-flow .badge { justify-self: start; }
 
 .section { padding: 4rem 1.25rem; }
@@ -338,18 +324,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([ta
 .section h2 { font-size: clamp(1.4rem, 2.6vw, 1.75rem); margin-bottom: .5rem; letter-spacing: -.015em; }
 .section-lead { color: var(--muted); max-width: 44rem; margin-bottom: 2rem; font-size: 1.05rem; }
 
-/* Cómo funciona: línea de proceso con nodos numerados */
-.steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.5rem; }
-.steps li { counter-increment: step; position: relative; padding-top: 3.4rem; }
-.steps li::before {
-  content: counter(step); position: absolute; top: 0; left: 0; width: 2.5rem; height: 2.5rem; border-radius: 50%;
-  display: grid; place-items: center; font-weight: 700; font-size: 1.05rem; color: var(--blue-800); background: #fff;
-  border: 2px solid var(--blue-800); font-variant-numeric: tabular-nums;
-}
-.steps li::after { content: ""; position: absolute; top: 1.2rem; left: 3.1rem; right: -1rem; height: 2px; background: var(--blue-200); }
-.steps li:last-child::after { display: none; }
-.steps li:last-child::before { background: var(--green-600); border-color: var(--green-600); color: #fff; }
-.steps strong { display: block; color: var(--blue-800); margin-bottom: .3rem; font-size: 1.05rem; }
+/* Cómo funciona: cuatro pasos en fila, con el número grande y una regla superior; sin nodos ni conectores */
+.steps { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem 1.75rem; }
+.steps li { counter-increment: step; padding-top: 1rem; border-top: 2px solid var(--blue-900); }
+.steps li::before { content: counter(step); display: block; font-size: 2.1rem; font-weight: 700; line-height: 1; color: var(--blue-900); margin-bottom: .7rem; font-variant-numeric: tabular-nums; }
+.steps li:last-child { border-top-color: var(--green-600); }
+.steps li:last-child::before { color: var(--green-700); }
+.steps strong { display: block; color: var(--blue-900); margin-bottom: .3rem; font-size: 1.05rem; }
 .steps span { color: var(--muted); font-size: .95rem; }
 
 .service-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0 2.5rem; }
@@ -366,7 +347,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([ta
 .site-item dt { color: var(--muted); }
 .site-item dd { margin: 0; overflow-wrap: anywhere; }
 
-.pending-note { border: 1px dashed var(--border-strong); border-radius: var(--r-md); padding: 1.1rem 1.25rem; color: var(--muted); background: #fff var(--pattern-hex-blue); }
+.pending-note { border: 1px dashed var(--border-strong); border-radius: var(--r-md); padding: 1.1rem 1.25rem; color: var(--muted); background: #fff; }
 
 .faq details { border-bottom: 1px solid var(--border); }
 .faq details:first-of-type { border-top: 1px solid var(--border); }
@@ -381,11 +362,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([ta
 .faq summary:hover { color: var(--blue-600); }
 .faq details p { color: var(--text); max-width: 46rem; padding-bottom: .9rem; }
 
-.cta-band {
-  background-color: var(--green-50);
-  background-image: linear-gradient(90deg, var(--green-50) 0%, var(--green-50) 45%, rgba(240, 249, 242, 0) 85%), var(--pattern-hex-green);
-  border-top: 1px solid var(--green-200);
-}
+.cta-band { background-color: var(--green-50); border-top: 1px solid var(--green-200); }
 .cta-band .section-inner { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; }
 .cta-band h2 { margin: 0; color: var(--green-800); }
 

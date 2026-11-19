@@ -19,7 +19,7 @@ export default function PatientLayout() {
       <header className="site-header">
         <div className="site-header-inner">
           <Link to="/" className="logo-link" aria-label={`${CLINIC_NAME} — inicio`}>
-            <Logo subtitle="SALUTIS · Portal de citas" />
+            <Logo height={64} subtitle="SALUTIS · Portal de citas" />
           </Link>
           <nav className="site-nav" aria-label="Principal">
             <Link to="/#proceso">Cómo funciona</Link>

@@ -48,7 +48,6 @@ export default function Home() {
       <section className="hero">
         <div className="hero-inner">
           <div>
-            <p className="eyebrow">Consulta externa odontológica</p>
             <h1>Solicite su cita odontológica en línea</h1>
             <p className="lead">
               Indique el servicio, la sede y el horario que prefiere. El personal de la Clínica revisa su solicitud
