@@ -1026,6 +1026,8 @@ fieldset.plain legend { font-weight: 700; padding: 0; margin-bottom: .3rem; colo
 .filters .btn { align-self: end; justify-self: start; }
 .filters > *, .filters .inline-label input { min-width: 0; }
 .filters input, .filters select { max-width: 100%; }
+.filters .inline-field { display: flex; }
+.filters .inline-field input { flex: 1 1 0; min-width: 0; }   /* campos de fecha: se encogen en vez de desbordar en móvil */
 
 /* Tablas: filas bajas, sin cebra, columnas de datos que no se parten */
 .table-wrap { border-color: var(--paper-line-strong); box-shadow: none; }
