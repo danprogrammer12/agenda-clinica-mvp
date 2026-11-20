@@ -1,0 +1,134 @@
+/* Inicio de sesión del personal (Login.jsx + LoginArt.jsx). Diseño oficial: docs/Diseño oficial del login.png.
+   Clases nuevas «lg-»: no tocan .login-page/.login-card (los usa la configuración obligatoria de la verificación en dos pasos).
+   Tipografías ya instaladas: Manrope (títulos) y Atkinson Hyperlegible (texto y formularios).
+
+   TAMAÑOS: todo lo de la tarjeta está en «em» y el tamaño base de la tarjeta (font-size) se calcula con el alto y el ancho de la ventana. Así la tarjeta
+   se mantiene centrada en el espacio libre y cabe completa en pantalla al acercar o alejar con el zoom del navegador (que cambia el tamaño de la ventana en px). */
+
+.lg-page {
+  --lg-blue: #033a85; --lg-navy: #04236b; --lg-ink: #0f1e36; --lg-muted: #5a6b84; --lg-line: #b9c7da;
+  --lg-green: #078319; --lg-green-hover: #06700f; --lg-orange: #fe7902;
+  position: relative; isolation: isolate; overflow: hidden; min-height: 100vh; display: flex; flex-direction: column;
+  /* Azul ultramarino profundo con luz moderada: algo más vivo hacia la derecha y abajo, más hondo arriba al centro */
+  background:
+    radial-gradient(1000px 720px at 80% 76%, rgba(24, 56, 176, .5), transparent 64%),
+    radial-gradient(900px 560px at 34% 0%, rgba(3, 9, 46, .8), transparent 62%),
+    linear-gradient(135deg, #050f45 0%, #08186a 52%, #0a2183 100%);
+}
+.lg-page > .demo-banner { position: relative; z-index: 3; }
+.lg-stage { position: relative; z-index: 1; flex: 1; display: grid; place-items: center; padding: 2.5rem 1rem; }
+
+/* ---------- Fondo ---------- */
+.lg-art { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.lg-art svg { position: absolute; display: block; }
+
+/* Fachada de la clínica (imagen oficial recortada): a toda la altura, anclada a la izquierda y desvanecida hacia la derecha con una máscara. */
+.lg-facade {
+  position: absolute; top: 0; left: 0; height: 100%; width: auto; max-width: none; display: block;
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 64%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 64%, transparent 100%);
+}
+
+.lg-arcs { inset: 0; width: 100%; height: 100%; }
+.lg-crosses { right: clamp(1rem, 7vw, 8rem); top: 32%; width: clamp(130px, 15vw, 250px); height: auto; }
+.lg-wave-tr { top: 0; right: 0; width: clamp(260px, 38vw, 640px); height: auto; }
+.lg-wave-bl { bottom: 0; left: 0; width: clamp(240px, 33vw, 560px); height: auto; display: none; }   /* en escritorio la onda ya viene en la fachada */
+
+/* ---------- Tarjeta (todo en em) ---------- */
+.lg-card {
+  font-size: 1rem; position: relative; overflow: hidden; box-sizing: border-box; width: min(35em, 100%);
+  padding: 1.7em 2.4em 3.7em; border-radius: 1.75em; background: #fdfdfc;
+  box-shadow: 0 2.6em 4.4em -1.9em rgba(0, 0, 0, .55), 0 .9em 1.9em -.6em rgba(0, 0, 0, .28), 0 0 0 1px rgba(255, 255, 255, .06);
+}
+.lg-card-wave { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 3.2em; pointer-events: none; }
+.lg-card > :not(.lg-card-wave) { position: relative; }
+
+/* Logotipo de la clínica · filete · logotipo de Salutis */
+.lg-brand { display: flex; align-items: center; justify-content: center; gap: 1.3em; margin: 0 0 1.1em; }
+.lg-brand img { display: block; height: auto; }
+.lg-brand-clinic { width: 23%; }
+.lg-brand-sep { flex: none; width: 1px; height: 5em; background: #d3dbe8; }
+.lg-brand-salutis { width: 56%; }
+
+.lg-card h1 { margin: 0 0 .3em; text-align: center; font-family: var(--font-display); font-size: 2.1em; font-weight: 800; line-height: 1.1; letter-spacing: -.03em; color: var(--lg-navy); text-wrap: balance; }
+.lg-lead { margin: 0 0 1.45em; text-align: center; color: var(--lg-muted); font-size: 1em; }
+
+.lg-card .field { margin: 0 0 .95em; }
+.lg-card .field label { display: flex; align-items: center; gap: .5em; margin: 0 0 .4em; font-weight: 700; font-size: 1em; color: var(--lg-navy); }
+.lg-ico { flex: none; width: 1.25em; height: 1.25em; color: var(--lg-blue); }
+.lg-card input {
+  box-sizing: border-box; width: 100%; height: 3.1em; padding: 0 .95em; border: 1.5px solid var(--lg-line); border-radius: .75em; background: #fff;
+  font: inherit; font-size: 1em; color: var(--lg-ink); transition: border-color .15s ease, box-shadow .15s ease;
+}
+.lg-card input::placeholder { color: var(--lg-muted); opacity: 1; }
+.lg-card input:hover { border-color: #8fa5c4; }
+.lg-card input:focus { outline: none; border-color: var(--lg-blue); box-shadow: 0 0 0 .25em rgba(3, 58, 133, .18); }
+.lg-card .field.has-error input { border-color: #b42318; }
+.lg-card .hint { display: block; margin-top: .4em; color: var(--lg-muted); font-size: .88em; }
+
+.lg-pass { position: relative; }
+.lg-pass input { padding-right: 3.2em; }
+.lg-eye { position: absolute; top: 50%; right: .35em; transform: translateY(-50%); display: grid; place-items: center; width: 2.6em; height: 2.6em; padding: 0; border: 0; border-radius: .6em; background: transparent; color: #4a5f8f; cursor: pointer; }
+.lg-eye svg { width: 1.3em; height: 1.3em; }
+.lg-eye:hover { background: #eef3fb; color: var(--lg-navy); }
+.lg-eye:focus-visible { outline: 3px solid var(--lg-blue); outline-offset: 1px; }
+
+.lg-card .alert { margin: .2em 0 .9em; font-size: .92em; }
+
+.lg-submit {
+  display: flex; align-items: center; justify-content: center; gap: .6em; width: 100%; height: 3.2em; margin-top: .3em; padding: 0 1em;
+  border: 0; border-radius: .75em; background: var(--lg-green); color: #fff; font: inherit; font-size: 1.1em; font-weight: 700; cursor: pointer;
+  box-shadow: 0 .6em 1.2em -.7em rgba(7, 131, 25, .8); transition: background-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.lg-submit:hover:not(:disabled) { background: var(--lg-green-hover); }
+.lg-submit:active:not(:disabled) { transform: translateY(1px); }
+.lg-submit:focus-visible { outline: 3px solid var(--lg-blue); outline-offset: 3px; }
+.lg-submit:disabled { background: #d2dae7; color: #6b7c96; box-shadow: none; cursor: not-allowed; }
+.lg-submit svg { flex: none; width: 1.2em; height: 1.2em; }
+.lg-submit.is-loading { cursor: progress; }
+.lg-submit.is-loading::before { content: ""; width: 1em; height: 1em; border: .14em solid rgba(255, 255, 255, .45); border-top-color: #fff; border-radius: 50%; animation: lg-spin .8s linear infinite; }
+@keyframes lg-spin { to { transform: rotate(360deg); } }
+
+.lg-foot hr { margin: 1.4em 0 1em; border: 0; border-top: 1px solid #dfe5ee; }
+.lg-foot { text-align: center; }
+.lg-foot a, .lg-card .btn-link { display: inline-flex; align-items: center; gap: .55em; color: var(--lg-navy); font-weight: 700; text-underline-offset: .3em; text-decoration-thickness: 2px; }
+.lg-foot a svg { flex: none; width: 1.2em; height: 1.2em; }
+.lg-foot a:hover, .lg-card .btn-link:hover { color: var(--lg-blue); }
+.lg-card .btn-link { padding: .2em .3em; font-size: .95em; background: none; border: 0; cursor: pointer; }
+.lg-links { margin: .8em 0 0; text-align: center; }
+.lg-links + .lg-links { margin-top: .25em; }
+
+/* ---------- Escritorio (pantalla horizontal) ---------- */
+@media (min-width: 1024px) and (min-aspect-ratio: 5/4) {
+  /* Dos columnas: la fachada (0,6 × el alto, porque su recorte es 566×941) y el espacio libre a su derecha. La tarjeta se CENTRA en ese espacio,
+     con cualquier tamaño de ventana o nivel de zoom. */
+  .lg-stage { place-items: center; padding: 1.25rem 1.5rem; }
+  .lg-card { font-size: clamp(.74rem, calc(1.62vh + .16vw), 1rem); }
+}
+
+/* ---------- Tableta y pantallas verticales: la fachada se reduce y pasa a la esquina superior; la tarjeta es lo principal ---------- */
+@media (max-width: 1023px), (max-aspect-ratio: 5/4) {
+  .lg-facade { height: min(330px, 40vh); -webkit-mask-image: linear-gradient(90deg, #000 0, #000 55%, transparent 100%), linear-gradient(180deg, #000 0, #000 60%, transparent 100%); mask-image: linear-gradient(90deg, #000 0, #000 55%, transparent 100%), linear-gradient(180deg, #000 0, #000 60%, transparent 100%); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .lg-wave-bl { display: block; }
+  .lg-stage { align-items: start; padding-top: 12.5rem; }
+  .lg-crosses { opacity: .8; top: 46%; }
+}
+
+/* ---------- Móvil: se prioriza el formulario ---------- */
+@media (max-width: 720px) {
+  .lg-stage { padding: 1.25rem .85rem 2.5rem; }
+  .lg-facade, .lg-crosses, .lg-arcs { display: none; }
+  .lg-wave-tr { width: 56vw; }
+  .lg-wave-bl { width: 58vw; }
+  .lg-card { padding: 1.6em 1.25em 3.4em; border-radius: 1.4em; margin-top: 1.25rem; }
+  .lg-card h1 { font-size: 1.75em; }
+  .lg-card-wave { height: 2.7em; }
+  .lg-brand { gap: .9em; margin-bottom: 1em; }
+  .lg-brand-sep { height: 3.7em; }
+  .lg-brand-clinic { width: 22%; }
+  .lg-brand-salutis { width: 58%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-submit, .lg-card input { transition: none; }
+  .lg-submit.is-loading::before { animation-duration: 2s; }
+}

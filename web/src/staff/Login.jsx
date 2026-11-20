@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
-import { Alert, DemoBanner, Field, Logo } from '../ui.jsx';
+import { Alert, DemoBanner, Field } from '../ui.jsx';
+import { NavIcon } from '../patient/HeaderArt.jsx';
+import LoginArt, { CardWave } from './LoginArt.jsx';
+import './login.css';
 
 /**
  * Inicio de sesión del personal. Si la cuenta tiene verificación en dos pasos, la contraseña sola no
@@ -14,6 +17,7 @@ export default function Login({ onLogin }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false); // solo presentación
 
   async function submitPassword(e) {
     e.preventDefault();
@@ -50,52 +54,78 @@ export default function Login({ onLogin }) {
     }
   }
 
+  // Logotipo de la clínica + filete + logotipo de Salutis (archivos de /brand: logo-sin-fondo.png y salutis-logo.png)
+  const brand = (
+    <div className="lg-brand">
+      <img className="lg-brand-clinic" src="/brand/logo-sin-fondo.png" width="700" height="562" alt="Clínica Salud Divina de la Costa" />
+      <span className="lg-brand-sep" aria-hidden="true" />
+      <img className="lg-brand-salutis" src="/brand/salutis-logo.png" width="900" height="235" alt="Salutis · Portal de citas" />
+    </div>
+  );
+
   return (
-    <div className="login-page">
+    <div className="lg-page">
       <DemoBanner />
-      {step === 'password' ? (
-        <form className="card login-card" onSubmit={submitPassword}>
-          <Logo file="/brand/logo-sin-fondo.png" />
-          <h1>SALUTIS · Panel administrativo</h1>
-          <p className="muted small">Acceso exclusivo para personal autorizado de la Clínica.</p>
-          <Field label="Usuario" htmlFor="u">
-            <input id="u" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
-          </Field>
-          <Field label="Contraseña" htmlFor="p">
-            <input id="p" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
-          <Alert>{error}</Alert>
-          <button className="btn btn-block" disabled={loading || !username || !password}>{loading ? 'Ingresando…' : 'Ingresar'}</button>
-          <p className="small center" style={{ margin: '1rem 0 0' }}><Link to="/">Ir al portal de pacientes</Link></p>
-        </form>
-      ) : (
-        <form className="card login-card" onSubmit={submitCode}>
-          <Logo file="/brand/logo-sin-fondo.png" />
-          <h1>Verificación en dos pasos</h1>
-          {step === 'code' ? (
-            <Field label="Código de su aplicación autenticadora" htmlFor="c" hint="6 dígitos. Cambia cada 30 segundos.">
-              <input id="c" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoFocus aria-describedby="c-hint" />
+      <LoginArt />
+      <div className="lg-stage">
+        {step === 'password' ? (
+          <form className="lg-card" onSubmit={submitPassword}>
+            <CardWave />
+            {brand}
+            <h1>Panel administrativo</h1>
+            <p className="lg-lead">Acceso exclusivo para personal autorizado de la Clínica.</p>
+            <Field label={<><NavIcon name="user" size={20} className="lg-ico" />Usuario</>} htmlFor="u">
+              <input id="u" placeholder="Ingrese su usuario" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} autoFocus />
             </Field>
-          ) : (
-            <Field label="Código de recuperación" htmlFor="c" hint="Formato xxxx-xxxx. Cada código sirve una sola vez.">
-              <input id="c" autoComplete="off" maxLength={9} value={code} onChange={(e) => setCode(e.target.value)} autoFocus aria-describedby="c-hint" />
+            <Field label={<><NavIcon name="lock" size={20} className="lg-ico" />Contraseña</>} htmlFor="p">
+              <div className="lg-pass">
+                <input id="p" type={showPassword ? 'text' : 'password'} placeholder="Ingrese su contraseña" autoComplete="current-password"
+                  value={password} onChange={(e) => setPassword(e.target.value)} />
+                <button type="button" className="lg-eye" aria-pressed={showPassword} aria-label="Mostrar u ocultar la clave escrita"
+                  onClick={() => setShowPassword((v) => !v)}>
+                  <NavIcon name={showPassword ? 'eye' : 'eyeOff'} size={22} className="" />
+                </button>
+              </div>
             </Field>
-          )}
-          <Alert>{error}</Alert>
-          <button className="btn btn-block" disabled={loading || (step === 'code' ? code.length !== 6 : code.trim().length !== 9)}>
-            {loading ? 'Verificando…' : 'Verificar'}
-          </button>
-          <p className="small center" style={{ margin: '1rem 0 0' }}>
-            <button type="button" className="btn-link" onClick={() => { setCode(''); setError(''); setStep(step === 'code' ? 'recovery' : 'code'); }}>
-              {step === 'code' ? 'No tengo el teléfono: usar un código de recuperación' : 'Usar el código de la aplicación'}
+            <Alert>{error}</Alert>
+            <button className={`lg-submit${loading ? ' is-loading' : ''}`} disabled={loading || !username || !password}>
+              {!loading && <NavIcon name="logIn" size={22} className="" />}{loading ? 'Ingresando…' : 'Ingresar'}
             </button>
-          </p>
-          <p className="small center" style={{ margin: '.5rem 0 0' }}>
-            <button type="button" className="btn-link" onClick={() => { setStep('password'); setCode(''); setError(''); }}>Volver</button>
-          </p>
-        </form>
-      )}
+            <div className="lg-foot">
+              <hr />
+              <Link to="/"><NavIcon name="users" size={22} className="" />Ir al portal de pacientes<NavIcon name="arrow" size={18} className="" /></Link>
+            </div>
+          </form>
+        ) : (
+          <form className="lg-card" onSubmit={submitCode}>
+            <CardWave />
+            {brand}
+            <h1>Verificación en dos pasos</h1>
+            {step === 'code' ? (
+              <Field label="Código de su aplicación autenticadora" htmlFor="c" hint="6 dígitos. Cambia cada 30 segundos.">
+                <input id="c" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} autoFocus aria-describedby="c-hint" />
+              </Field>
+            ) : (
+              <Field label="Código de recuperación" htmlFor="c" hint="Formato xxxx-xxxx. Cada código sirve una sola vez.">
+                <input id="c" autoComplete="off" maxLength={9} value={code} onChange={(e) => setCode(e.target.value)} autoFocus aria-describedby="c-hint" />
+              </Field>
+            )}
+            <Alert>{error}</Alert>
+            <button className={`lg-submit${loading ? ' is-loading' : ''}`} disabled={loading || (step === 'code' ? code.length !== 6 : code.trim().length !== 9)}>
+              {loading ? 'Verificando…' : 'Verificar'}
+            </button>
+            <p className="lg-links">
+              <button type="button" className="btn-link" onClick={() => { setCode(''); setError(''); setStep(step === 'code' ? 'recovery' : 'code'); }}>
+                {step === 'code' ? 'No tengo el teléfono: usar un código de recuperación' : 'Usar el código de la aplicación'}
+              </button>
+            </p>
+            <p className="lg-links">
+              <button type="button" className="btn-link" onClick={() => { setStep('password'); setCode(''); setError(''); }}>Volver</button>
+            </p>
+          </form>
+        )}
+      </div>
     </div>
   );
 }
