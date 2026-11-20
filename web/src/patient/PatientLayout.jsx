@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { CLINIC_NAME, DemoBanner, Logo } from '../ui.jsx';
+import { HeaderWaves, NavIcon } from './HeaderArt.jsx';
 
 export default function PatientLayout() {
   const { pathname, hash } = useLocation();
@@ -17,24 +18,23 @@ export default function PatientLayout() {
       <a className="skip-link" href="#contenido">Saltar al contenido</a>
       <DemoBanner />
       <header className="site-header">
+        <HeaderWaves />
         <div className="site-header-inner">
           <div className="brand-lockup">
+            <Logo height={68} />
             <Link to="/" className="brand-link" aria-label="Salutis — inicio">
               <span className="wordmark">Salutis<i>.</i></span>
+              <span className="brand-descriptor">Portal de citas</span>
             </Link>
-            <span className="header-institution">
-              <small>Portal de citas de</small>
-              <Logo height={44} />
-            </span>
           </div>
           <nav className="site-nav" aria-label="Principal">
-            <Link to="/#proceso">Cómo funciona</Link>
-            <Link to="/#servicios">Servicios</Link>
-            <Link to="/#sedes">Sedes</Link>
-            <Link to="/#preguntas">Preguntas frecuentes</Link>
-            <Link to="/consultar">Consultar mi solicitud</Link>
-            <Link to="/gestionar">Gestionar mi solicitud</Link>
-            <Link to="/agendar" className="btn btn-success">Solicitar cita</Link>
+            <Link to="/#proceso"><NavIcon name="home" />Cómo funciona</Link>
+            <Link to="/#servicios"><NavIcon name="stethoscope" />Servicios</Link>
+            <Link to="/#sedes"><NavIcon name="pin" />Sedes</Link>
+            <Link to="/#preguntas"><NavIcon name="help" />Preguntas frecuentes</Link>
+            <Link to="/consultar"><NavIcon name="calendar" />Consultar mi solicitud</Link>
+            <Link to="/gestionar"><NavIcon name="clipboard" />Gestionar mi solicitud</Link>
+            <Link to="/agendar" className="btn btn-success"><NavIcon name="calendarDays" />Solicitar cita</Link>
           </nav>
         </div>
       </header>
