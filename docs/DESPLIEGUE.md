@@ -165,3 +165,45 @@ sobre Atkinson se muestra como 700.
 
 Comprobado el 2026-11-19: `npm run build` compila, el portal, el panel y `/privacidad` cargan las fuentes desde el propio servidor (18 archivos woff2)
 y no hay solicitudes a dominios externos. Si se cambia o actualiza algún paquete de fuentes, repetir `npm run build`, las pruebas e2e y una revisión visual.
+
+## Publicar sin afectar a los usuarios (compuerta de publicación)
+
+**Por qué existe.** El sitio, la API y la base de datos viajan juntos: el 20-nov-2026 un despliegue dejó el código del RBAC en producción
+antes de que la base tuviera sus migraciones, y **el inicio de sesión falló para todos** (`column u.institution_id does not exist`), sin que
+nada lo advirtiera. Desde entonces se publica con `scripts/release.mjs`, que no deja pasar a los usuarios una versión sin verificarla.
+
+```powershell
+npm run release -- --dry-run     # revisa todo y muestra el plan, sin cambiar nada
+npm run release                  # publica; se detiene si la base de datos tiene migraciones pendientes
+npm run release -- --migrate     # respalda y aplica las migraciones pendientes ANTES de publicar
+npm run release -- --smoke       # comprueba ahora mismo que producción responde bien (solo lectura)
+npm run release -- --rollback    # vuelve a la versión anterior
+```
+
+**Qué garantiza, en orden:**
+1. **Git limpio y subido.** Producción siempre corresponde a un commit de `main` que ya está en GitHub.
+2. **Qué cambió.** Compara con la etiqueta local `produccion` (último commit publicado). Si solo cambió `web/`, lo dice: el backend y la base
+   de datos son idénticos a los de la versión actual, y no se repiten las pruebas del servidor ni se tocan las migraciones.
+3. **Calidad.** Build del frontend siempre; pruebas del servidor si cambió el backend; `--e2e` agrega las de interfaz.
+4. **Migraciones.** Si el código necesita migraciones que la base no tiene, **se detiene**. Con `--migrate` hace antes un respaldo
+   (`npm run db:backup` → `.respaldos/`, ignorado por Git) y migra. Una migración que borra o renombra algo (`DROP`, `RENAME`,
+   `TRUNCATE`, `ALTER COLUMN … NOT NULL/TYPE`) se rechaza salvo `--allow-breaking`.
+5. **Despliegue sin activarlo** (`vercel deploy --prod --skip-domain`): los usuarios siguen en la versión anterior.
+6. **Pruebas de humo contra esa versión** (vía `vercel curl`, que atraviesa la protección): `/api/health/ready` (API, base de datos y
+   **esquema al nivel del código**), configuración pública, catálogo de servicios y de sedes (consultan la base), sesión sin cookie
+   (responde 401, no 500) y la página principal. Si algo falla, **no se activa** y no hay impacto.
+7. **Activación** (`vercel promote`) y **verificación en el dominio real**; si falla, vuelve sola a la versión anterior.
+
+**Reglas para que un cambio de frontend (o cualquiera) no afecte al resto:**
+- `/api/health/ready` compara la última migración que trae el código con la última aplicada en la base y responde **503** si la base va
+  atrasada. También lo ve el `HEALTHCHECK` del contenedor y cualquier monitoreo. Una base *más nueva* que el código es compatible
+  (por eso volver atrás una versión es seguro mientras las migraciones sean aditivas).
+- **Expandir y contraer.** Los cambios de esquema se hacen en dos publicaciones: primero se *agrega* (columna, tabla, valor por defecto)
+  y el código nuevo la usa; solo en una publicación posterior, cuando nada antiguo la necesita, se *retira*. Así el código actual sigue
+  funcionando mientras se verifica el nuevo, y un retroceso no rompe la base.
+- Nunca editar una migración ya aplicada (el ejecutor lo impide por su suma SHA-256): se corrige con una migración nueva.
+- No usar `vercel deploy --prod` a mano: salta todas las comprobaciones anteriores.
+
+**Límite conocido.** Frontend y API siguen en el mismo contenedor y proyecto de Vercel. La compuerta evita que un cambio llegue sin
+verificar y asegura que el backend no cambie en una publicación de solo frontend, pero separarlos físicamente (sitio estático en una
+CDN y API en un proyecto propio) sería un cambio de arquitectura aparte.

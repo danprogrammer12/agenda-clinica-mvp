@@ -12,6 +12,8 @@
     "start": "node --env-file-if-exists=.env src/index.js",
     "db:migrate": "node --env-file-if-exists=.env src/db/migrate.js",
     "db:status": "node --env-file-if-exists=.env src/db/status.js",
+    "db:pending": "node --env-file-if-exists=.env src/db/pending.js",
+    "db:backup": "node --env-file-if-exists=.env src/db/backup.js",
     "db:create-admin": "node --env-file-if-exists=.env src/db/create-admin.js",
     "db:seed": "node --env-file-if-exists=.env src/db/seed.js",
     "db:reset": "node --env-file-if-exists=.env src/db/migrate.js --reset && node --env-file-if-exists=.env src/db/seed.js",

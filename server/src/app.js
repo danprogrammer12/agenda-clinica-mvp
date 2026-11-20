@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { config } from './config.js';
 import { pool } from './db/pool.js';
+import { appliedSchemaVersion, expectedSchemaVersion } from './db/schema-version.js';
 import { HttpError } from './lib/errors.js';
 import { log, requestLogger } from './lib/logger.js';
 import authRoutes from './modules/auth/auth.routes.js';
@@ -84,10 +85,20 @@ export function createApp() {
   app.get('/api/health/ready', async (_req, res) => {
     try {
       await pool.query('SELECT 1');
-      res.json({ ok: true, db: 'ok' });
     } catch {
-      res.status(503).json({ ok: false, db: 'sin conexión' });
+      return res.status(503).json({ ok: false, db: 'sin conexión' });
     }
+    // El esquema de la base debe estar, al menos, al nivel del código. Si el código se publicó ANTES que sus migraciones, fallan
+    // el inicio de sesión y otras rutas (columnas inexistentes): esto lo hace visible a la publicación y al monitoreo.
+    const expected = expectedSchemaVersion();
+    let applied;
+    try {
+      applied = await appliedSchemaVersion(pool);
+    } catch {
+      return res.json({ ok: true, db: 'ok', schema: { expected, applied: 'no verificable' } });
+    }
+    const ok = !expected || (applied !== null && applied >= expected);
+    return res.status(ok ? 200 : 503).json({ ok, db: 'ok', schema: { expected, applied, ok } });
   });
   app.use('/api/auth', authRoutes);
   app.use('/api/catalog', catalogRoutes);

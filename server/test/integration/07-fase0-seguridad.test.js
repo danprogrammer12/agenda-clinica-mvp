@@ -228,7 +228,10 @@ test('tras varios intentos fallidos la cuenta se bloquea, incluso con la contras
 
 test('cada respuesta lleva un identificador de petición y la API informa si alcanza la base de datos', async () => {
   const res = await api('/health/ready');
-  assert.deepEqual(res.body, { ok: true, db: 'ok' });
+  // Además de la base de datos, informa si el esquema está al nivel del código (detalle en 28-salud-esquema.test.js).
+  assert.equal(res.body.ok, true);
+  assert.equal(res.body.db, 'ok');
+  assert.equal(res.body.schema.ok, true);
   assert.match(res.headers.get('x-request-id'), /^[0-9a-f-]{36}$/);
   const echoed = await api('/health', { headers: { 'X-Request-Id': 'soporte-12345678' } });
   assert.equal(echoed.headers.get('x-request-id'), 'soporte-12345678');
