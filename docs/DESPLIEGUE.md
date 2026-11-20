@@ -55,7 +55,8 @@ npm --prefix server run db:migrate
 $env:APP_DB_PASSWORD = "<aleatoria>"
 npm --prefix server run db:app-role
 # 3. Primer administrador
-npm --prefix server run db:create-admin
+# Pide la contraseña oculta; exige --institution; rechaza usuarios existentes (no los modifica). Muestra el destino y pide confirmar.
+npm --prefix server run db:create-admin -- --institution=principal --username=<usuario> --full-name="<Nombre Apellido>"
 # 4. La API usa la cadena de salutis_app como DATABASE_URL
 ```
 

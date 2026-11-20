@@ -53,9 +53,11 @@ npm run db:migrate       # crea o actualiza las tablas, roles y permisos
 **Ambiente real (sin datos ficticios):** crear el primer administrador y registrar todo desde el panel.
 
 ```powershell
-$env:ADMIN_USERNAME="..."; $env:ADMIN_FULL_NAME="..."; $env:ADMIN_PASSWORD="..."
-npm run db:create-admin
+# La contraseña se pide oculta (dos veces). No se acepta como argumento ni como variable de entorno.
+# Solo CREA: si el usuario ya existe se rechaza y no se modifica nada. La institución es obligatoria.
+npm run db:create-admin -- --institution=principal --username=<usuario> --full-name="<Nombre Apellido>"
 ```
+Sin terminal (automatización): `--password-stdin --yes` y la contraseña por la entrada estándar. Ver `docs/DESPLIEGUE.md`.
 
 **Ambiente de demostración:** recrea las tablas y carga datos ficticios marcados como «(ejemplo)» / «Demo».
 Borra todo lo anterior y no se ejecuta en producción.
