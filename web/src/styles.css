@@ -717,7 +717,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([ta
 /* ---------- Panel administrativo ---------- */
 .staff-shell { min-height: 100vh; display: grid; grid-template-columns: 236px minmax(0, 1fr); grid-template-rows: auto 1fr; font-size: .95rem;
   /* La columna del menú llega hasta el final aunque la página sea más alta que la ventana */
-  background: linear-gradient(90deg, var(--blue-950) 0 236px, var(--bg) 236px 100%); }
+  background: linear-gradient(90deg, var(--blue-950) 0 236px, #fbfaf7 236px 100%); }
 .staff-shell > .demo-banner { grid-column: 1 / -1; }
 .sidebar { background: var(--blue-950); color: #cfdaee; display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .sidebar-brand { padding: 1.15rem 1.1rem 1rem; border-bottom: 1px solid rgba(255, 255, 255, .1);}
@@ -907,6 +907,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([ta
 .fc .ev-closed { opacity: .55; text-decoration: line-through; }
 .fc .ev-unconfirmed { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .24) 0 6px, transparent 6px 12px); }
 .fc .fc-timegrid-event .fc-event-main { padding: 2px 4px; font-weight: 600; }
+/* Calendario: franjas más altas y citas legibles (hora arriba, paciente debajo); las simultáneas van lado a lado */
+.fc .fc-timegrid-slot { height: 2.9rem; }
+.fc .fc-timegrid-event { box-shadow: 0 0 0 1px #fff; }
+.fc .fc-timegrid-event .ev-body { display: flex; flex-direction: column; gap: 1px; line-height: 1.2; overflow: hidden; height: 100%; }
+.fc .ev-time { font-size: .72rem; font-weight: 700; opacity: .9; white-space: nowrap; }
+.fc .ev-title { font-size: .76rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc .fc-daygrid-event .ev-body { display: flex; gap: .35rem; overflow: hidden; padding: 0 .25rem; }
 .fc .fc-list-event:hover td { background: var(--blue-50); }
 
 /* ---------- Cuenta del personal: verificación en dos pasos ---------- */
@@ -1021,7 +1028,7 @@ fieldset.plain legend { font-weight: 700; padding: 0; margin-bottom: .3rem; colo
 /* ---------- Panel administrativo, fase 3: sobrio y orientado a productividad ----------
    Mismo sistema que el portal (azul profundo, verde solo para actuar, papel cálido, Manrope en títulos y Atkinson en el texto),
    con más densidad: filas bajas, columnas que no se parten, controles de 40 px y casi ningún adorno. Va al final del archivo. */
-.staff-shell { background: linear-gradient(90deg, var(--blue-950) 0 236px, var(--bg) 236px 100%); }
+.staff-shell { background: linear-gradient(90deg, var(--blue-950) 0 236px, #fbfaf7 236px 100%); }
 .staff-main { padding: 1.75rem 2.25rem 4rem; max-width: 1560px; }
 .staff-main h1, .staff-main h2, .staff-main h3, .modal h2, .drawer h2 { font-family: var(--font-display); color: var(--blue-900); letter-spacing: -.02em; }
 .page-head { padding-bottom: 1rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--paper-line-strong); }
@@ -1032,6 +1039,9 @@ fieldset.plain legend { font-weight: 700; padding: 0; margin-bottom: .3rem; colo
 /* Menú lateral */
 .sidebar-brand { padding: 1.4rem 1.25rem 1.2rem; background-image: none; }
 .sidebar-brand .wordmark { color: #fff; font-size: 1.6rem; }
+.sidebar-lockup { display: flex; align-items: center; gap: .6rem; }
+.sidebar-mark { display: block; width: 2.6rem; height: auto; flex: none; }
+.topbar .sidebar-mark { width: 2.1rem; }
 .sidebar-brand .wordmark i { color: #7fd493; }
 .sidebar-brand small { margin-top: .6rem; color: #aebcd6; }
 .sidebar nav { padding: .6rem .7rem; }

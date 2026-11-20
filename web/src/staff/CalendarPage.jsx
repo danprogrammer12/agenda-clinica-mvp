@@ -115,6 +115,15 @@ export default function CalendarPage() {
             navLinks
             height="auto"
             dayMaxEvents={4}
+            slotEventOverlap={false}
+            displayEventEnd={false}
+            eventMinHeight={38}
+            eventContent={(arg) => (
+              <div className="ev-body">
+                <span className="ev-time">{arg.timeText}</span>
+                <span className="ev-title">{arg.event.title}</span>
+              </div>
+            )}
             eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
             slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
             events={fetchEvents}

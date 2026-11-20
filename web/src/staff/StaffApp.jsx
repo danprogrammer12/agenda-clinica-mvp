@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { DemoBanner, Spinner, usePageTitle } from '../ui.jsx';
+import { NavIcon } from '../patient/HeaderArt.jsx';
+import './panel.css';
 import Login from './Login.jsx';
 import Dashboard from './Dashboard.jsx';
 import Requests from './Requests.jsx';
@@ -23,6 +25,13 @@ const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
 
 const BASE = '/admisiones';
+
+// Icono de cada entrada del menú (solo presentación; el destino y el permiso siguen en NAV).
+const NAV_ICON = {
+  '': 'home', '/calendario': 'calendar', '/solicitudes': 'clipboard', '/pacientes': 'users', '/comunicaciones': 'mail', '/conversaciones': 'chat',
+  '/profesionales': 'stethoscope', '/servicios': 'layers', '/sedes': 'pin', '/disponibilidad': 'clock', '/usuarios': 'key', '/auditoria': 'shield',
+};
+const initials = (name) => (name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
 // Menú: cada entrada exige un permiso (el mismo que valida la API en cada ruta).
 const NAV = [
@@ -134,12 +143,16 @@ function StaffLayout({ children }) {
       <DemoBanner />
       <div className="topbar">
         <button type="button" className="icon-btn" onClick={() => setMenuOpen((o) => !o)} aria-label="Menú" aria-expanded={menuOpen}>☰</button>
+        <img className="sidebar-mark" src="/brand/salutis-icono.png" width="272" height="229" alt="" />
         <span className="wordmark">Salutis<i>.</i></span>
       </div>
       <aside className={`sidebar ${menuOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
-          <span className="wordmark">Salutis<i>.</i></span>
-          <small>Gestión de citas · Clínica Salud Divina de la Costa</small>
+          <div className="sidebar-lockup">
+            <img className="sidebar-mark" src="/brand/salutis-icono.png" width="272" height="229" alt="" />
+            <span className="sidebar-name"><span className="wordmark">Salutis<i>.</i></span><em>Portal de citas</em></span>
+          </div>
+          <small>Clínica Salud Divina de la Costa</small>
         </div>
         <nav aria-label="Panel administrativo">
           {NAV.map(([group, links]) => {
@@ -150,7 +163,8 @@ function StaffLayout({ children }) {
                 <div className="nav-group">{group}</div>
                 {visible.map(([path, label, , end]) => (
                   <NavLink key={path} to={`${BASE}${path}`} end={end}>
-                    {label}
+                    <NavIcon name={NAV_ICON[path]} size={19} className="nav-ico" />
+                    <span className="nav-label">{label}</span>
                     {path === '/solicitudes' && pending > 0 && <span className="nav-count" title="Pendientes de revisión">{pending}</span>}
                   </NavLink>
                 ))}
@@ -159,10 +173,15 @@ function StaffLayout({ children }) {
           })}
         </nav>
         <div className="sidebar-user">
-          <strong>{user.full_name}</strong>
-          <small>{user.username} · {user.role_name}</small>
+          <div className="sidebar-person">
+            <span className="sidebar-avatar" aria-hidden="true">{initials(user.full_name)}</span>
+            <div>
+              <strong>{user.full_name}</strong>
+              <small>{user.username} · {user.role_name}</small>
+            </div>
+          </div>
           <NavLink to={`${BASE}/cuenta`} className="small">Mi cuenta y seguridad</NavLink>
-          <button type="button" className="btn btn-sm" onClick={logout}>Cerrar sesión</button>
+          <button type="button" className="btn btn-sm" onClick={logout}><NavIcon name="logOut" size={17} className="nav-ico" />Cerrar sesión</button>
         </div>
       </aside>
       <main className="staff-main">{children}</main>
