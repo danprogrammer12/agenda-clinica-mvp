@@ -90,7 +90,7 @@ export default function PatientLayout() {
             </div>
           </div>
           <div className="site-footer-legal">
-            © {new Date().getFullYear()} {CLINIC_NAME} · Proyecto institucional del Área de Sistemas.
+            © {new Date().getFullYear()} {CLINIC_NAME} · Desarrollado por Webcore.
           </div>
         </div>
       </footer>
