@@ -207,3 +207,11 @@ npm run release -- --rollback    # vuelve a la versión anterior
 **Límite conocido.** Frontend y API siguen en el mismo contenedor y proyecto de Vercel. La compuerta evita que un cambio llegue sin
 verificar y asegura que el backend no cambie en una publicación de solo frontend, pero separarlos físicamente (sitio estático en una
 CDN y API en un proyecto propio) sería un cambio de arquitectura aparte.
+
+## Iconos del navegador (favicon)
+
+El símbolo de Salutis (calendario azul, cruz médica verde y acentos verde y naranja, adaptado del logotipo con formas gruesas para leerse a
+16 px, sobre una baldosa blanca que contrasta en pestañas claras y oscuras) vive en `web/public/favicon.svg`. Los demás formatos se generan
+de ese SVG: `cd web && node scripts/generar-favicon.mjs` (usa el Chrome o Edge instalados) → `favicon-16/32/48.png`, `favicon.ico`,
+`apple-touch-icon.png`, `icon-192/512.png` e `icon-maskable-512.png`. Se declaran en `web/index.html` y `web/public/site.webmanifest`.
+Al cambiar el símbolo, regenerar y subir el número de `?v=` de esos enlaces: así los navegadores descartan el icono anterior guardado en caché.

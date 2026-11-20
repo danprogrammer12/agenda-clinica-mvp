@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Salutis">
+  <title>Salutis</title>
+  <!-- Fondo: baldosa blanca de esquinas redondeadas. Contrasta en pestañas claras y oscuras y da un borde reconocible a 16 px. -->
+  <rect x="1" y="1" width="62" height="62" rx="14" fill="#fff" stroke="#033a85" stroke-opacity=".16" stroke-width="2"/>
+
+  <!-- Símbolo de Salutis adaptado del logotipo (calendario azul, cruz médica verde, acentos verde y naranja), con formas gruesas para leerse a 16 px -->
+  <g transform="translate(32 32.6) scale(1.1) translate(-30 -34)">
+    <!-- Calendario azul con sus dos anillas -->
+    <rect x="12" y="19" width="40" height="33" rx="7" fill="#033a85"/>
+    <rect x="19.6" y="10.4" width="6.6" height="13" rx="3.3" fill="#033a85" stroke="#fff" stroke-width="2.2" paint-order="stroke"/>
+    <rect x="37.8" y="10.4" width="6.6" height="13" rx="3.3" fill="#033a85" stroke="#fff" stroke-width="2.2" paint-order="stroke"/>
+
+    <!-- Hoja blanca con la cruz médica verde -->
+    <rect x="16.4" y="27" width="31.2" height="19.4" rx="4" fill="#fff"/>
+    <rect x="29.6" y="28.6" width="4.8" height="16" rx="1.4" fill="#069507"/>
+    <rect x="24" y="34.2" width="16" height="4.8" rx="1.4" fill="#069507"/>
+
+    <!-- Acentos: curva verde (izquierda) y curva naranja (derecha), separadas del calendario por un filete blanco -->
+    <path d="M13 35C6.5 40.5 6 50 12.5 54.2C19.5 58.6 30 56.2 39 51.6C28 53 18.5 48.5 13 35Z" fill="#069507" stroke="#fff" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round"/>
+    <path d="M19 59.6C37 59 52 47.6 54.6 30C52.4 41 44 51.2 30 55.8C25 57.4 21.5 58.8 19 59.6Z" fill="#fd8403" stroke="#fff" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round"/>
+  </g>
+</svg>
