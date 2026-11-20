@@ -154,3 +154,24 @@
   .hm-site > .hm-site-map { padding: 1.1rem 1.25rem 0; }
   .hm-map-frame img { height: 230px; }
 }
+
+/* Tarjetas de servicio interactivas: «Solicitar cita» aparece al pasar el mouse por la tarjeta o al enfocarla con el teclado. En reposo el botón
+   mide cero (no deja hueco a la derecha: el dibujo de las herramientas llega al borde) y al aparecer se expande y empuja el dibujo hacia la
+   izquierda. El botón sigue existiendo y es alcanzable con Tab: solo se oculta a la vista. Sin «mouse encima» (táctil) y en móvil queda siempre
+   visible y sin animación. La altura de la tarjeta no cambia. */
+@media (hover: hover) and (pointer: fine) and (min-width: 721px) {
+  /* Las separaciones pasan de la rejilla a márgenes de cada elemento: así la columna del botón no deja ningún hueco cuando mide cero. */
+  .hm-service { column-gap: 0; transition: border-color .2s ease, box-shadow .25s ease, transform .25s cubic-bezier(.22, 1, .36, 1); }
+  .hm-service-body { margin-left: 1.5rem; }
+  .hm-service-tools { margin: 0 0 0 1.5rem; }
+  .hm-service.is-bookable:hover, .hm-service.is-bookable:focus-within { border-color: color-mix(in srgb, var(--hdr-green) 45%, var(--paper-line)); box-shadow: 0 1px 2px rgba(1, 33, 108, .06), 0 18px 34px -16px rgba(1, 33, 108, .34); transform: translateY(-2px); }
+  .hm-service .hm-service-cta {
+    min-width: 0; max-width: 0; margin-left: 0; padding-inline: 0; border-width: 0; overflow: hidden; opacity: 0; pointer-events: none;
+    transition: max-width .3s cubic-bezier(.22, 1, .36, 1), margin-left .3s cubic-bezier(.22, 1, .36, 1), padding-inline .3s cubic-bezier(.22, 1, .36, 1), opacity .2s ease .05s, background-color .15s ease;
+  }
+  .hm-service:hover .hm-service-cta, .hm-service:focus-within .hm-service-cta { max-width: 14rem; margin-left: 1.5rem; padding-inline: 1.2rem; border-width: 1px; opacity: 1; pointer-events: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hm-service, .hm-service-cta { transition: none; }
+  .hm-service.is-bookable:hover, .hm-service.is-bookable:focus-within { transform: none; }
+}

@@ -120,7 +120,7 @@ export default function Home() {
           ) : (
             <ul className="hm-cards">
               {services.map((s) => (
-                <li className="hm-card hm-service" key={s.id}>
+                <li className={`hm-card hm-service${s.bookable ? ' is-bookable' : ''}`} key={s.id}>
                   <span className="hm-service-icon"><ToothArt /></span>
                   <div className="hm-service-body">
                     <h3>{s.name}</h3>
