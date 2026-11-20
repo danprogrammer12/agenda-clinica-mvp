@@ -18,13 +18,15 @@ export default function PatientLayout() {
       <DemoBanner />
       <header className="site-header">
         <div className="site-header-inner">
-          <Link to="/" className="brand-link" aria-label="Salutis — inicio">
-            <span className="wordmark">Salutis<i>.</i></span>
-          </Link>
-          <span className="header-institution">
-            <small>Portal de citas de</small>
-            <Logo height={44} />
-          </span>
+          <div className="brand-lockup">
+            <Link to="/" className="brand-link" aria-label="Salutis — inicio">
+              <span className="wordmark">Salutis<i>.</i></span>
+            </Link>
+            <span className="header-institution">
+              <small>Portal de citas de</small>
+              <Logo height={44} />
+            </span>
+          </div>
           <nav className="site-nav" aria-label="Principal">
             <Link to="/#proceso">Cómo funciona</Link>
             <Link to="/#servicios">Servicios</Link>
