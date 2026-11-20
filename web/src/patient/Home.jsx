@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { minutesLabel, WEEKDAYS } from '../format.js';
-import { usePublicConfig } from '../ui.jsx';
+import { usePageTitle, usePublicConfig } from '../ui.jsx';
 import { ClinicIllustration, CornerWave, NavIcon, ToolsArt, ToothArt } from './HeaderArt.jsx';
+import { ATRIBUCION_MAPA, comoLlegarUrl, SEDE_MAPA } from './sedeMapa.js';
 import './home.css';
 
 // Fotografía institucional de la portada. Mientras la clínica no entregue imágenes autorizadas queda en null y no se
@@ -51,6 +52,7 @@ function SectionTitle({ id, children, lead }) {
 }
 
 export default function Home() {
+  usePageTitle(null);
   const config = usePublicConfig();
   const [services, setServices] = useState(null);
   const [sites, setSites] = useState(null);
@@ -150,8 +152,11 @@ export default function Home() {
             <div className="hm-cards">
               {sites.map((s) => {
                 const hasContact = s.address || s.phone || s.email;
+                const mapa = SEDE_MAPA[s.id];
+                // Sin confirmar la ubicación exacta (sedeMapa.js) el mapa solo se ve en desarrollo: nunca se publica un punto dudoso.
+                const showMap = Boolean(mapa) && (mapa.confirmada || import.meta.env.DEV);
                 return (
-                  <article className="hm-card hm-site" key={s.id}>
+                  <article className={`hm-card hm-site${showMap ? ' has-map' : ''}`} key={s.id}>
                     <div className="hm-site-name">
                       <span className="hm-site-icon"><NavIcon name="mapPlus" size={38} className="" /></span>
                       <h3>{s.name}</h3>
@@ -170,6 +175,22 @@ export default function Home() {
                           {hoursText(s.hours).map((line) => <span key={line}>{line}</span>)}
                         </div>
                       </div>
+                    )}
+                    {showMap && (
+                      <figure className="hm-site-map">
+                        <div className="hm-map-frame">
+                          <img src={mapa.imagen} width="1200" height="520" loading="lazy"
+                            alt={`Mapa de la ubicación de ${s.name}${s.address ? `: ${s.address}${s.city ? `, ${s.city}` : ''}` : ''}`} />
+                          <a className="btn btn-success hm-map-cta" href={comoLlegarUrl(mapa)} target="_blank" rel="noopener noreferrer">
+                            <NavIcon name="pin" size={18} className="btn-icon" />Cómo llegar
+                            <span className="sr-only"> (se abre en una pestaña nueva, en Google Maps)</span>
+                          </a>
+                        </div>
+                        <figcaption>
+                          <a href={ATRIBUCION_MAPA.url} target="_blank" rel="noopener noreferrer">Mapa © colaboradores de OpenStreetMap</a>
+                          {!mapa.confirmada && <strong className="hm-map-prov"> · VISTA PREVIA: ubicación provisional, no se publica hasta confirmarla</strong>}
+                        </figcaption>
+                      </figure>
                     )}
                     <CornerWave />
                   </article>

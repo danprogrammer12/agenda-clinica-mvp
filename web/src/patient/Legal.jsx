@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { CLINIC_NAME, usePublicConfig } from '../ui.jsx';
+import { CLINIC_NAME, usePageTitle, usePublicConfig } from '../ui.jsx';
 
 // Textos BORRADOR. La estructura sigue la Ley 1581 de 2012 y el Decreto 1377 de 2013 (compilado en el
 // Decreto 1074 de 2015), pero el contenido definitivo —incluidos los datos del responsable y los canales
@@ -18,6 +18,7 @@ function Draft() {
 }
 
 export function Privacy() {
+  usePageTitle('Aviso de privacidad');
   return (
     <article className="page-narrow legal">
       <h1>Aviso de privacidad y tratamiento de datos personales</h1>
@@ -93,6 +94,7 @@ export function Privacy() {
 }
 
 export function Terms() {
+  usePageTitle('Términos y condiciones');
   const config = usePublicConfig();
   return (
     <article className="page-narrow legal">

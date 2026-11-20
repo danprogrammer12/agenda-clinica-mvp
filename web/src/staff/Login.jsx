@@ -55,7 +55,7 @@ export default function Login({ onLogin }) {
       <DemoBanner />
       {step === 'password' ? (
         <form className="card login-card" onSubmit={submitPassword}>
-          <Logo />
+          <Logo file="/brand/logo-sin-fondo.png" />
           <h1>SALUTIS · Panel administrativo</h1>
           <p className="muted small">Acceso exclusivo para personal autorizado de la Clínica.</p>
           <Field label="Usuario" htmlFor="u">
@@ -70,7 +70,7 @@ export default function Login({ onLogin }) {
         </form>
       ) : (
         <form className="card login-card" onSubmit={submitCode}>
-          <Logo />
+          <Logo file="/brand/logo-sin-fondo.png" />
           <h1>Verificación en dos pasos</h1>
           {step === 'code' ? (
             <Field label="Código de su aplicación autenticadora" htmlFor="c" hint="6 dígitos. Cambia cada 30 segundos.">

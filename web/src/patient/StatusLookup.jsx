@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { fmtClock, fmtDateTime, fmtPlainDate, LONG_DATE } from '../format.js';
-import { Alert, Field, StatusBadge } from '../ui.jsx';
+import { Alert, Field, StatusBadge, usePageTitle } from '../ui.jsx';
 import WhatsAppContact from './WhatsAppContact.jsx';
 
 // Qué significa cada estado para el paciente. Solo CONFIRMADA (y registrada) equivale a tener cita.
@@ -45,6 +45,7 @@ export function StatusTrack({ status }) {
 }
 
 export default function StatusLookup() {
+  usePageTitle('Consultar mi solicitud');
   const location = useLocation();
   const [code, setCode] = useState(location.state?.code || '');
   const [documentNumber, setDocumentNumber] = useState('');

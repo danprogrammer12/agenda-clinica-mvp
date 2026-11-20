@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Alert, Field } from '../ui.jsx';
+import { Alert, Field, usePageTitle } from '../ui.jsx';
 
 /**
  * Puerta de entrada a «Gestionar mi solicitud». Cambiar o cancelar exige el ENLACE PRIVADO de la solicitud (más el documento en la
@@ -23,6 +23,7 @@ export function extractToken(input) {
 }
 
 export default function ManageEntry() {
+  usePageTitle('Gestionar mi solicitud');
   const navigate = useNavigate();
   const [value, setValue] = useState('');
   const [error, setError] = useState('');

@@ -139,3 +139,18 @@
   .hm-hero-side { position: relative; z-index: 1; }
 }
 .hm-building-svg { display: block; width: 100%; height: auto; }
+
+/* Mapa de la sede: imagen propia (sin servicios de terceros al cargar) con el botón «Cómo llegar» encima */
+.hm-site.has-map .hm-corner-svg { display: none; }
+.hm-site > .hm-site-map { grid-column: 1 / -1; margin: 0; padding: 1.4rem 1.75rem 0; border-left: 0; }
+.hm-map-frame { position: relative; }
+.hm-map-frame img { display: block; width: 100%; height: 300px; object-fit: cover; border-radius: 14px; border: 1px solid var(--paper-line); background: #e8ecef; }
+.hm-map-cta { position: absolute; left: 1rem; bottom: 1rem; gap: .55rem; background: var(--hdr-green-btn); border-color: var(--hdr-green-btn); box-shadow: 0 6px 18px -8px rgba(1, 33, 108, .5); }
+.hm-map-cta:hover:not(:disabled) { background: #026602; border-color: #026602; }
+.hm-site-map figcaption { margin-top: .55rem; font-size: .8rem; color: var(--muted); }
+.hm-site-map figcaption a { color: var(--muted); }
+.hm-map-prov { color: #a64b00; }
+@media (max-width: 720px) {
+  .hm-site > .hm-site-map { padding: 1.1rem 1.25rem 0; }
+  .hm-map-frame img { height: 230px; }
+}

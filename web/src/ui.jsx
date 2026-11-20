@@ -4,6 +4,14 @@ import { STATUS } from './format.js';
 
 export const CLINIC_NAME = 'Clínica Salud Divina de la Costa S.A.S.';
 
+const TITLE_SUFFIX = 'SALUTIS · Clínica Salud Divina de la Costa';
+const TITLE_DEFAULT = 'SALUTIS · Citas · Clínica Salud Divina de la Costa';
+
+/** Título de la pestaña: «<Página> · SALUTIS · Clínica Salud Divina de la Costa». Sin argumento, el título general del portal. */
+export function usePageTitle(title) {
+  useEffect(() => { document.title = title ? `${title} · ${TITLE_SUFFIX}` : TITLE_DEFAULT; }, [title]);
+}
+
 /**
  * Logotipo institucional. Se muestra EXCLUSIVAMENTE el archivo oficial entregado por la Clínica,
  * sin redibujarlo ni alterarlo: debe copiarse en web/public/brand/ (ver web/public/brand/LEEME.md).

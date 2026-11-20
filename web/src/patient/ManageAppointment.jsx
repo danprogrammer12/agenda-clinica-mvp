@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { addDays, fmtClock, fmtPlainDate, isoDate, LONG_DATE } from '../format.js';
-import { Alert, Field, Spinner, StatusBadge } from '../ui.jsx';
+import { Alert, Field, Spinner, StatusBadge, usePageTitle } from '../ui.jsx';
 import { DATE_LABEL, EXPLAIN, StatusTrack } from './StatusLookup.jsx';
 import WhatsAppContact from './WhatsAppContact.jsx';
 
@@ -10,6 +10,7 @@ const DAYS_SHOWN = 21;
 
 /** Enlace privado /cita/<token>: el paciente ve, reprograma o cancela su cita. */
 export default function ManageAppointment() {
+  usePageTitle('Gestionar mi solicitud');
   const { token } = useParams();
   const [documentNumber, setDocumentNumber] = useState('');
   const [appt, setAppt] = useState(null);

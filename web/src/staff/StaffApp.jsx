@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
-import { DemoBanner, Spinner } from '../ui.jsx';
+import { DemoBanner, Spinner, usePageTitle } from '../ui.jsx';
 import Login from './Login.jsx';
 import Dashboard from './Dashboard.jsx';
 import Requests from './Requests.jsx';
@@ -48,6 +48,7 @@ const NAV = [
 
 export default function StaffApp() {
   const [user, setUser] = useState(undefined); // undefined = verificando, null = sin sesión
+  usePageTitle(user ? 'Panel administrativo' : 'Acceso del personal');
 
   useEffect(() => {
     api('/auth/me').then((r) => setUser(r.user)).catch(() => setUser(null));

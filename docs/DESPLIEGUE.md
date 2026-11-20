@@ -215,3 +215,17 @@ El símbolo de Salutis (calendario azul, cruz médica verde y acentos verde y na
 de ese SVG: `cd web && node scripts/generar-favicon.mjs` (usa el Chrome o Edge instalados) → `favicon-16/32/48.png`, `favicon.ico`,
 `apple-touch-icon.png`, `icon-192/512.png` e `icon-maskable-512.png`. Se declaran en `web/index.html` y `web/public/site.webmanifest`.
 Al cambiar el símbolo, regenerar y subir el número de `?v=` de esos enlaces: así los navegadores descartan el icono anterior guardado en caché.
+
+## Mapa de la sede (Sedes y contacto)
+
+La portada muestra, bajo los datos de la sede, un mapa con el marcador de Salutis y el botón «Cómo llegar». Es una **imagen propia**
+(`web/public/brand/mapa-sede-<id>.png`, mapa © colaboradores de OpenStreetMap): al visitar la página **no se carga ningún servicio de terceros**
+(coherente con el aviso de privacidad). Google Maps solo se abre en una pestaña nueva cuando la persona pulsa «Cómo llegar».
+
+- Los datos viven en `web/src/patient/sedeMapa.js` (clave = id de la sede en el catálogo).
+- **Seguridad:** el mapa NO se publica mientras `confirmada` sea `false` (solo se ve en `npm run dev`, con un aviso de «vista previa»). Un punto
+  equivocado manda a los pacientes al lugar equivocado.
+- **Para publicarlo:** en Google Maps abrir la sede, clic derecho sobre la entrada → copiar las coordenadas; poner `lat`/`lon` y
+  `confirmada: true` en `sedeMapa.js`; regenerar la imagen con `cd web && node scripts/generar-mapa-sede.mjs` (descarga una sola vez unas 18
+  teselas de OpenStreetMap, con pausa y User-Agent identificado) y revisar el resultado; luego publicar con `npm run release`.
+- Otra sede: agregar su id en `sedeMapa.js` y volver a ejecutar el generador.

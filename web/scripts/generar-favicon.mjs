@@ -8,6 +8,7 @@
 //   apple-touch-icon.png (180)                               iOS: el símbolo sobre blanco a sangre; iOS redondea las esquinas
 //   icon-192.png, icon-512.png                               manifest (propósito «any»)
 //   icon-maskable-512.png                                    manifest (propósito «maskable»: símbolo dentro de la zona segura del 60 %)
+/* global Buffer, process, console */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

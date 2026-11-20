@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
 import { addDays, DOC_TYPES, fmtClock, fmtDateTime, fmtPlainDate, isoDate, LONG_DATE, minutesLabel } from '../format.js';
-import { Alert, Field, Spinner, StatusBadge, usePublicConfig } from '../ui.jsx';
+import { Alert, Field, Spinner, StatusBadge, usePageTitle, usePublicConfig } from '../ui.jsx';
 import Captcha, { captchaActive } from '../Captcha.jsx';
 
 const STEPS = ['Sus datos', 'Verificación', 'Servicio', 'Sede y profesional', 'Fecha y horario', 'Confirmación'];
@@ -14,6 +14,7 @@ const emptyPatient = { documentType: 'CC', documentNumber: '', firstNames: '', l
 const FIELD_STEP = { documentType: 0, documentNumber: 0, firstNames: 0, lastNames: 0, phone: 0, email: 0, verificationToken: 1, specialtyId: 2, siteId: 3, professionalId: 3, date: 4, time: 4, reason: 5 };
 
 export default function Booking() {
+  usePageTitle('Solicitar cita');
   const config = usePublicConfig();
   const [step, setStep] = useState(0);
   const [patient, setPatient] = useState(emptyPatient);

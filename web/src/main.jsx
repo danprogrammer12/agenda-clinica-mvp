@@ -1,12 +1,13 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import PatientLayout from './patient/PatientLayout.jsx';
 import Home from './patient/Home.jsx';
 import Booking from './patient/Booking.jsx';
 import StatusLookup from './patient/StatusLookup.jsx';
 import ManageAppointment from './patient/ManageAppointment.jsx';
 import ManageEntry from './patient/ManageEntry.jsx';
+import NotFound from './patient/NotFound.jsx';
 import { Privacy, Terms } from './patient/Legal.jsx';
 import { Spinner } from './ui.jsx';
 import '@fontsource/manrope/600.css';
@@ -36,7 +37,7 @@ createRoot(document.getElementById('root')).render(
           <Route path="gestionar" element={<ManageEntry />} />
           <Route path="privacidad" element={<Privacy />} />
           <Route path="terminos" element={<Terms />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
         <Route
           path="admisiones/*"
