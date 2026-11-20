@@ -2,24 +2,27 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { minutesLabel, WEEKDAYS } from '../format.js';
-import { StatusBadge, usePublicConfig } from '../ui.jsx';
+import { usePublicConfig } from '../ui.jsx';
+import { ClinicIllustration, CornerWave, NavIcon, ToolsArt, ToothArt } from './HeaderArt.jsx';
+import './home.css';
 
 // Fotografía institucional de la portada. Mientras la clínica no entregue imágenes autorizadas queda en null y no se
 // muestra nada. Cuando existan: { src: '/brand/portada.jpg', alt: 'Descripción de lo que muestra la foto' }.
 const HERO_PHOTO = null;
 
+// Cada pregunta lleva su icono (el mismo trazo lineal del menú).
 const FAQ = [
-  ['¿Al enviar el formulario mi cita queda confirmada?',
+  ['help', '¿Al enviar el formulario mi cita queda confirmada?',
     'No. Usted envía una solicitud con su fecha y horario de preferencia. El personal de la Clínica la revisa y, si es posible atenderla, la confirma. Solo cuando el estado es «Confirmada» tiene una cita asignada.'],
-  ['¿Cómo sé si mi cita fue confirmada?',
+  ['calendarCheck', '¿Cómo sé si mi cita fue confirmada?',
     'Al enviar la solicitud recibe un código. Con ese código y su número de documento puede consultar el estado en cualquier momento desde «Consultar mi solicitud».'],
-  ['¿Puedo cambiar o cancelar mi solicitud?',
+  ['pencil', '¿Puedo cambiar o cancelar mi solicitud?',
     'Sí. Al enviar la solicitud recibe un enlace privado para verla, cambiar el horario o cancelarla. Si la cita ya estaba confirmada y usted cambia el horario, el personal debe confirmarla de nuevo.'],
-  ['¿Qué datos me piden y para qué?',
+  ['shield', '¿Qué datos me piden y para qué?',
     'Solo los necesarios para identificarlo y contactarlo: documento, nombres, apellidos, teléfono y correo. No se solicita información clínica. Puede leer el detalle en el aviso de privacidad.'],
-  ['¿Qué pasa si no encuentro horarios disponibles?',
+  ['clock', '¿Qué pasa si no encuentro horarios disponibles?',
     'Los horarios dependen de la agenda configurada por la Clínica. Pruebe con otro día, otro profesional u otra sede, o comuníquese con la sede por los datos de contacto publicados.'],
-  ['¿Necesito crear una cuenta?',
+  ['user', '¿Necesito crear una cuenta?',
     'No. El portal no usa cuentas de paciente: su solicitud se consulta con el código y su número de documento.'],
 ];
 
@@ -37,6 +40,16 @@ function hoursText(hours) {
   return groups.map((g) => `${WEEKDAYS[g.from - 1]}${g.to > g.from ? ` a ${WEEKDAYS[g.to - 1].toLowerCase()}` : ''} ${g.text}`);
 }
 
+function SectionTitle({ id, children, lead }) {
+  return (
+    <header className="hm-head">
+      <h2 id={id}>{children}</h2>
+      <span className="hm-rule" aria-hidden="true" />
+      {lead && <p className="hm-lead">{lead}</p>}
+    </header>
+  );
+}
+
 export default function Home() {
   const config = usePublicConfig();
   const [services, setServices] = useState(null);
@@ -48,74 +61,79 @@ export default function Home() {
   }, []);
 
   return (
-    <>
-      <section className="hero">
-        <div className="hero-inner">
-          <div>
-            <h1>Su cita de salud, clara de principio a fin</h1>
-            <p className="lead">
-              Salutis reúne en un solo lugar la solicitud de su cita y el seguimiento de su estado. Una persona del
-              equipo de la Clínica la revisa y se la confirma.
+    <div className="home">
+      <section className="hm-hero">
+        <div className="hm-hero-inner">
+          <div className="hm-hero-copy">
+            <h1>Su salud merece una atención cercana</h1>
+            <span className="hm-rule hm-rule-lg" aria-hidden="true" />
+            <p className="hm-lede">
+              Solicite su cita de forma fácil y siga su estado desde un solo lugar. Una persona del equipo de la Clínica la
+              revisa y se la confirma.
             </p>
-            <div className="row-actions">
-              <Link to="/agendar" className="btn btn-success btn-lg">Solicitar una cita</Link>
-              <Link to="/consultar" className="btn btn-outline btn-lg">Consultar mi solicitud</Link>
+            <div className="hm-actions">
+              <Link to="/agendar" className="btn btn-success btn-lg">
+                <NavIcon name="calendarDays" size={22} className="btn-icon" />Solicitar una cita<NavIcon name="arrow" size={20} className="btn-icon" />
+              </Link>
+              <Link to="/consultar" className="hm-link">Consultar mi solicitud</Link>
             </div>
-            <p className="hero-note">Portal de citas de la Clínica Salud Divina de la Costa.</p>
-            <ul className="hero-facts">
-              <li><strong>Sin crear cuenta</strong>Se identifica con su documento.</li>
-              <li><strong>Una persona confirma</strong>La solicitud no es una cita hasta entonces.</li>
-              <li><strong>Siga su estado</strong>Con el código que recibe al enviar.</li>
-            </ul>
+            <p className="hm-note">Sin crear cuenta: se identifica con su documento. Portal de citas de la Clínica Salud Divina de la Costa.</p>
           </div>
-          <div className="hero-side">
+
+          <div className="hm-building" aria-hidden="true"><ClinicIllustration /></div>
+
+          <div className="hm-hero-side">
             {HERO_PHOTO && (
-              <figure className="hero-photo"><img src={HERO_PHOTO.src} alt={HERO_PHOTO.alt} /></figure>
+              <figure className="hm-photo"><img src={HERO_PHOTO.src} alt={HERO_PHOTO.alt} /></figure>
             )}
-            <aside className="hero-aside" aria-label="Estados de una solicitud">
-              <h2>Su solicitud no es una cita hasta que la Clínica la confirma</h2>
-              <ul className="status-flow">
-                <li><StatusBadge status="PENDIENTE" /><span>Recibimos su solicitud y está en revisión.</span></li>
-                <li><StatusBadge status="CONFIRMADA" /><span>El personal aprobó la fecha y la hora: ya tiene cita.</span></li>
-                <li><StatusBadge status="REPROGRAMADA" /><span>Se propuso un nuevo horario y debe reconfirmarse.</span></li>
-                <li><StatusBadge status="RECHAZADA" /><span>No fue posible atender la solicitud.</span></li>
-              </ul>
+            <aside className="hm-steps-card" id="proceso" aria-labelledby="proceso-titulo">
+              <h2 id="proceso-titulo">¿Cómo funciona su cita?</h2>
+              <ol className="hm-steps">
+                <li>
+                  <span className="hm-step-icon tone-blue"><NavIcon name="calendarCheck" size={26} className="" /></span>
+                  <div><strong>Solicitud recibida</strong><p>Registramos su solicitud y le entregamos un código para seguirla.</p></div>
+                </li>
+                <li>
+                  <span className="hm-step-icon tone-orange"><NavIcon name="search" size={26} className="" /></span>
+                  <div><strong>En revisión</strong><p>El personal de la Clínica revisa la información y la agenda.</p></div>
+                </li>
+                <li>
+                  <span className="hm-step-icon tone-green"><NavIcon name="circleCheck" size={26} className="" /></span>
+                  <div><strong>Una persona confirma</strong><p>Solo cuando la Clínica confirma la fecha y la hora, usted tiene una cita.</p></div>
+                </li>
+              </ol>
+              <p className="hm-steps-note">Hasta entonces, su solicitud no es una cita.</p>
             </aside>
           </div>
         </div>
       </section>
 
-      <section className="section" id="proceso">
-        <div className="section-inner">
-          <h2>Cómo funciona</h2>
-          <p className="section-lead">Cuatro pasos, y en todo momento puede saber en qué va su solicitud.</p>
-          <ol className="steps">
-            <li><strong>Diligencie el formulario</strong><span>Sus datos de contacto, el servicio, la sede y el horario de preferencia.</span></li>
-            <li><strong>Reciba su comprobante</strong><span>Un código de solicitud con la fecha y hora de recepción.</span></li>
-            <li><strong>La Clínica la revisa</strong><span>El personal autorizado la aprueba, la reprograma o le pide información adicional.</span></li>
-            <li><strong>Consulte el estado</strong><span>Con su código y su documento, cuando quiera.</span></li>
-          </ol>
-        </div>
-      </section>
-
-      <section className="section section-alt" id="servicios">
-        <div className="section-inner">
-          <h2>Servicios disponibles</h2>
-          <p className="section-lead">Servicios habilitados actualmente para solicitud en línea.</p>
+      <section className="hm-section" id="servicios" aria-labelledby="servicios-titulo">
+        <div className="hm-inner">
+          <SectionTitle id="servicios-titulo" lead="Servicios habilitados actualmente para solicitud en línea.">Servicios</SectionTitle>
           {services === null ? null : services.length === 0 ? (
-            <p className="pending-note">
+            <p className="hm-pending">
               El catálogo de servicios se está configurando. Vuelva pronto o comuníquese con la Clínica.
             </p>
           ) : (
-            <ul className="service-list">
+            <ul className="hm-cards">
               {services.map((s) => (
-                <li key={s.id}>
-                  <strong>{s.name}</strong>
-                  {s.description && <p>{s.description}</p>}
-                  <p className="meta">
-                    Duración aproximada: {minutesLabel(s.slotMinutes)}
-                    {!s.bookable && ' · Agenda en configuración'}
-                  </p>
+                <li className="hm-card hm-service" key={s.id}>
+                  <span className="hm-service-icon"><ToothArt /></span>
+                  <div className="hm-service-body">
+                    <h3>{s.name}</h3>
+                    {s.description && <p>{s.description}</p>}
+                    <p className="hm-meta">
+                      Duración aproximada: {minutesLabel(s.slotMinutes)}
+                      {!s.bookable && ' · Agenda en configuración'}
+                    </p>
+                  </div>
+                  <span className="hm-service-tools"><ToolsArt /></span>
+                  {s.bookable && (
+                    <Link to="/agendar" className="btn btn-success hm-service-cta" aria-label={`Solicitar cita: ${s.name}`}>
+                      <NavIcon name="calendarDays" size={18} className="btn-icon" />Solicitar cita<NavIcon name="arrow" size={18} className="btn-icon" />
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>
@@ -123,60 +141,64 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="section" id="sedes">
-        <div className="section-inner">
-          <h2>Sedes y contacto</h2>
-          <p className="section-lead">Datos de las sedes habilitadas para la atención.</p>
+      <section className="hm-section" id="sedes" aria-labelledby="sedes-titulo">
+        <div className="hm-inner">
+          <SectionTitle id="sedes-titulo" lead="Datos de las sedes habilitadas para la atención.">Sedes y contacto</SectionTitle>
           {sites === null ? null : sites.length === 0 ? (
-            <p className="pending-note">La información de sedes y contacto se publicará aquí cuando esté configurada.</p>
+            <p className="hm-pending">La información de sedes y contacto se publicará aquí cuando esté configurada.</p>
           ) : (
-            <div className="site-list">
-              {sites.map((s) => (
-                <article className="site-item" key={s.id}>
-                  <h3>{s.name}</h3>
-                  <dl>
-                    {s.address && <><dt>Dirección</dt><dd>{s.address}{s.city ? `, ${s.city}` : ''}</dd></>}
-                    {s.phone && <><dt>Teléfono</dt><dd><a href={`tel:${s.phone}`}>{s.phone}</a></dd></>}
-                    {s.email && <><dt>Correo</dt><dd><a href={`mailto:${s.email}`}>{s.email}</a></dd></>}
+            <div className="hm-cards">
+              {sites.map((s) => {
+                const hasContact = s.address || s.phone || s.email;
+                return (
+                  <article className="hm-card hm-site" key={s.id}>
+                    <div className="hm-site-name">
+                      <span className="hm-site-icon"><NavIcon name="mapPlus" size={38} className="" /></span>
+                      <h3>{s.name}</h3>
+                    </div>
+                    <ul className="hm-contact">
+                      {s.address && <li><NavIcon name="pin" size={20} className="" /><span>{s.address}{s.city ? `, ${s.city}` : ''}</span></li>}
+                      {s.phone && <li><NavIcon name="phone" size={20} className="" /><a href={`tel:${s.phone}`}>{s.phone}</a></li>}
+                      {s.email && <li><NavIcon name="mail" size={20} className="" /><a href={`mailto:${s.email}`}>{s.email}</a></li>}
+                      {!hasContact && <li className="hm-contact-empty">Los datos de contacto de esta sede se publicarán aquí cuando estén configurados.</li>}
+                    </ul>
                     {s.hours.length > 0 && (
-                      <><dt>Horario</dt><dd>{hoursText(s.hours).map((line) => <div key={line}>{line}</div>)}</dd></>
+                      <div className="hm-hours">
+                        <NavIcon name="calendar" size={26} className="" />
+                        <div>
+                          <strong>Horario de atención</strong>
+                          {hoursText(s.hours).map((line) => <span key={line}>{line}</span>)}
+                        </div>
+                      </div>
                     )}
-                  </dl>
-                </article>
-              ))}
+                    <CornerWave />
+                  </article>
+                );
+              })}
             </div>
           )}
         </div>
       </section>
 
-      <section className="section section-alt" id="preguntas">
-        <div className="section-inner faq">
-          <div className="faq-head">
-            <h2>Preguntas frecuentes</h2>
-            <p className="section-lead">
-              {config?.patientChangeMinHours
-                ? `Los cambios y cancelaciones en línea se permiten hasta ${config.patientChangeMinHours} horas antes de la cita.`
-                : 'Lo esencial sobre el proceso de solicitud.'}
-            </p>
-            <p className="faq-more">¿Otra duda? <Link to="/#sedes">Vea los datos de contacto de la sede</Link>.</p>
-          </div>
-          <div className="faq-list">
-            {FAQ.map(([q, a], i) => (
+      <section className="hm-section" id="preguntas" aria-labelledby="preguntas-titulo">
+        <div className="hm-inner">
+          <SectionTitle
+            id="preguntas-titulo"
+            lead={config?.patientChangeMinHours
+              ? `Los cambios y cancelaciones en línea se permiten hasta ${config.patientChangeMinHours} horas antes de la cita.`
+              : 'Lo esencial sobre el proceso de solicitud.'}
+          >Preguntas frecuentes</SectionTitle>
+          <div className="hm-faq">
+            {FAQ.map(([icon, q, a], i) => (
               <details key={q} open={i === 0 ? true : undefined}>
-                <summary>{q}</summary>
+                <summary><NavIcon name={icon} size={22} className="" /><span>{q}</span></summary>
                 <p>{a}</p>
               </details>
             ))}
           </div>
+          <p className="hm-faq-more">¿Otra duda? <Link to="/#sedes">Vea los datos de contacto de la sede</Link>.</p>
         </div>
       </section>
-
-      <section className="section cta-band">
-        <div className="section-inner">
-          <h2>¿Listo para solicitar su cita?</h2>
-          <Link to="/agendar" className="btn btn-success btn-lg">Solicitar una cita</Link>
-        </div>
-      </section>
-    </>
+    </div>
   );
 }

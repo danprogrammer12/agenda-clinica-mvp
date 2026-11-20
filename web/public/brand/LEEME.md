@@ -12,3 +12,8 @@ el logotipo no se redibuja ni se sustituye por otro gráfico.
 
 Sobre fondo azul oscuro (pie de página) puede necesitarse la versión en blanco del logotipo:
 si la Clínica la tiene, indíquelo para agregarla como `logo-claro.svg`.
+
+## `logo-sin-fondo.png`
+Copia del `logo.png` oficial con el fondo casi blanco convertido en transparencia (el encabezado la usa para mostrar solo el
+logotipo, sin recuadro). No es un redibujo: se generó del mismo archivo (alfa = 1 − mín(R,G,B)/255 y color recuperado quitando el
+blanco), a 700 px de ancho. Si se reemplaza `logo.png` por una versión nueva, hay que regenerarla. El original no se modifica.

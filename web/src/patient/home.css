@@ -1,0 +1,141 @@
+/* Portada del portal público (Home.jsx). Todo vive bajo .home para no tocar el resto de las páginas.
+   Colores: los del logotipo oficial (--hdr-*, definidos en .patient-shell). */
+.home { --card-shadow: 0 1px 2px rgba(1, 33, 108, .05), 0 12px 28px -16px rgba(1, 33, 108, .28); color: var(--text); }
+.home h1, .home h2, .home h3 { font-family: var(--font-display); color: var(--hdr-blue); }
+
+/* Regla corta naranja bajo los títulos */
+.hm-rule { display: block; width: 3rem; height: 4px; border-radius: 4px; background: var(--hdr-orange); }
+.hm-rule-lg { width: 4rem; margin: 1.4rem 0 1.6rem; }
+
+/* ---------- Portada ---------- */
+.hm-hero-inner { max-width: 1260px; margin: 0 auto; padding: 2.25rem 2rem 3rem; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 3.5rem; align-items: center; }
+.hm-hero h1 { margin: 0; font-size: clamp(2.5rem, 4.8vw, 3.9rem); font-weight: 800; line-height: 1.04; letter-spacing: -.035em; text-wrap: balance; }
+.hm-lede { margin: 0 0 2rem; max-width: 33rem; font-size: 1.2rem; line-height: 1.6; }
+.hm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1.1rem 1.75rem; }
+.hm-actions .btn { background: var(--hdr-green-btn); border-color: var(--hdr-green-btn); gap: .7rem; }
+.hm-actions .btn:hover:not(:disabled) { background: #026602; border-color: #026602; }
+.hm-link { color: var(--hdr-blue); font-weight: 700; text-underline-offset: .3em; text-decoration-thickness: 2px; }
+.hm-note { margin: 1.5rem 0 0; max-width: 33rem; font-size: .95rem; color: var(--muted); }
+.btn-icon { flex: none; }
+.hm-photo { margin: 0 0 1.25rem; }
+.hm-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-lg); }
+
+.hm-steps-card { background: #fff; border: 1px solid var(--paper-line); border-radius: 18px; padding: 1.9rem 2rem 1.6rem; box-shadow: var(--card-shadow); }
+.hm-steps-card h2 { margin: 0 0 1.4rem; font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; }
+.hm-steps { list-style: none; margin: 0; padding: 0; }
+.hm-steps li { position: relative; display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); gap: 0 1.1rem; padding-bottom: 1.35rem; }
+.hm-steps li:last-child { padding-bottom: 0; }
+.hm-steps li:not(:last-child)::after { content: ""; position: absolute; left: 1.7rem; top: 3.7rem; bottom: .25rem; border-left: 2px dotted var(--paper-line-strong); }
+.hm-step-icon { display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border-radius: 14px; }
+.hm-step-icon.tone-blue { background: #e7eefb; color: var(--hdr-blue); }
+.hm-step-icon.tone-orange { background: #fff1e1; color: #c45a00; }
+.hm-step-icon.tone-green { background: #e6f5e8; color: var(--hdr-green-btn); }
+.hm-steps strong { display: block; font-family: var(--font-display); font-size: 1.1rem; color: var(--hdr-blue); margin-bottom: .15rem; }
+.hm-steps p { margin: 0; color: var(--muted); line-height: 1.5; }
+.hm-steps-note { margin: 1.5rem 0 0; padding-top: 1.1rem; border-top: 1px solid var(--paper-line); font-weight: 700; color: var(--hdr-blue); }
+
+/* ---------- Secciones ---------- */
+.hm-section { padding: 2.75rem 2rem; }
+.hm-inner { max-width: 1260px; margin: 0 auto; }
+.hm-head { margin-bottom: 1.75rem; }
+.hm-head h2 { margin: 0 0 .6rem; font-size: clamp(1.9rem, 3vw, 2.4rem); font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+.hm-lead { margin: .9rem 0 0; max-width: 42rem; color: var(--muted); font-size: 1.08rem; }
+.hm-pending { margin: 0; padding: 1.25rem 0; max-width: 40rem; color: var(--muted); border-top: 1px solid var(--paper-line-strong); border-bottom: 1px solid var(--paper-line-strong); }
+.hm-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.1rem; }
+.hm-card { background: #fff; border: 1px solid var(--paper-line); border-radius: 18px; box-shadow: var(--card-shadow); }
+
+/* Servicio: dibujo · datos · herramientas · acción */
+.hm-service { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1.5rem; padding: 1.25rem 1.75rem 1.25rem 1.25rem; overflow: hidden; }
+.hm-service-icon { position: relative; display: block; width: 8.2rem; }
+.hm-service-icon::after { content: ""; position: absolute; right: -.9rem; top: 8%; bottom: 8%; border-right: 1px solid var(--paper-line-strong); }
+.hm-tooth-svg { display: block; width: 100%; height: auto; }
+.hm-service-body { padding-left: .5rem; }
+.hm-service h3 { margin: 0 0 .3rem; font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; }
+.hm-service-body p { margin: 0; color: var(--muted); }
+.hm-service-body .hm-meta { margin-top: .5rem; font-size: .92rem; font-weight: 700; color: var(--hdr-green-btn); }
+.hm-service-tools { display: none; }
+.hm-service-tools { margin-right: .75rem; }
+.hm-tools-svg { display: block; width: 100%; height: auto; }
+.hm-service-cta { background: var(--hdr-green-btn); border-color: var(--hdr-green-btn); gap: .6rem; white-space: nowrap; }
+.hm-service-cta:hover:not(:disabled) { background: #026602; border-color: #026602; }
+@media (min-width: 1100px) {
+  .hm-service { grid-template-columns: auto minmax(0, 1fr) 13rem auto; }
+  .hm-service-tools { display: block; }
+}
+
+/* Sede: nombre · contacto · horario */
+.hm-site { position: relative; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; padding: 1.5rem 0; }
+.hm-site > * { padding: 0 1.75rem; }
+.hm-site > * + * { border-left: 1px solid var(--paper-line-strong); }
+.hm-site-name { display: flex; align-items: center; gap: 1rem; }
+.hm-site-icon { display: grid; place-items: center; flex: none; width: 4.2rem; height: 4.2rem; border-radius: 50%; background: #e6f5e8; color: var(--hdr-green-btn); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--hdr-orange); }
+.hm-site h3 { margin: 0; font-size: 1.45rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+.hm-contact { list-style: none; margin: 0; padding: 0 1.75rem; display: grid; gap: .7rem; }
+.hm-contact li { display: flex; align-items: flex-start; gap: .7rem; overflow-wrap: anywhere; }
+.hm-contact svg { flex: none; margin-top: .15rem; color: var(--hdr-blue); }
+.hm-contact a { color: var(--hdr-blue); font-weight: 600; }
+.hm-contact-empty { color: var(--muted); font-size: .95rem; }
+.hm-hours { display: flex; align-items: flex-start; gap: .9rem; }
+.hm-hours > svg { flex: none; margin-top: .1rem; color: var(--hdr-blue); }
+.hm-hours strong { display: block; font-family: var(--font-display); color: var(--hdr-blue); margin-bottom: .25rem; }
+.hm-hours span { display: block; line-height: 1.55; }
+
+.hm-corner-svg { position: absolute; right: 0; bottom: 0; width: 12rem; height: auto; pointer-events: none; }
+.hm-site > :not(.hm-corner-svg) { position: relative; }
+.hm-site > .hm-corner-svg { padding: 0; border: 0; box-sizing: border-box; }
+
+/* Preguntas: filas con icono */
+.hm-faq { display: grid; gap: .7rem; }
+.hm-faq details { background: #fff; border: 1px solid var(--paper-line); border-radius: 14px; box-shadow: 0 1px 2px rgba(1, 33, 108, .04); }
+.hm-faq summary { display: flex; align-items: center; gap: 1rem; padding: 1.05rem 1.4rem; cursor: pointer; list-style: none; font-family: var(--font-display); font-weight: 700; font-size: 1.08rem; line-height: 1.35; color: var(--hdr-blue); border-radius: 14px; }
+.hm-faq summary::-webkit-details-marker { display: none; }
+.hm-faq summary svg { flex: none; color: var(--hdr-blue); }
+.hm-faq summary::after { content: ""; flex: none; width: .55rem; height: .55rem; margin: 0 .35rem 0 auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); transition: transform .2s cubic-bezier(.22, 1, .36, 1); }
+.hm-faq details[open] summary::after { transform: rotate(225deg) translate(-2px, -2px); }
+.hm-faq summary:hover { color: #0a3a9a; }
+.hm-faq details p { margin: 0; padding: 0 1.4rem 1.25rem 4.1rem; max-width: 52rem; color: var(--text); }
+.hm-faq-more { margin: 1.4rem 0 0; color: var(--muted); }
+.hm-faq-more a { color: var(--hdr-blue); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) { .hm-faq summary::after { transition: none; } }
+
+@media (max-width: 1000px) {
+  .hm-hero-inner { grid-template-columns: 1fr; gap: 2.5rem; padding: 2.5rem 1.5rem 2.25rem; }
+  .hm-section { padding-inline: 1.5rem; }
+  .hm-site { grid-template-columns: 1fr 1fr; row-gap: 1.25rem; }
+  .hm-site-name { grid-column: 1 / -1; }
+  .hm-site > .hm-contact { border-left: 0; }
+  .hm-contact { padding-left: 1.75rem; }
+}
+@media (max-width: 720px) {
+  .hm-hero-inner { padding: 1.75rem 1rem 1.5rem; gap: 2rem; }
+  .hm-hero h1 { font-size: 2.35rem; }
+  .hm-lede { font-size: 1.1rem; margin-bottom: 1.5rem; }
+  .hm-actions { flex-direction: column; align-items: stretch; gap: 1rem; }
+  .hm-actions .btn { justify-content: center; }
+  .hm-link { text-align: center; padding: .4rem; }
+  .hm-steps-card { padding: 1.4rem 1.25rem 1.25rem; }
+  .hm-section { padding: 2rem 1rem; }
+  .hm-service { grid-template-columns: auto minmax(0, 1fr); gap: 1rem 1.1rem; padding: 1.25rem; }
+  .hm-service-icon { width: 6rem; }
+  .hm-service-icon::after { display: none; }
+  .hm-service-body { padding-left: 0; }
+  .hm-service h3 { font-size: 1.3rem; }
+  .hm-service-cta { grid-column: 1 / -1; justify-content: center; }
+  .hm-site { grid-template-columns: 1fr; padding: 1.25rem 0; }
+  .hm-site > * { padding: 0 1.25rem; }
+  .hm-site > * + * { border-left: 0; border-top: 1px solid var(--paper-line); padding-top: 1.1rem; }
+  .hm-contact { padding-left: 1.25rem; padding-right: 1.25rem; }
+  .hm-faq summary { padding: .95rem 1rem; gap: .8rem; font-size: 1rem; }
+  .hm-faq details p { padding: 0 1rem 1.1rem; }
+}
+
+/* Edificio ilustrado: solo en pantallas anchas, entre el texto y la tarjeta (como en la propuesta aprobada) */
+.hm-building { display: none; }
+@media (min-width: 1240px) {
+  .hm-hero-inner { grid-template-columns: minmax(0, 1.02fr) minmax(0, .86fr) minmax(0, .92fr); gap: 1rem; }
+  .hm-hero h1 { font-size: clamp(2.5rem, 3.7vw, 3.4rem); }
+  .hm-building { display: block; align-self: end; margin: 0 -1.25rem -.4rem -1rem; position: relative; z-index: 0; pointer-events: none; }
+  .hm-hero-side { position: relative; z-index: 1; }
+}
+.hm-building-svg { display: block; width: 100%; height: auto; }

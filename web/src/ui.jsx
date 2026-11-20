@@ -11,9 +11,11 @@ export const CLINIC_NAME = 'Clínica Salud Divina de la Costa S.A.S.';
  */
 const LOGO_FILES = ['/brand/logo.svg', '/brand/logo.png'];
 
-export function Logo({ height = 44, light = false, subtitle }) {
+export function Logo({ height = 44, light = false, subtitle, file }) {
   const [index, setIndex] = useState(0);
-  const src = LOGO_FILES[index];
+  // `file`: variante del mismo logotipo (p. ej. con fondo transparente); si falla, se usa el oficial.
+  const files = file ? [file, ...LOGO_FILES] : LOGO_FILES;
+  const src = files[index];
   return (
     <span className={`logo ${light ? 'logo-light' : ''}`}>
       {src && (
