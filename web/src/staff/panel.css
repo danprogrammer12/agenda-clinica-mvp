@@ -3,7 +3,17 @@
    Se carga con el panel (StaffApp) y usa selectores con prefijo (.staff-shell / .dashboard) para imponerse sobre styles.css sin tocarlo.
    Paleta: azul #04236B / #061B49 dominante; verde #0A8F1C y naranja #FE7902 solo como acentos. Tipografías: Manrope (títulos) y Atkinson (texto). */
 
-.staff-shell {
+/* Cifras: la fuente de texto trae el cero tachado de fábrica (no se puede desactivar). En el panel los dígitos 0-9 se dibujan con Manrope, ya instalada;
+   las letras siguen en Atkinson. Los códigos en tipografía monoespaciada (SOL-…) conservan su cero tachado, que los distingue de la «O». */
+@font-face { font-family: 'Cifras Salutis'; font-style: normal; font-weight: 400; font-display: swap; src: url('../../node_modules/@fontsource/manrope/files/manrope-latin-400-normal.woff2') format('woff2'); unicode-range: U+0030-0039; }
+@font-face { font-family: 'Cifras Salutis'; font-style: normal; font-weight: 500; font-display: swap; src: url('../../node_modules/@fontsource/manrope/files/manrope-latin-500-normal.woff2') format('woff2'); unicode-range: U+0030-0039; }
+@font-face { font-family: 'Cifras Salutis'; font-style: normal; font-weight: 600; font-display: swap; src: url('../../node_modules/@fontsource/manrope/files/manrope-latin-600-normal.woff2') format('woff2'); unicode-range: U+0030-0039; }
+@font-face { font-family: 'Cifras Salutis'; font-style: normal; font-weight: 700; font-display: swap; src: url('../../node_modules/@fontsource/manrope/files/manrope-latin-700-normal.woff2') format('woff2'); unicode-range: U+0030-0039; }
+@font-face { font-family: 'Cifras Salutis'; font-style: normal; font-weight: 800; font-display: swap; src: url('../../node_modules/@fontsource/manrope/files/manrope-latin-800-normal.woff2') format('woff2'); unicode-range: U+0030-0039; }
+
+div.staff-shell {
+  --font-sans: 'Cifras Salutis', 'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--font-sans);
   --pn-navy: #04236b; --pn-navy-2: #061b49; --pn-green: #0a8f1c; --pn-green-2: #0b7a26; --pn-orange: #fe7902;
   --pn-line: #e3e8f1; --pn-card-shadow: 0 1px 2px rgba(4, 35, 107, .05), 0 10px 26px -18px rgba(4, 35, 107, .28);
 }
@@ -164,3 +174,30 @@
 @media (prefers-reduced-motion: reduce) {
   .dashboard .stat, .staff-shell .sidebar nav a .nav-ico, .dashboard .panel-head a .nav-ico { transition: none; }
 }
+
+/* ---------- Números y tablas del panel ---------- */
+
+/* Celda de acciones de las tablas: una sola fila, alineada a la derecha. Antes la celda se volvía flex y rompía el borde inferior de la fila. */
+@media (min-width: 641px) {
+  .staff-shell .table td.row-actions { display: table-cell; width: 1%; white-space: nowrap; text-align: right; }
+  .staff-shell .table td.row-actions .btn { display: inline-block; margin-left: .45rem; }
+  .staff-shell .table td.row-actions .btn:first-child { margin-left: 0; }
+}
+
+/* ---------- Composición: sin tope de ancho y menos rígida ---------- */
+.staff-shell .staff-main {
+  max-width: none;
+  background:
+    radial-gradient(70rem 32rem at 100% -4rem, rgba(31, 95, 196, .09), transparent 62%),
+    radial-gradient(54rem 30rem at 0% 100%, rgba(10, 143, 28, .06), transparent 64%),
+    radial-gradient(36rem 20rem at 78% 112%, rgba(254, 121, 2, .06), transparent 66%),
+    #fbfaf7;
+}
+.dashboard .dash-hero { border-radius: 24px; }
+.dashboard .panel { border-radius: 22px; }
+.dashboard .stat { border-radius: 18px; }
+.dashboard .panel-ico, .dashboard .stat .stat-ico { border-radius: 14px; }
+.dashboard .item-list li, .dashboard .item-time { border-radius: 12px; }
+.dashboard .dash-grid { gap: 1.15rem; }
+.dashboard .dash-grid { grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); }
+@media (max-width: 1100px) { .dashboard .dash-grid { grid-template-columns: minmax(0, 1fr); } }
