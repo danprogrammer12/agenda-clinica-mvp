@@ -154,7 +154,7 @@ export async function setSiteHours(req, id, hours) {
     if (overlapsAny(block.startMin, block.endMin, day)) throw conflict('Los horarios de un mismo día no pueden solaparse');
     byDay.set(h.weekday, [...day, block]);
   }
-  await withTransaction(async (db) => {
+  const schedulesOutside = await withTransaction(async (db) => {
     await assertSite(db, req, id);
     const { rows } = await db.query('SELECT id FROM sites WHERE id = $1 FOR UPDATE', [id]);
     if (!rows[0]) throw notFound('Sede no encontrada');
@@ -162,9 +162,18 @@ export async function setSiteHours(req, id, hours) {
     for (const h of hours) {
       await db.query('INSERT INTO site_hours (site_id, weekday, open_time, close_time) VALUES ($1,$2,$3,$4)', [id, h.weekday, h.open, h.close]);
     }
-    await audit(req, { action: 'CONFIGURAR_HORARIO_SEDE', module: 'availability', entity: 'site', entityId: id, detail: { bloques: hours.length } }, db);
+    // Los horarios de profesionales no se borran ni se cambian: se informa cuántos quedan (total o parcialmente) por fuera.
+    const { rows: [outside] } = await db.query(
+      `SELECT count(*)::int AS n FROM schedules s
+        WHERE s.site_id = $1 AND EXISTS (SELECT 1 FROM site_hours h WHERE h.site_id = $1)
+          AND NOT EXISTS (SELECT 1 FROM site_hours h WHERE h.site_id = $1 AND h.weekday = s.weekday
+                             AND h.open_time <= s.start_time AND h.close_time >= s.end_time)`,
+      [id],
+    );
+    await audit(req, { action: 'CONFIGURAR_HORARIO_SEDE', module: 'availability', entity: 'site', entityId: id, detail: { bloques: hours.length, horariosPorFuera: outside.n } }, db);
+    return outside.n;
   });
-  return { ok: true };
+  return { ok: true, schedulesOutside };
 }
 
 // ---------------------------------------------------------------- profesionales

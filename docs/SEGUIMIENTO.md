@@ -503,3 +503,5 @@ Revisión por lectura del código (no es auditoría completa). Cada fallo tiene 
 
 Además: cambio de la propia contraseña (`POST /api/auth/password`, «Mi cuenta») y datos de prueba de interfaz sin estados al azar.
 No requiere migraciones. **Pendiente de publicar** y de confirmar en el hosting `TRUST_PROXY`, del que dependen los límites por IP.
+
+En la misma revisión: la disponibilidad no tenía en cuenta el horario de atención de la sede (solo se validaba al crear la agenda). Ahora se recortan los turnos a ese horario, salvo las aperturas extraordinarias, y al guardarlo se avisa cuántos horarios quedan por fuera.

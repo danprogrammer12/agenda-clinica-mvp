@@ -2,6 +2,8 @@
 
 Nada de lo que sigue fue inventado: donde falta una definición institucional, el sistema deja el
 comportamiento **configurable** o **vacío**, y aquí se registra qué falta y quién debe decidirlo.
+La columna «Cómo quedó mientras tanto» describe una instalación nueva; el entorno de pruebas publicado
+puede tener un catálogo cargado desde el panel.
 
 ## 1. Definiciones institucionales pendientes
 
@@ -12,7 +14,7 @@ comportamiento **configurable** o **vacío**, y aquí se registra qué falta y q
 | 3 | **Profesionales** y servicios/sedes que atiende cada uno | Sin profesionales | Panel → Profesionales |
 | 4 | **Reglas de disponibilidad**: horarios semanales, festivos, días no laborables | Sin reglas ⇒ el portal no ofrece horarios. Los festivos **no** se precargan: se registran uno a uno | Panel → Profesionales (horario) y Disponibilidad |
 | 5 | **¿El horario solicitado se reserva o es solo preferencia?** | **Definido (2026-11-17):** es una **preferencia**. Solo la cita confirmada ocupa el turno; al confirmar se valida la disponibilidad y, si está ocupado, el personal reprograma o rechaza. Ver `DECISIONES.md` D5 | — |
-| 6 | **Proceso de aprobación**: ¿quién aprueba?, ¿hay doble revisión?, ¿tiempos de respuesta? | Cualquier usuario con permiso `appointments:manage` confirma en un paso. «Tomar para revisión» es opcional | Matriz de permisos (Usuarios y permisos) |
+| 6 | **Proceso de aprobación**: ¿quién aprueba?, ¿hay doble revisión?, ¿tiempos de respuesta? | Cualquier usuario con permiso `appointments:confirm` confirma en un paso. «Tomar para revisión» es opcional | Matriz de permisos (Usuarios y permisos) |
 | 7 | **Tiempo máximo sin gestionar** una solicitud | 24 h (el asistente la señala). Variable `STALE_REQUEST_HOURS` | `server/.env` |
 | 8 | **Reglas de reprogramación y cancelación** por el paciente | Permitidas hasta 2 h antes (`PATIENT_CHANGE_MIN_HOURS`). Si la cita estaba confirmada y el paciente la mueve, vuelve a requerir confirmación | `server/.env` |
 | 9 | **Máximo de solicitudes activas por paciente** desde el portal | 3 (`MAX_ACTIVE_REQUESTS_PER_PATIENT`). Además se rechaza una segunda solicitud del mismo servicio para el mismo día | `server/.env` |
@@ -27,15 +29,15 @@ comportamiento **configurable** o **vacío**, y aquí se registra qué falta y q
 | Pendiente | Estado |
 |---|---|
 | **Logotipo oficial** | ✅ Recibido: `web/public/brand/logo.png` (confirmado por el usuario el 2026-11-17) |
-| **Paleta** | Azul oscuro / verde / naranja definidos antes de tener el logo. Pendiente calibrar las variables de `web/src/styles.css` contra `logo.png` |
-| **Versión del logo para fondo oscuro** | Necesaria para el pie de página si el logo no contrasta sobre azul |
-| **Tipografía institucional** | Se usa la tipografía del sistema (Segoe UI). Si existe una tipografía de marca, alojarla en el propio portal |
+| **Paleta** | ✅ Calibrada contra `logo.png` (2026-11-18) |
+| **Versión del logo para fondo oscuro** | Pendiente de la versión oficial en blanco |
+| **Tipografía institucional** | El portal usa tipografías incluidas en el proyecto (paquetes `@fontsource`). Si existe una tipografía de marca, falta recibirla |
 
 ## 3. Legal y privacidad (requieren al área jurídica)
 
 1. **Aviso de privacidad y términos**: publicados como **borrador visible**, con los datos del responsable marcados como pendientes (NIT, domicilio, canal para ejercer derechos).
 2. **Textos de autorización** del formulario: redacción provisional. Cada aceptación guarda la versión del texto (`CONSENT_VERSION`); al aprobar el texto definitivo se debe cambiar la versión.
-3. **Política de retención y eliminación**: no definida. No hay proceso automático de depuración.
+3. **Política de retención y eliminación**: no definida. Solo existe la depuración de conversaciones de WhatsApp, desactivada; no hay nada para datos de pacientes ni solicitudes.
 4. **Transferencia internacional de datos**: si la base queda en Supabase u otra nube fuera de Colombia, evaluar contrato de transmisión y región.
 5. **Registro Nacional de Bases de Datos (SIC)**, si aplica.
 6. **Menores de edad y representación**: el formulario acepta TI y RC, pero no hay flujo para identificar al acudiente.
@@ -45,11 +47,11 @@ comportamiento **configurable** o **vacío**, y aquí se registra qué falta y q
 
 | Integración | Estado | Qué falta |
 |---|---|---|
-| **WhatsApp** | Preparada: cada evento queda en `notification_outbox` en estado `SIN_CANAL`. No se envía ni se simula ningún mensaje | Cuenta de WhatsApp Business Platform o BSP, número, plantillas aprobadas por Meta, política de notificaciones y recordatorios, presupuesto |
+| **WhatsApp** | Envío, plantillas, bandeja de conversaciones y webhooks escritos y probados contra un servidor simulado. Sin proveedor: los mensajes quedan `SIN_CANAL` y no se envía ni se simula nada. El botón público «Contactar por WhatsApp» solo abre un enlace | Cuenta de WhatsApp Business Platform, número, plantillas aprobadas por Meta, política de notificaciones y recordatorios, presupuesto |
 | **SaludSystem12** | Registro **manual asistido**: el personal digita la cita en SaludSystem12 y deja constancia aquí | Con INFOTEC: mecanismo oficial (API, servicios web, archivo, HL7/FHIR), ambiente de pruebas, homologación de códigos |
 | **Infotec** | Sin integración | Mismas definiciones que la fila anterior |
 | **Código de verificación (OTP)** | Lógica completa y probada con un canal de pruebas en memoria. Adaptadores para WhatsApp (Cloud API de Meta, plantilla de autenticación) y SMS (Twilio) escritos pero **no probados** contra los proveedores | Cuenta y número de WhatsApp Business o cuenta de Twilio con remitente para Colombia; plantilla de autenticación aprobada por Meta; credenciales en `server/.env`; prueba controlada con un teléfono del equipo; después `PORTAL_VERIFICATION=required` |
-| **Correo electrónico / SMS** | Sin integración (fuera del código OTP) | Proveedor y política |
+| **Correo electrónico / SMS** | Adaptadores de Resend y Twilio escritos y probados contra servidores simulados; sin proveedor configurado | Cuentas, dominio verificado, remitente para Colombia y política de envío |
 | **Retención de conversaciones** | Implementada y **desactivada** (`CONVERSATION_RETENTION_DAYS=0`); procedimiento `npm run db:purge-conversations` con credenciales del propietario | Que la Clínica defina el plazo de conservación de las conversaciones y de la memoria del agente, y quién programa el procedimiento (cron del servidor) |
 | **Agente de WhatsApp (OpenAI)** | Implementado y **apagado** (`AGENT_ENABLED=false`); probado contra un OpenAI simulado | Cuenta de OpenAI con límite de gasto, `OPENAI_API_KEY` y `OPENAI_MODEL` (sin valor por defecto), **aprobación jurídica** (los mensajes del paciente viajan a OpenAI: transferencia internacional de datos y retención del proveedor), texto de autorización aprobado, piloto con teléfonos del equipo (`AGENT_PILOT_PHONES`) y un banco de evaluación con el modelo real |
 
@@ -74,7 +76,7 @@ Todo el código de WhatsApp, SMS y correo existe y está probado contra servidor
 3. **Abuso del portal**: límites por IP persistidos en la BD (cortos y diarios), por documento y por teléfono, campo trampa, detección de duplicados y **CAPTCHA con validación en el servidor** (Cloudflare Turnstile). Falta crear las claves de Turnstile y activarlo (`CAPTCHA_MODE=required`).
 4. **Doble factor y bloqueo de cuenta**: implementados. El bloqueo es por usuario e IP; la cuenta entera solo se bloquea con muchos fallos desde varias IP (riesgo residual: un ataque distribuido aún puede bloquearla). Cada persona puede cambiar su contraseña; no hay recuperación por correo. En producción `MFA_ENFORCE=all` es el valor por defecto. Falta definir con la Clínica el procedimiento para reiniciar el doble factor de alguien que pierde el teléfono (hoy lo hace un administrador desde el panel, con auditoría).
 5. **El paciente no puede cambiar de sede** desde su enlace privado (sí de fecha, hora y profesional).
-6. **Cambiar el horario de una sede** no revisa los horarios de profesionales ya registrados fuera del nuevo horario.
+6. **Cambiar el horario de una sede** recorta los turnos ofrecidos y avisa cuántos horarios de profesionales quedan por fuera, pero no los modifica ni revisa las citas ya confirmadas.
 7. **Vista móvil**: probada con 3 pruebas de navegador en emulación Pixel 7 (portal, panel y bandeja sin desbordes, 18-nov-2026); falta revisarla en un dispositivo real.
 8. **Sin pruebas de accesibilidad formal ni de carga.** Las pruebas de interfaz (Playwright) cubren los flujos principales.
 9. **Sin reportes exportables** ni exportación de auditoría.

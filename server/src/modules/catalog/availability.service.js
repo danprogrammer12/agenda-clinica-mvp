@@ -13,12 +13,24 @@ export function assertBookableDate(date) {
   }
 }
 
+/** Recorta cada ventana semanal a los bloques de atención de su sede en ese día. */
+function clipToSiteHours(windows, hours, weekday) {
+  return windows.flatMap((w) => {
+    const ofSite = hours.filter((h) => h.site_id === w.siteId);
+    if (!ofSite.length) return [w];
+    return ofSite.filter((h) => h.weekday === weekday)
+      .map((h) => ({ ...w, startMin: Math.max(w.startMin, timeToMinutes(h.open_time)), endMin: Math.min(w.endMin, timeToMinutes(h.close_time)) }))
+      .filter((c) => c.startMin < c.endMin);
+  });
+}
+
 /**
  * Turnos libres de un servicio en una fecha, opcionalmente filtrados por sede y profesional.
  *
  * Reglas (todas administrables desde el panel; ninguna está escrita en el código):
  *  - Solo servicios, profesionales y sedes activos, y profesionales asociados al servicio.
- *  - Ventanas = horario semanal del profesional en la sede + aperturas extraordinarias.
+ *  - Ventanas = horario semanal del profesional en la sede, recortado al horario de atención de la sede (si lo tiene),
+ *    + aperturas extraordinarias (que sí pueden salirse de él).
  *  - Se descuentan festivos, días no laborables, bloqueos y ausencias.
  *  - Se descuentan las citas CONFIRMADAS del profesional que se crucen con el turno (por intervalo,
  *    no solo por hora de inicio: servicios de distinta duración no pueden solaparse).
@@ -62,11 +74,17 @@ export async function getAvailability(
       [specialtyId, dayStart, dayEnd, siteId, professionalId],
   );
 
+  // Horario de atención de las sedes: sin ningún bloque no restringe; con bloques, un día sin bloque está cerrado.
+  const hours = await db.query(
+      `SELECT site_id, weekday, open_time, close_time FROM site_hours WHERE site_id = ANY($1::int[])`,
+      [[...new Set(weekly.rows.map((r) => r.site_id))]],
+  );
+
   const windows = [
-    ...weekly.rows.map((r) => ({
+    ...clipToSiteHours(weekly.rows.map((r) => ({
       professionalId: r.professional_id, professionalName: r.full_name, siteId: r.site_id, siteName: r.site_name,
       startMin: timeToMinutes(r.start_time), endMin: timeToMinutes(r.end_time),
-    })),
+    })), hours.rows, isoWeekday(date)),
     ...extras.rows.map((r) => {
       const start = new Date(Math.max(new Date(r.start_at), dayStart));
       const end = new Date(Math.min(new Date(r.end_at), dayEnd));

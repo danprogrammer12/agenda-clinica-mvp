@@ -133,8 +133,9 @@ function HoursModal({ site, onClose, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      await api(`/staff/catalog/sites/${site.id}/hours`, { method: 'PUT', body: { hours: rows.map((r) => ({ ...r, weekday: Number(r.weekday) })) } });
-      onSaved(`Horario de «${site.name}» guardado.`);
+      const { schedulesOutside: n } = await api(`/staff/catalog/sites/${site.id}/hours`, { method: 'PUT', body: { hours: rows.map((r) => ({ ...r, weekday: Number(r.weekday) })) } });
+      const warning = n ? ` Atención: ${n === 1 ? '1 horario de profesional queda' : `${n} horarios de profesionales quedan`} por fuera; allí no se ofrecerán turnos. Revíselos en Profesionales.` : '';
+      onSaved(`Horario de «${site.name}» guardado.${warning}`);
     } catch (e) {
       setError(errorText(e));
     } finally {

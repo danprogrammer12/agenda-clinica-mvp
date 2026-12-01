@@ -183,3 +183,24 @@ test('filtros de disponibilidad por sede y profesional, y horario según el día
   const { rows } = await pool.query('SELECT professional_id FROM appointments WHERE id = $1', [id]);
   assert.equal(rows[0].professional_id, second.professional.id);
 });
+
+test('reducir el horario de la sede deja de ofrecer turnos por fuera, aunque la agenda del profesional sea más amplia', async () => {
+  const fx = await fixture(admin, { start: '08:00', end: '12:00' });
+  const date = day(9);
+  const setHours = async (hours) => expect(await api(`/staff/catalog/sites/${fx.site.id}/hours`, { method: 'PUT', cookie: admin, body: { hours } }), 200);
+  const times = async () => (await slotsFor(fx, date, `&professionalId=${fx.professional.id}`)).map((s) => s.time);
+  const everyDay = (open, close) => [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, open, close }));
+
+  assert.equal((await times()).length, 8, 'sin horario de sede no hay restricción');
+  const narrowed = await setHours(everyDay('09:00', '10:00'));
+  assert.equal(narrowed.schedulesOutside, 7, 'avisa cuántos bloques de profesionales quedaron por fuera');
+  assert.deepEqual(await times(), ['09:00', '09:30']);
+
+  // Un día sin bloques está cerrado.
+  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay() || 7;
+  await setHours(everyDay('08:00', '12:00').filter((h) => h.weekday !== weekday));
+  assert.deepEqual(await times(), []);
+
+  assert.equal((await setHours([])).schedulesOutside, 0);
+  assert.equal((await times()).length, 8);
+});
