@@ -48,10 +48,10 @@ function isUniqueViolation(err) {
 const NO_CONTEXT = Object.freeze({ scope: null, permissions: null });
 
 /** Fuera de alcance = igual que inexistente (404): no se revela que el recurso existe. */
-const outOfScope = (ctx, row) => !inScope(ctx.scope, {
+export const outOfScope = (ctx, row) => !inScope(ctx.scope, {
   institutionId: row.institutionId ?? row.institution_id, siteId: row.siteId ?? row.site_id, professionalId: row.professionalId ?? row.professional_id,
 });
-const LOCK_WITH_SITE = `SELECT a.*, si.institution_id FROM appointments a JOIN sites si ON si.id = a.site_id WHERE a.id = $1 FOR UPDATE OF a`;
+export const LOCK_WITH_SITE = `SELECT a.*, si.institution_id FROM appointments a JOIN sites si ON si.id = a.site_id WHERE a.id = $1 FOR UPDATE OF a`;
 
 /** ¿El usuario puede ver los datos de identificación y contacto del paciente? */
 const seesPatientData = (ctx) => !ctx.permissions || ctx.permissions.includes('patients:read');
@@ -107,6 +107,12 @@ export async function listAppointments(f, ctx = NO_CONTEXT) {
   return { items: rows.map((r) => redactPatient(r, ctx)), total: count.rows[0].total, page: f.page, pageSize: f.pageSize };
 }
 
+/** Código de la cita que ocupa el turno; si está fuera del alcance se avisa sin identificarla. */
+function takenBy(ctx, row) {
+  if (!row) return null;
+  return outOfScope(ctx, row) ? 'de otra sede' : row.code;
+}
+
 export async function getAppointmentDetail(id, ctx = NO_CONTEXT) {
   const { rows } = await query(`${SELECT_APPOINTMENT} WHERE a.id = $1`, [id]);
   const appointment = rows[0];
@@ -114,6 +120,10 @@ export async function getAppointmentDetail(id, ctx = NO_CONTEXT) {
   if (!appointment || outOfScope(ctx, appointment)) {
     throw notFound('Solicitud no encontrada');
   }
+
+  // Duplicados: solo se nombran solicitudes dentro del alcance del usuario.
+  const dupParams = [appointment.patientId, appointment.specialtyId, id];
+  const dupScope = scopeCondition(ctx.scope, { site: 'site_id', professional: 'professional_id' }, (v) => { dupParams.push(v); return `$${dupParams.length}`; });
 
   const [history, notifications, patientLink, duplicates, overlapping] = await Promise.all([
     query(
@@ -134,13 +144,15 @@ export async function getAppointmentDetail(id, ctx = NO_CONTEXT) {
     query(
       `SELECT id, code, status, start_at AS "startAt" FROM appointments
         WHERE patient_id = $1 AND specialty_id = $2 AND id <> $3
-          AND status NOT IN ${FINAL_SQL} AND end_at > now()
+          AND status NOT IN ${FINAL_SQL} AND end_at > now() AND ${dupScope}
         ORDER BY start_at`,
-      [appointment.patientId, appointment.specialtyId, id],
+      dupParams,
     ),
     // Otras solicitudes o citas vigentes del mismo profesional que se cruzan con este horario.
     query(
-      `SELECT id, code, status, status IN ${BLOCKING_SQL} AS confirmed FROM appointments
+      `SELECT id, code, status, site_id, professional_id, status IN ${BLOCKING_SQL} AS confirmed,
+              (SELECT institution_id FROM sites s WHERE s.id = appointments.site_id) AS institution_id
+         FROM appointments
         WHERE professional_id = $1 AND id <> $2 AND status NOT IN ${FINAL_SQL}
           AND start_at < $4 AND end_at > $3
         ORDER BY confirmed DESC, created_at`,
@@ -166,8 +178,8 @@ export async function getAppointmentDetail(id, ctx = NO_CONTEXT) {
     possibleDuplicates: duplicates.rows,
     // Solo para solicitudes sin confirmar: si el horario preferido ya está ocupado y quién más lo pide.
     slotStatus: unresolved ? {
-      takenBy: overlapping.rows.find((r) => r.confirmed)?.code ?? null,
-      competing: overlapping.rows.filter((r) => !r.confirmed).map(({ id: rid, code, status }) => ({ id: rid, code, status })),
+      takenBy: takenBy(ctx, overlapping.rows.find((r) => r.confirmed)),
+      competing: overlapping.rows.filter((r) => !r.confirmed && !outOfScope(ctx, r)).map(({ id: rid, code, status }) => ({ id: rid, code, status })),
     } : null,
     contactDiffers: seesPatientData(ctx) && appointment.channel === 'PORTAL'
       && (appointment.contactPhone !== appointment.phone || (appointment.contactEmail || null) !== (appointment.email || null)),
@@ -352,7 +364,7 @@ export const confirmAppointment = (req, id, { note }) =>
       if (new Date(current.start_at) <= new Date()) {
         throw conflict('La fecha solicitada ya pasó: reprograme la solicitud antes de confirmarla');
       }
-      await validateForConfirmation(db, current);
+      await validateForConfirmation(db, current, (clashing) => takenBy(req.accessContext ?? NO_CONTEXT, clashing));
     },
   });
 

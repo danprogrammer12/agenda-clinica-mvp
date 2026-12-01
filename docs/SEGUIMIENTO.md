@@ -489,3 +489,17 @@ Respaldo: `web/src/styles.backup-pre-rediseno.css`. Pruebas: build y lint OK; 37
 4. Cargar datos institucionales reales (**B3**) desde el panel.
 5. Revisión jurídica de textos y definición de retención.
 6. ~~Revisión de seguridad enfocada~~ ✅ 2026-11-17. ~~Hallazgo de suplantación~~ ✅ cerrado con la migración 005. Pendiente: contratar y configurar el proveedor de WhatsApp o SMS para el código (y entonces `PORTAL_VERIFICATION=required`), CAPTCHA y plan de despliegue (incluido `TRUST_PROXY`).
+
+## Revisión de seguridad enfocada y correcciones (2026-12-01, sin publicar)
+
+Revisión por lectura del código (no es auditoría completa). Cada fallo tiene prueba en `server/test/integration/29-alcance-y-acceso.test.js`.
+
+| Hallazgo | Sev. | Estado |
+|---|---|---|
+| El enlace privado del paciente se generaba (y revocaba) sin comprobar el alcance del usuario | Media | Corregido |
+| Cualquiera podía mantener bloqueada una cuenta con 5 fallos cada 15 minutos | Media | Corregido: bloqueo por usuario e IP; cuenta entera con `LOGIN_ACCOUNT_MAX_FAILURES` (50) |
+| El detalle de una solicitud nombraba posibles duplicados y cruces fuera del alcance | Baja | Corregido |
+| En profesionales compartidos, desde una sede se borraban horarios o vínculos de otra | Baja | Corregido |
+
+Además: cambio de la propia contraseña (`POST /api/auth/password`, «Mi cuenta») y datos de prueba de interfaz sin estados al azar.
+No requiere migraciones. **Pendiente de publicar** y de confirmar en el hosting `TRUST_PROXY`, del que dependen los límites por IP.

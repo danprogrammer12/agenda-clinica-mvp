@@ -96,6 +96,7 @@ function authenticate({ allowMfaSetup }) {
       throw err;
     }
     req.user = user;
+    req.sessionFactors = payload.amr;
     req.accessContext = accessContext(user);
     next();
   } catch (err) {

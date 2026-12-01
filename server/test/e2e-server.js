@@ -51,6 +51,10 @@ for (const script of ['src/db/migrate.js', 'src/db/seed.js']) {
 // Conversaciones ficticias para la bandeja de WhatsApp (solo en esta base temporal): una en espera de asesor con la ventana de 24 h abierta.
 {
   const { pool } = await import('../src/db/pool.js');
+  // El semillero reparte los estados al azar y según el día; las pruebas necesitan estos dos siempre iguales.
+  for (const [code, status] of [['SOL-000006', 'CONFIRMADA'], ['SOL-000012', 'CANCELADA']]) {
+    await pool.query('UPDATE appointments SET status = $2 WHERE code = $1', [code, status]);
+  }
   for (const [contact, status, minutes, texts] of [
     ['573000000101', 'ESPERA_ASESOR', 5, ['Hola', '4']],
     ['573000000102', 'BOT', 60, ['Buenas tardes']],

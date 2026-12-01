@@ -158,6 +158,9 @@ export const config = {
   mfaEnforce: ['off', 'admins', 'all'].includes(process.env.MFA_ENFORCE) ? process.env.MFA_ENFORCE : (env === 'production' ? 'all' : 'off'),
   loginMaxFailures: positiveInt('LOGIN_MAX_FAILURES', 5),
   loginLockMinutes: positiveInt('LOGIN_LOCK_MINUTES', 15),
+  // loginMaxFailures bloquea la combinación usuario + IP. La cuenta entera solo se bloquea con muchos fallos en la misma
+  // ventana (varias IP): así una sola persona ajena no puede dejar sin acceso al titular.
+  loginAccountMaxFailures: positiveInt('LOGIN_ACCOUNT_MAX_FAILURES', 50),
   // Clave para cifrar secretos guardados en la BD (32 bytes en base64). Obligatoria en producción.
   dataEncryptionKey: dataKey(),
 

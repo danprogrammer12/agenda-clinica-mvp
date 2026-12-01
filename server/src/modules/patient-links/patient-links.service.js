@@ -4,7 +4,7 @@ import { query, withTransaction } from '../../db/pool.js';
 import { conflict, HttpError, notFound } from '../../lib/errors.js';
 import { localDate, localTime } from '../../lib/time.js';
 import { audit } from '../audit/audit.service.js';
-import { cancelAppointment, maskName, rescheduleAppointment } from '../appointments/appointments.service.js';
+import { cancelAppointment, LOCK_WITH_SITE, maskName, outOfScope, rescheduleAppointment } from '../appointments/appointments.service.js';
 import { ACTIVE_STATUSES, PATIENT_TRANSITIONS } from '../appointments/status.js';
 import { getSettings } from '../communications/settings.service.js';
 import { buildWhatsappContact } from '../communications/whatsapp-contact.js';
@@ -37,9 +37,10 @@ export async function issuePatientLink(db, appointmentId, userId = null) {
 /** Admisiones genera (o regenera) el enlace para enviárselo al paciente. */
 export async function generatePatientLink(req, appointmentId) {
   return withTransaction(async (db) => {
-    const { rows } = await db.query('SELECT code, status, start_at FROM appointments WHERE id = $1 FOR UPDATE', [appointmentId]);
+    const { rows } = await db.query(LOCK_WITH_SITE, [appointmentId]);
     const appt = rows[0];
-    if (!appt) throw notFound('Solicitud no encontrada');
+    // Fuera del alcance responde igual que inexistente: generar un enlace revoca el que ya tenía el paciente.
+    if (!appt || outOfScope(req.accessContext, appt)) throw notFound('Solicitud no encontrada');
     if (!ACTIVE_STATUSES.includes(appt.status) || new Date(appt.start_at) <= new Date()) {
       throw conflict('Solo se generan enlaces para citas activas y futuras');
     }

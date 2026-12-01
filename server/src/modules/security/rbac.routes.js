@@ -2,14 +2,13 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler, parse } from '../../lib/errors.js';
 import { requirePermission } from '../../middleware/auth.js';
+import { password } from './password.js';
 import * as svc from './rbac.service.js';
 
 // Usuarios, perfiles, permisos y asignaciones (se monta dentro de /api/staff/admin, ya autenticado).
 // Cada ruta exige su permiso; la institución sale de la sesión y todas las reglas de protección viven en rbac.service.js.
 const router = Router();
 
-const password = z.string().min(10, 'La contraseña debe tener al menos 10 caracteres').max(72)
-  .refine((v) => /[a-z]/.test(v) && /[A-Z]/.test(v) && /\d/.test(v), 'La contraseña debe incluir mayúsculas, minúsculas y números');
 const roleCode = z.string().trim().toUpperCase().regex(/^[A-Z0-9_]{3,40}$/, 'Perfil inválido');
 const intId = z.number().int().positive();
 const idParam = z.object({ id: z.coerce.number().int().positive() });

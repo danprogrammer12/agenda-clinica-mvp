@@ -11,6 +11,8 @@ import { open, seal } from '../../lib/secret-box.js';
 import { generateSecret, otpauthUri, verifyCode } from '../../lib/totp.js';
 import { clearSession, issueSession, loadUser, requireAuthAllowingSetup } from '../../middleware/auth.js';
 import { audit } from '../audit/audit.service.js';
+import { password as passwordRules } from '../security/password.js';
+import { clearAttempts, forgiveAttempt, registerFailure, startAttempt } from './login-guard.js';
 
 const router = Router();
 
@@ -35,21 +37,11 @@ const BAD_LOGIN = 'Usuario o contraseña incorrectos. Tras varios intentos falli
 const MFA_COOKIE = 'agenda_mfa';
 const MFA_TTL_S = 300;
 
-/** Registra un intento fallido y bloquea la cuenta al llegar al límite. */
-async function registerFailure(userId) {
-  await query(
-    `UPDATE users SET
-       failed_logins = CASE WHEN failed_logins + 1 >= $2 THEN 0 ELSE failed_logins + 1 END,
-       locked_until  = CASE WHEN failed_logins + 1 >= $2 THEN now() + make_interval(mins => $3) ELSE locked_until END
-     WHERE id = $1`,
-    [userId, config.loginMaxFailures, config.loginLockMinutes],
-  );
-}
-
 async function completeLogin(req, res, userId, amr) {
   await query('UPDATE users SET last_login_at = now(), failed_logins = 0, locked_until = NULL WHERE id = $1', [userId]);
   const user = await loadUser(userId);
   req.user = user;
+  await clearAttempts(req, user.username);
   issueSession(res, user, amr);
   res.clearCookie(MFA_COOKIE, { path: '/api/auth' });
   await audit(req, { action: 'LOGIN', module: 'auth', entity: 'user', entityId: user.id, detail: { factores: amr } });
@@ -63,16 +55,18 @@ router.post('/login', loginLimiter, asyncHandler(async (req, res) => {
     [username],
   );
   const record = rows[0];
+  const blocked = (await startAttempt(req, username)) || Boolean(record?.locked);
   const ok = await bcrypt.compare(password, record?.password_hash ?? DUMMY_HASH);
 
-  if (!record || !ok || !record.active || record.locked) {
-    if (record && !ok && !record.locked) await registerFailure(record.id);
-    const motivo = !record ? 'usuario inexistente' : record.locked ? 'cuenta bloqueada' : !record.active ? 'usuario inactivo' : 'contraseña incorrecta';
+  if (!record || !ok || !record.active || blocked) {
+    if (record && !ok && !blocked) await registerFailure(record.id);
+    const motivo = !record ? 'usuario inexistente' : blocked ? 'cuenta bloqueada' : !record.active ? 'usuario inactivo' : 'contraseña incorrecta';
     await audit(req, { action: 'LOGIN', module: 'auth', entity: 'user', entityId: record?.id ?? null, result: 'FALLO', detail: { username, motivo } });
     throw new HttpError(401, BAD_LOGIN);
   }
 
   if (record.mfa_enabled_at) {
+    await forgiveAttempt(req, username);
     const challenge = jwt.sign({ sub: record.id, typ: 'mfa' }, config.jwtSecret, { algorithm: 'HS256', expiresIn: MFA_TTL_S });
     res.cookie(MFA_COOKIE, challenge, {
       httpOnly: true, sameSite: 'strict', secure: config.secureCookies, maxAge: MFA_TTL_S * 1000, path: '/api/auth',
@@ -99,11 +93,11 @@ router.post('/mfa/verify', loginLimiter, asyncHandler(async (req, res) => {
     throw new HttpError(401, 'El inicio de sesión venció. Escriba de nuevo su usuario y contraseña.');
   }
   const { rows: [u] } = await query(
-    `SELECT id, active, mfa_secret_enc, mfa_last_step, mfa_recovery_hashes, locked_until > now() AS locked
+    `SELECT id, username, active, mfa_secret_enc, mfa_last_step, mfa_recovery_hashes, locked_until > now() AS locked
        FROM users WHERE id = $1`,
     [userId],
   );
-  if (!u || !u.active || !u.mfa_secret_enc || u.locked) throw new HttpError(401, BAD_LOGIN);
+  if (!u || !u.active || !u.mfa_secret_enc || u.locked || (await startAttempt(req, u.username))) throw new HttpError(401, BAD_LOGIN);
 
   let amr = null;
   if (body.code) {
@@ -140,6 +134,27 @@ router.post('/logout', requireAuthAllowingSetup, asyncHandler(async (req, res) =
 }));
 
 router.get('/me', requireAuthAllowingSetup, (req, res) => res.json({ user: req.user }));
+
+const passwordLimiter = limiter('auth-clave', {
+  limit: 5, skipSuccessfulRequests: true, message: 'Demasiados intentos. Intente de nuevo en unos minutos.',
+});
+
+/** Cambio de la propia contraseña: exige la actual y cierra las demás sesiones. */
+router.post('/password', passwordLimiter, requireAuthAllowingSetup, asyncHandler(async (req, res) => {
+  const body = parse(z.object({ currentPassword: z.string().min(1).max(200), newPassword: passwordRules }), req.body);
+  const { rows: [u] } = await query('SELECT password_hash FROM users WHERE id = $1', [req.user.id]);
+  if (!(await bcrypt.compare(body.currentPassword, u.password_hash))) {
+    await audit(req, { action: 'CAMBIAR_CLAVE', module: 'auth', entity: 'user', entityId: req.user.id, result: 'FALLO' });
+    throw badRequest('La contraseña actual no es correcta.');
+  }
+  if (body.newPassword === body.currentPassword) throw badRequest('La contraseña nueva debe ser distinta de la actual.');
+  await query('UPDATE users SET password_hash = $2, session_version = session_version + 1 WHERE id = $1',
+    [req.user.id, await bcrypt.hash(body.newPassword, 12)]);
+  await audit(req, { action: 'CAMBIAR_CLAVE', module: 'auth', entity: 'user', entityId: req.user.id });
+  // Esta sesión se renueva con los mismos factores; las demás quedan invalidadas.
+  issueSession(res, await loadUser(req.user.id), req.sessionFactors);
+  res.status(204).end();
+}));
 
 // ---------------------------------------------------------------- activación del doble factor
 

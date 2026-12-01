@@ -20,7 +20,7 @@ comportamiento **configurable** o **vacío**, y aquí se registra qué falta y q
 | 11 | **Roles y permisos definitivos** | Matriz inicial sugerida para Administrador, Coordinador, Recepción, Profesional y Consulta | Migración (tabla `role_permissions`) |
 | 12 | **¿Se pide fecha de nacimiento?** | No se pide (minimización de datos). El documento identifica al paciente | Si se requiere: columna + campo en el paso 1 |
 | 13 | **Convenios / EPS / autorizaciones** | Fuera de alcance. No se solicitan | — |
-| 14 | **«Atendida» y «no asistió»** | Existe «Atendida». Una inasistencia se registra cancelando con motivo | Si se requiere un estado propio, se agrega a la máquina de estados |
+| 14 | **«Atendida» y «no asistió»** | Existen ambas acciones. Falta que la Clínica defina quién las registra y en qué plazo | Matriz de permisos |
 
 ## 2. Identidad visual
 
@@ -66,20 +66,20 @@ Todo el código de WhatsApp, SMS y correo existe y está probado contra servidor
 
 ## 5. Limitaciones conocidas
 
-1. **Verificado solo contra PostgreSQL local temporal** (`embedded-postgres`, 2026-11-17): las 5 migraciones y las 41 pruebas de integración pasan, y el recorrido en navegador se hizo el mismo día. Falta el proyecto Supabase exclusivo de SALUTIS.
+1. **Pruebas solo con PostgreSQL temporal y datos ficticios.** El proyecto de Supabase del entorno de pruebas está migrado; las pruebas automáticas no se ejecutan contra él.
 2. **Identidad del paciente**: la consulta de estado pide código + documento, y el enlace privado pide el documento. Quien tenga ambos puede cancelar o mover una solicitud. El hallazgo del 2026-11-17 (un tercero con solo el documento agotaba el cupo y dejaba autorizaciones a nombre del paciente) quedó **cerrado** con la migración 005: verificación del teléfono por código, nivel de verificación por solicitud y cupos separados (ver `SEGUIMIENTO.md` y `DECISIONES.md` D16). Siguen abiertos:
    - **Verificar el teléfono no prueba la identidad.** Si el primer registro de un documento lo hace un tercero con su propio teléfono verificado, ese teléfono queda como el registrado hasta que el personal lo corrija.
    - **Sin proveedor configurado** el portal no ofrece verificar: todas las solicitudes en línea quedan «sin verificar», con un tope de 2 activas por documento.
-   - Falta en el panel una acción para registrar la **autorización verbal** del paciente al gestionar una solicitud sin verificar.
    - Las autorizaciones del portal anteriores a la 005 se conservan marcadas «sin evidencia de verificación».
 3. **Abuso del portal**: límites por IP persistidos en la BD (cortos y diarios), por documento y por teléfono, campo trampa, detección de duplicados y **CAPTCHA con validación en el servidor** (Cloudflare Turnstile). Falta crear las claves de Turnstile y activarlo (`CAPTCHA_MODE=required`).
-4. **Doble factor y bloqueo de cuenta**: implementados (fase 0). En producción `MFA_ENFORCE=all` es el valor por defecto. Falta definir con la Clínica el procedimiento para reiniciar el doble factor de alguien que pierde el teléfono (hoy lo hace un administrador desde el panel, con auditoría).
+4. **Doble factor y bloqueo de cuenta**: implementados. El bloqueo es por usuario e IP; la cuenta entera solo se bloquea con muchos fallos desde varias IP (riesgo residual: un ataque distribuido aún puede bloquearla). Cada persona puede cambiar su contraseña; no hay recuperación por correo. En producción `MFA_ENFORCE=all` es el valor por defecto. Falta definir con la Clínica el procedimiento para reiniciar el doble factor de alguien que pierde el teléfono (hoy lo hace un administrador desde el panel, con auditoría).
 5. **El paciente no puede cambiar de sede** desde su enlace privado (sí de fecha, hora y profesional).
 6. **Cambiar el horario de una sede** no revisa los horarios de profesionales ya registrados fuera del nuevo horario.
 7. **Vista móvil**: probada con 3 pruebas de navegador en emulación Pixel 7 (portal, panel y bandeja sin desbordes, 18-nov-2026); falta revisarla en un dispositivo real.
-8. **Sin pruebas automatizadas de interfaz**, de accesibilidad formal ni de carga.
+8. **Sin pruebas de accesibilidad formal ni de carga.** Las pruebas de interfaz (Playwright) cubren los flujos principales.
 9. **Sin reportes exportables** ni exportación de auditoría.
 10. Nombres técnicos heredados: la tabla `specialties` es el catálogo de servicios y la ruta del panel es `/admisiones` (ver `DECISIONES.md`).
+11. **Profesionales compartidos entre sedes**: un bloqueo o ausencia registrado para el profesional (sin sede) desde una sede afecta también a las demás, igual que desactivarlo o cambiar sus servicios. Falta que la Clínica defina quién puede hacerlo.
 
 ## 6. Habilidades (skills) solicitadas
 

@@ -135,18 +135,19 @@ export async function reserveSlot(db, { specialtyId, siteId = null, professional
  * En ambos casos el personal debe elegir otra alternativa (reprogramar).
  * Respaldo en la base de datos: índice único parcial sobre (profesional, inicio) de citas confirmadas.
  */
-export async function validateForConfirmation(db, appt) {
+export async function validateForConfirmation(db, appt, nameOf = (clashing) => clashing.code) {
   await db.query('SELECT id FROM professionals WHERE id = $1 FOR UPDATE', [appt.professional_id]);
 
   const { rows: clash } = await db.query(
-    `SELECT code FROM appointments
+    `SELECT code, site_id, professional_id,
+            (SELECT institution_id FROM sites s WHERE s.id = appointments.site_id) AS institution_id FROM appointments
       WHERE professional_id = $1 AND id <> $2 AND status IN ${BLOCKING_SQL}
         AND start_at < $4 AND end_at > $3
       ORDER BY start_at LIMIT 1`,
     [appt.professional_id, appt.id, appt.start_at, appt.end_at],
   );
   if (clash[0]) {
-    throw conflict(`El horario ya está ocupado por la cita confirmada ${clash[0].code}. Elija otra alternativa (reprogramar) o rechace la solicitud.`);
+    throw conflict(`El horario ya está ocupado por la cita confirmada ${nameOf(clash[0])}. Elija otra alternativa (reprogramar) o rechace la solicitud.`);
   }
 
   const start = new Date(appt.start_at);

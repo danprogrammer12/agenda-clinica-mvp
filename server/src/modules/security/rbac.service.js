@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { query, withTransaction } from '../../db/pool.js';
 import { badRequest, conflict, HttpError, notFound } from '../../lib/errors.js';
 import { audit } from '../audit/audit.service.js';
+import { lockedUntilSql, unlockAccount } from '../auth/login-guard.js';
 
 /**
  * Administración de usuarios, perfiles, permisos y asignaciones (RBAC).
@@ -131,7 +132,7 @@ const USER_SELECT = `
   SELECT u.id, u.username, u.full_name AS "fullName", u.active, r.code AS role, r.name AS "roleName", u.role_id AS "primaryRoleId",
          u.professional_id AS "professionalId", p.full_name AS "professionalName",
          u.last_login_at AS "lastLoginAt", u.created_at AS "createdAt", (u.mfa_enabled_at IS NOT NULL) AS "mfaEnabled",
-         CASE WHEN u.locked_until > now() THEN u.locked_until END AS "lockedUntil",
+         ${lockedUntilSql('u')} AS "lockedUntil",
          COALESCE((SELECT json_agg(json_build_object('id', x.id, 'code', x.code, 'name', x.name, 'primary', x.id = u.role_id) ORDER BY (x.id = u.role_id) DESC, x.id)
                      FROM roles x WHERE x.id = u.role_id OR x.id IN (SELECT role_id FROM user_roles WHERE user_id = u.id)), '[]') AS profiles,
          COALESCE((SELECT json_agg(json_build_object('type', s.scope_type, 'siteId', s.site_id, 'siteName', si.name, 'professionalId', s.professional_id, 'professionalName', pp.full_name)
@@ -273,7 +274,10 @@ export async function updateUser(req, id, body) {
 
       if (body.password) { set('password_hash = ?', await bcrypt.hash(body.password, 12)); }
       if (body.resetMfa) sets.push('mfa_secret_enc = NULL', 'mfa_pending_enc = NULL', 'mfa_enabled_at = NULL', 'mfa_last_step = NULL', "mfa_recovery_hashes = '{}'");
-      if (body.unlock) sets.push('failed_logins = 0', 'locked_until = NULL');
+      if (body.unlock) {
+        sets.push('failed_logins = 0', 'locked_until = NULL');
+        await unlockAccount(id, before.username, db);
+      }
       if (body.password || body.resetMfa || body.active === false) sets.push('session_version = session_version + 1');
 
       let scopes;

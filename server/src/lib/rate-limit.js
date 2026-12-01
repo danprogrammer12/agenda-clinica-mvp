@@ -41,6 +41,20 @@ class PgStore {
 }
 
 /**
+ * Contador con ventana propia, para reglas que no son «por IP» (p. ej., intentos de ingreso por usuario).
+ * `hit` suma uno y devuelve el total de la ventana; `undo` resta uno; `reset` borra la clave.
+ */
+export function windowCounter(prefix, windowMs) {
+  const store = new PgStore(prefix);
+  store.init({ windowMs });
+  return {
+    hit: async (key) => (await store.increment(key)).totalHits,
+    undo: (key) => store.decrement(key),
+    reset: (key) => store.resetKey(key),
+  };
+}
+
+/**
  * Crea un limitador con nombre propio (el nombre separa sus contadores de los demás).
  * En NODE_ENV=test el tope es muy alto para que las pruebas no choquen con él; las pruebas
  * del propio limitador lo crean con `force: true`.

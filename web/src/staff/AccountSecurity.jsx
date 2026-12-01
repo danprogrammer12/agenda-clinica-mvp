@@ -115,6 +115,45 @@ export default function AccountSecurity({ forced = false, onDone }) {
           <button className="btn" disabled={busy || code.length !== 6}>{busy ? 'Verificando…' : 'Activar'}</button>
         </form>
       )}
+
+      {!forced && <ChangePassword />}
     </section>
+  );
+}
+
+function ChangePassword() {
+  const empty = { currentPassword: "", newPassword: "", repeat: "" };
+  const [form, setForm] = useState(empty);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const set = (key) => (e) => { setForm({ ...form, [key]: e.target.value }); setDone(false); };
+
+  async function submit(e) {
+    e.preventDefault();
+    setError("");
+    if (form.newPassword !== form.repeat) return setError("La confirmación no coincide con la contraseña nueva.");
+    setBusy(true);
+    try {
+      await api("/auth/password", { method: "POST", body: { currentPassword: form.currentPassword, newPassword: form.newPassword } });
+      setForm(empty);
+      setDone(true);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <h2>Cambiar contraseña</h2>
+      <Alert>{error}</Alert>
+      {done && <Alert kind="success">Contraseña cambiada. Las demás sesiones abiertas se cerraron.</Alert>}
+      <Field label="Contraseña actual" htmlFor="pw-actual"><input id="pw-actual" type="password" autoComplete="current-password" value={form.currentPassword} onChange={set("currentPassword")} /></Field>
+      <Field label="Contraseña nueva (mínimo 10, con mayúsculas, minúsculas y números)" htmlFor="pw-nueva"><input id="pw-nueva" type="password" autoComplete="new-password" value={form.newPassword} onChange={set("newPassword")} /></Field>
+      <Field label="Repita la contraseña nueva" htmlFor="pw-repite"><input id="pw-repite" type="password" autoComplete="new-password" value={form.repeat} onChange={set("repeat")} /></Field>
+      <button className="btn" disabled={busy || !form.currentPassword || !form.newPassword || !form.repeat}>{busy ? "Guardando…" : "Cambiar contraseña"}</button>
+    </form>
   );
 }

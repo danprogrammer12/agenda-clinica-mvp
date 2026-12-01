@@ -10,9 +10,9 @@ Dos entornos sobre una misma API:
 > **Regla central:** el paciente no reserva ni confirma. Toda solicitud nace *Pendiente de revisión* y solo se
 > convierte en cita cuando un usuario administrativo la confirma.
 
-> ⚠️ **Estado actual:** el código está implementado y compila, pero **aún no se ha ejecutado contra una base de
-> datos** (el proyecto de Supabase configurado ya no existe). No usar con datos reales de pacientes.
-> Detalle en [`docs/SEGUIMIENTO.md`](docs/SEGUIMIENTO.md).
+> ⚠️ **Estado actual:** prototipo publicado como entorno de pruebas (staging). Probado con bases de datos temporales y
+> datos ficticios; sin proveedores reales de mensajería ni aprobación jurídica de los textos. No usar con datos reales
+> de pacientes. Detalle en [`docs/PENDIENTES.md`](docs/PENDIENTES.md) y [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md).
 
 | Documento | Contenido |
 |---|---|

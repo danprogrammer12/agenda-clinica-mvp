@@ -70,7 +70,7 @@ const RULES = [
     severity: 'alta',
     title: (n) => `${n} solicitud(es) sin confirmar cuyo horario preferido ya fue ocupado por una cita confirmada`,
     suggestion: 'No podrán confirmarse en ese horario: reprográmelas con el paciente eligiendo otra alternativa, o rechácelas.',
-    sql: `SELECT ${ITEM}, 'Ocupado por ' || b.code AS detail
+    sql: `SELECT ${ITEM}, 'Ocupado por ' || COALESCE((SELECT v.code FROM __APPTS__ v WHERE v.id = b.id), 'una cita de otra sede') AS detail
             ${FROM}
             JOIN appointments b ON b.professional_id = a.professional_id AND b.id <> a.id
                  AND b.status IN ${BLOCKING} AND b.start_at < a.end_at AND b.end_at > a.start_at
@@ -84,7 +84,7 @@ const RULES = [
     suggestion: 'Solo una podrá confirmarse en ese horario. Al confirmar una, ofrezca otra alternativa a las demás.',
     sql: `SELECT ${ITEM}, 'Mismo horario que ' || b.code AS detail
             ${FROM}
-            JOIN appointments b ON b.professional_id = a.professional_id AND b.id <> a.id
+            JOIN __APPTS__ b ON b.professional_id = a.professional_id AND b.id <> a.id
                  AND b.status IN ('PENDIENTE','EN_GESTION','INFO_SOLICITADA','REPROGRAMADA')
                  AND b.start_at < a.end_at AND b.end_at > a.start_at
            WHERE ${UNRESOLVED} AND a.start_at > now()
@@ -97,7 +97,7 @@ const RULES = [
     severity: 'alta',
     title: (n) => `${n} cita(s) confirmada(s) que se cruzan con otra confirmada del mismo profesional`,
     suggestion: 'No debería ocurrir (control de integridad): reprograme una de las dos citas e informe al Área de Sistemas.',
-    sql: `SELECT ${ITEM}, 'Se cruza con ' || b.code AS detail
+    sql: `SELECT ${ITEM}, 'Se cruza con ' || COALESCE((SELECT v.code FROM __APPTS__ v WHERE v.id = b.id), 'una cita de otra sede') AS detail
             ${FROM}
             JOIN appointments b ON b.professional_id = a.professional_id AND b.id <> a.id
                  AND b.status IN ${BLOCKING} AND b.start_at < a.end_at AND b.end_at > a.start_at
@@ -111,7 +111,7 @@ const RULES = [
     suggestion: 'El mismo paciente tiene más de una solicitud activa del mismo servicio. Verifique con el paciente y cierre la que sobre.',
     sql: `SELECT ${ITEM}, 'También tiene ' || b.code AS detail
             ${FROM}
-            JOIN appointments b ON b.patient_id = a.patient_id AND b.specialty_id = a.specialty_id AND b.id < a.id
+            JOIN __APPTS__ b ON b.patient_id = a.patient_id AND b.specialty_id = a.specialty_id AND b.id < a.id
                  AND b.status NOT IN ${FINAL_SQL} AND b.end_at > now()
            WHERE ${OPEN} AND a.end_at > now()
            ORDER BY a.created_at LIMIT 50`,

@@ -192,13 +192,25 @@ export async function listProfessionals(req) {
   return rows;
 }
 
-async function replaceAssociations(db, req, professionalId, { serviceIds, siteIds }) {
+async function replaceAssociations(db, req, professionalId, { serviceIds, siteIds: requested }) {
   // Servicios y sedes que envía el cliente: deben ser de la institución del usuario (y, las sedes, de su alcance).
   for (const sid of new Set(serviceIds ?? [])) {
     const { rows } = await db.query('SELECT 1 FROM specialties WHERE id = $1 AND institution_id = $2', [sid, instOf(req)]);
     if (!rows[0]) throw badRequest('El servicio o la sede indicados no existen');
   }
+  // Quien gestiona solo parte de las sedes no agrega ni quita las demás: las ajenas se conservan como estaban.
+  let siteIds = requested;
+  let foreign = [];
+  if (requested && !fullScope(req)) {
+    const { rows } = await db.query(
+      'SELECT site_id FROM professional_sites WHERE professional_id = $1 AND NOT (site_id = ANY($2::int[]))',
+      [professionalId, req.accessContext.scope.siteIds],
+    );
+    foreign = rows.map((r) => r.site_id);
+    siteIds = [...new Set([...requested, ...foreign])];
+  }
   for (const sid of new Set(siteIds ?? [])) {
+    if (foreign.includes(sid)) continue;
     try { await assertSite(db, req, sid); } catch { throw badRequest('El servicio o la sede indicados no existen'); }
   }
   if (serviceIds) {
@@ -310,9 +322,10 @@ export async function addSchedule(req, professionalId, { siteId, weekday, start,
 }
 
 export async function removeSchedule(req, id) {
-  const { rows: owner } = await query('SELECT professional_id FROM schedules WHERE id = $1', [id]);
+  const { rows: owner } = await query('SELECT professional_id, site_id FROM schedules WHERE id = $1', [id]);
   if (!owner[0]) throw notFound('Horario no encontrado');
   await assertProfessional({ query }, req, owner[0].professional_id, 'Horario no encontrado');
+  await assertSite({ query }, req, owner[0].site_id, 'Horario no encontrado');
   const { rows } = await query(
     `DELETE FROM schedules WHERE id = $1
      RETURNING professional_id AS "professionalId", site_id AS "siteId", weekday, ${hhmm('start_time', 'start')}, ${hhmm('end_time', 'end')}`,

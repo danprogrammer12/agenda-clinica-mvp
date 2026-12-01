@@ -230,7 +230,7 @@ Base `/api`. Todas las mutaciones exigen `Content-Type: application/json`. Error
 
 **Webhooks de proveedores** (cuerpo crudo y firma validada; sin sesión): `GET/POST /webhooks/meta` · `POST /webhooks/twilio` · `POST /webhooks/resend`
 
-**Sesión**: `POST /auth/login` · `POST /auth/logout` · `GET /auth/me`
+**Sesión**: `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` · `POST /auth/password`
 
 **Panel** (sesión + permiso)
 
