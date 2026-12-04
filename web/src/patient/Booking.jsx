@@ -5,7 +5,7 @@ import { addDays, DOC_TYPES, fmtClock, fmtDateTime, fmtPlainDate, isoDate, LONG_
 import { Alert, Field, Spinner, StatusBadge, usePageTitle, usePublicConfig } from '../ui.jsx';
 import Captcha, { captchaActive } from '../Captcha.jsx';
 
-const STEPS = ['Sus datos', 'Verificación', 'Servicio', 'Sede y profesional', 'Fecha y horario', 'Confirmación'];
+const STEPS = ['Sus datos', 'Verificación', 'Servicio', 'Sede', 'Fecha y horario', 'Confirmación'];
 const DAYS_SHOWN = 28;
 const NAME_RE = /^[\p{L}][\p{L}\p{M}' .-]*$/u;
 
@@ -22,8 +22,7 @@ export default function Booking() {
   const [serviceId, setServiceId] = useState(null);
   const [sites, setSites] = useState(null);
   const [siteId, setSiteId] = useState(null);
-  const [professionals, setProfessionals] = useState([]);
-  const [professionalId, setProfessionalId] = useState('');
+  const professionalId = '';   // el paciente no elige odontólogo: lo asigna el servidor de forma equitativa
   const [date, setDate] = useState(null);
   const [slots, setSlots] = useState(null);
   const [slot, setSlot] = useState(null);
@@ -62,13 +61,6 @@ export default function Booking() {
       .then((rows) => { setSites(rows); if (rows.length === 1) setSiteId(rows[0].id); })
       .catch((e) => { setSites([]); setError(errorText(e)); });
   }, [serviceId]);
-
-  // Profesionales que prestan el servicio en la sede elegida.
-  useEffect(() => {
-    setProfessionalId('');
-    if (!serviceId || !siteId) return setProfessionals([]);
-    api('/catalog/professionals', { params: { specialtyId: serviceId, siteId } }).then(setProfessionals).catch((e) => setError(errorText(e)));
-  }, [serviceId, siteId]);
 
   function loadSlots(d = date) {
     if (!d) return;
@@ -165,7 +157,6 @@ export default function Booking() {
 
   if (result) return <Receipt result={result} patient={patient} contactConsent={contactConsent} headingRef={headingRef} />;
 
-  const professionalName = professionalId ? professionals.find((p) => String(p.id) === professionalId)?.fullName : null;
 
   return (
     <div className="booking-page">
@@ -280,14 +271,7 @@ export default function Booking() {
                     </button>
                   ))}
                 </div>
-                {siteId && (
-                  <Field label="Profesional" htmlFor="prof" hint="Si no tiene preferencia, se le asigna el primero disponible en el horario que elija.">
-                    <select id="prof" value={professionalId} onChange={(e) => { setProfessionalId(e.target.value); setSlot(null); }} aria-describedby="prof-hint">
-                      <option value="">Sin preferencia</option>
-                      {professionals.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
-                    </select>
-                  </Field>
-                )}
+                {siteId && <p className="field-hint">El odontólogo lo asigna la Clínica según disponibilidad, para repartir la atención de forma equitativa.</p>}
               </>
             )}
             <div className="wizard-nav">
@@ -300,7 +284,7 @@ export default function Booking() {
         {step === 4 && (
           <div>
             <h2 ref={headingRef} tabIndex={-1}>Fecha y horario de preferencia</h2>
-            <p className="step-lead">{service?.name} · {site?.name}{professionalName ? ` · ${professionalName}` : ''}. Elija un día y una hora de preferencia: la Clínica los confirma.</p>
+            <p className="step-lead">{service?.name} · {site?.name}. Elija un día y una hora de preferencia: la Clínica los confirma.</p>
             <div className="day-strip" role="listbox" aria-label="Día">
               {days.map((d) => (
                 <button key={d} type="button" role="option" aria-selected={d === date}
@@ -316,7 +300,7 @@ export default function Booking() {
               {!date && <p className="muted center">Seleccione un día para ver los horarios disponibles.</p>}
               {date && !visibleSlots && <Spinner label="Buscando horarios…" />}
               {date && visibleSlots?.length === 0 && (
-                <Alert kind="info">No hay horarios disponibles ese día. Pruebe otro día{professionalId ? ', otro profesional' : ''} u otra sede.</Alert>
+                <Alert kind="info">No hay horarios disponibles ese día. Pruebe otro díau otra sede.</Alert>
               )}
             </div>
             {visibleSlots?.length > 0 && (
@@ -349,7 +333,7 @@ export default function Booking() {
               <dt>Correo</dt><dd>{patient.email || 'No registrado'}</dd>
               <dt>Servicio</dt><dd>{service?.name}</dd>
               <dt>Sede</dt><dd>{site?.name}</dd>
-              <dt>Profesional</dt><dd>{professionalName || 'Sin preferencia'}</dd>
+              <dt>Profesional</dt><dd>{'Lo asigna la Clínica'}</dd>
               <dt>Fecha solicitada</dt><dd>{fmtPlainDate(date, LONG_DATE)}</dd>
               <dt>Horario solicitado</dt><dd>{fmtClock(slot.time)}</dd>
             </dl>
@@ -415,7 +399,7 @@ export default function Booking() {
             {patient.firstNames.trim() && step > 0 && (<><dt>Paciente</dt><dd>{patient.firstNames.trim()} {patient.lastNames.trim()}</dd></>)}
             <dt>Servicio</dt><dd>{service.name}</dd>
             {site && step >= 3 && (<><dt>Sede</dt><dd>{site.name}</dd></>)}
-            {step >= 4 && (<><dt>Profesional</dt><dd>{professionalName || 'Sin preferencia'}</dd></>)}
+            {step >= 4 && (<><dt>Profesional</dt><dd>{'Lo asigna la Clínica'}</dd></>)}
             {date && step >= 4 && (<><dt>Fecha</dt><dd>{fmtPlainDate(date, LONG_DATE)}{slot ? ` · ${fmtClock(slot.time)}` : ''}</dd></>)}
           </dl>
         ) : (

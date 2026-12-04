@@ -182,3 +182,6 @@ Aquí se anota cada prueba contra un proveedor **real** (la única que cambia el
 4. Opcional, con cambio de modelo de datos: una columna o tabla para la autorización declarada sin verificar (hoy solo `declared_consent_version` y la bitácora) y un estado de «aviso manual registrado» en `communications` para ver los avisos manuales junto a los automáticos.
 
 **Convivencia con el aviso manual.** El panel muestra el aviso manual salvo que el aviso automático de ese cambio figure `ENVIADO` o `ENTREGADO`; si está `FALLIDO`, `OMITIDO` o `SIN_CANAL`, el manual sigue disponible. La constancia manual vive en el historial y la auditoría, no en `communications`, para no mezclarla con estados confirmados por un proveedor.
+
+## SaludSystem12 (Infotec) — puente de agenda odontológica
+Ver D31. Variables: `SALUDSYSTEM_SQL_SERVER`, `SALUDSYSTEM_SQL_DATABASE`, `SALUDSYSTEM_SQL_USER` (`salutis_puente`), `SALUDSYSTEM_SQL_PASSWORD`, `SALUDSYSTEM_SQL_PORT`, `SALUDSYSTEM_SQL_ENCRYPT`, `SALUDSYSTEM_SQL_TRUST_CERT`. Si faltan, el puente no arranca. Orden de puesta en marcha: (1) revisar y ejecutar `01_sp_salutis_crear_cita.sql` primero en una base de pruebas, (2) `03_verificacion.sql`, (3) `02_login_puente.sql` con clave definida por la Clínica, (4) cargar EPS/códigos/CUPS por la API, (5) probar con `simular`, (6) activar `saludsystem_sync.enabled`.

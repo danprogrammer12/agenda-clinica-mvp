@@ -91,3 +91,11 @@ ejecución**: se aplicaron sus principios directamente en el código y quedan do
 Sí están disponibles y pueden ejecutarse cuando se pida: revisión de seguridad (`security-audit`, `/security-review`)
 y revisión de código (`/code-review`). El 2026-11-17 se hizo una revisión de seguridad enfocada (resultado en
 `SEGUIMIENTO.md`); la auditoría completa no se ejecutó (tiene costo en tokens y requiere confirmación).
+
+
+## Integración SaludSystem12 (D31) — pendiente
+- Revisar y ejecutar scripts SQL en una base de pruebas de SaludSystem12 (nunca probados en SQL Server).
+- Cargar EPS, códigos de médico (incl. varias agendas) y CUPS; definir EPS no reservables por portal.
+- Pantallas del panel para EPS/códigos/CUPS/cola de errores (hoy solo API).
+- Propagar cancelaciones a citas01; mapear sede/centro de costo; `primera_vez` desde SaludSystem12.
+- Confirmar con Infotec el significado de `estado` en citas canceladas.

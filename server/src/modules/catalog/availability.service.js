@@ -4,6 +4,7 @@ import { badRequest, conflict } from '../../lib/errors.js';
 import { addDays, isoWeekday, localDate, localTime, timeToMinutes, toInstant } from '../../lib/time.js';
 import { BLOCKING_SQL } from '../appointments/status.js';
 import { buildSlots } from './slots.js';
+import { pickSlot } from '../assignment/assignment.js';
 
 /** Verifica que la fecha esté dentro de la ventana de agendamiento (hoy .. hoy + N días). */
 export function assertBookableDate(date) {
@@ -104,11 +105,18 @@ export async function getAvailability(
         WHERE kind <> 'APERTURA_EXTRA' AND start_at < $2 AND end_at > $1`,
       [dayStart, dayEnd],
   );
+  // Turnos ocupados: citas confirmadas de Salutis + citas que admisiones ya agendó directamente en SaludSystem12
+  // (espejo external_busy_slots). Una cita de Salutis ya enviada a SaludSystem12 aparece en ambas: no importa, ocupa lo mismo.
   const taken = await db.query(
       `SELECT professional_id AS "professionalId", start_at AS "startAt", end_at AS "endAt"
          FROM appointments
         WHERE status IN ${BLOCKING_SQL} AND start_at < $2 AND end_at > $1
-          AND professional_id = ANY($3::int[]) AND ($4::int IS NULL OR id <> $4)`,
+          AND professional_id = ANY($3::int[]) AND ($4::int IS NULL OR id <> $4)
+        UNION ALL
+       SELECT e.professional_id, e.start_at, e.end_at
+         FROM external_busy_slots e
+        WHERE e.start_at < $2 AND e.end_at > $1 AND e.professional_id = ANY($3::int[])
+          AND ($4::int IS NULL OR NOT EXISTS (SELECT 1 FROM appointments x WHERE x.id = $4 AND x.saludsystem_ref = e.source_ref))`,
       [dayStart, dayEnd, professionalIds, excludeAppointmentId],
   );
 
@@ -129,9 +137,13 @@ export async function getAvailability(
  * Para solicitudes sin confirmar el turno no queda ocupado: solo se verifica que la preferencia
  * sea válida (dentro de la agenda y sin una cita confirmada en ese horario).
  */
-export async function reserveSlot(db, { specialtyId, siteId = null, professionalId = null, date, time, excludeAppointmentId = null }) {
-  const first = (await getAvailability({ specialtyId, siteId, professionalId, date, excludeAppointmentId }, db))
-    .find((s) => s.time === time); // sin profesional elegido: el primero libre a esa hora
+export async function reserveSlot(db, {
+  specialtyId, siteId = null, professionalId = null, date, time, excludeAppointmentId = null, preferredProfessionalId = null,
+}) {
+  const atTime = (await getAvailability({ specialtyId, siteId, professionalId, date, excludeAppointmentId }, db))
+    .filter((s) => s.time === time);
+  // Sin profesional elegido (lo normal en el portal): se asigna de forma equitativa entre los libres a esa hora.
+  const first = professionalId ? atTime[0] : await pickSlot(db, atTime, { date, preferredProfessionalId });
   if (!first) throw conflict('El horario seleccionado ya no está disponible. Por favor elija otro.', 'HORARIO_OCUPADO');
 
   await db.query('SELECT id FROM professionals WHERE id = $1 FOR UPDATE', [first.professionalId]);

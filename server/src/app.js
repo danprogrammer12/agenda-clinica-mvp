@@ -16,6 +16,7 @@ import appointmentRoutes from './modules/appointments/appointments.routes.js';
 import adminRoutes from './modules/admin/admin.routes.js';
 import patientRoutes from './modules/patients/patients.routes.js';
 import catalogAdminRoutes from './modules/catalog/catalog-admin.routes.js';
+import saludsystemRoutes from './modules/saludsystem/saludsystem.routes.js';
 import webhookRoutes from './modules/communications/webhooks.js';
 import communicationRoutes from './modules/communications/communications.routes.js';
 import conversationRoutes from './modules/conversations/conversations.routes.js';
@@ -106,6 +107,7 @@ export function createApp() {
   // Los módulos específicos van antes del router general de /api/staff.
   app.use('/api/staff/patients', patientRoutes);
   app.use('/api/staff/catalog', catalogAdminRoutes);
+  app.use('/api/staff/saludsystem', saludsystemRoutes);
   app.use('/api/staff/communications', communicationRoutes);
   app.use('/api/staff/conversations', conversationRoutes);
   app.use('/api/staff', appointmentRoutes);

@@ -1,0 +1,201 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { query, withTransaction } from '../../db/pool.js';
+import { asyncHandler, badRequest, conflict, notFound, parse } from '../../lib/errors.js';
+import { requireAuth, requirePermission } from '../../middleware/auth.js';
+import { queryId } from '../appointments/schemas.js';
+import { audit } from '../audit/audit.service.js';
+import { getSyncSettings } from './sync.service.js';
+import { getAssignmentSettings } from '../assignment/assignment.js';
+
+// Parámetros de la integración con SaludSystem12 (/api/staff/saludsystem). Todo lo institucional se configura aquí, no en el código.
+//   catalog:manage   → EPS, códigos de médicos, CUPS de servicios
+//   appointments:*   → asignar EPS/autorización a una cita, reintentar un envío con error
+//   settings:manage  → activar el puente y la forma de asignación (permiso protegido)
+const router = Router();
+router.use(requireAuth);
+const inst = (req) => req.user.institution_id;
+const idParam = z.object({ id: queryId });
+const code = z.string().trim().regex(/^[A-Za-z0-9-]{1,20}$/, 'Solo letras, números y guion (máx. 20)');
+const cups = code.min(4);
+
+// ---- EPS ----
+const payerFields = {
+  name: z.string().trim().min(3).max(120),
+  saludsystemAdmin: code,
+  active: z.boolean().optional(),
+  portalBookable: z.boolean().optional(),
+  requiresAuthorization: z.boolean().optional(),
+  manualReview: z.boolean().optional(),
+};
+const PAYER_SELECT = `SELECT id, name, saludsystem_admin AS "saludsystemAdmin", active, portal_bookable AS "portalBookable",
+  requires_authorization AS "requiresAuthorization", manual_review AS "manualReview" FROM payers`;
+
+router.get('/payers', requirePermission('catalog:read', 'appointments:read'), asyncHandler(async (req, res) => {
+  const { rows } = await query(`${PAYER_SELECT} WHERE institution_id = $1 ORDER BY name`, [inst(req)]);
+  res.json(rows);
+}));
+
+router.post('/payers', requirePermission('catalog:manage'), asyncHandler(async (req, res) => {
+  const b = parse(z.object(payerFields), req.body);
+  try {
+    const { rows: [p] } = await query(
+      `INSERT INTO payers (institution_id, name, saludsystem_admin, active, portal_bookable, requires_authorization, manual_review)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      [inst(req), b.name, b.saludsystemAdmin, b.active ?? true, b.portalBookable ?? true, b.requiresAuthorization ?? false, b.manualReview ?? false],
+    );
+    await audit(req, { action: 'CREAR_EPS', module: 'catalog', entity: 'payer', entityId: p.id, detail: b });
+    res.status(201).json({ id: p.id });
+  } catch (err) {
+    if (err.code === '23505') throw conflict('Ya existe una EPS con ese código de SaludSystem12');
+    throw err;
+  }
+}));
+
+router.patch('/payers/:id', requirePermission('catalog:manage'), asyncHandler(async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const b = parse(z.object(payerFields).partial(), req.body);
+  const map = { name: 'name', saludsystemAdmin: 'saludsystem_admin', active: 'active', portalBookable: 'portal_bookable',
+    requiresAuthorization: 'requires_authorization', manualReview: 'manual_review' };
+  const entries = Object.entries(b).filter(([, v]) => v !== undefined);
+  if (!entries.length) throw badRequest('Nada que actualizar');
+  try {
+    const { rowCount } = await query(
+      `UPDATE payers SET ${entries.map(([k], i) => `${map[k]} = $${i + 3}`).join(', ')}, updated_at = now() WHERE id = $1 AND institution_id = $2`,
+      [id, inst(req), ...entries.map(([, v]) => v)],
+    );
+    if (!rowCount) throw notFound('EPS no encontrada');
+  } catch (err) {
+    if (err.code === '23505') throw conflict('Ya existe una EPS con ese código de SaludSystem12');
+    throw err;
+  }
+  await audit(req, { action: 'ACTUALIZAR_EPS', module: 'catalog', entity: 'payer', entityId: id, detail: b });
+  res.json({ ok: true });
+}));
+
+// ---- Códigos del profesional en SaludSystem12 (reemplaza la lista completa) ----
+router.get('/professionals/:id/codes', requirePermission('catalog:read', 'professionals:read'), asyncHandler(async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const { rows } = await query(
+    `SELECT c.code, c.is_primary AS "isPrimary", c.active FROM professional_external_codes c
+       JOIN professionals p ON p.id = c.professional_id WHERE c.professional_id = $1 AND p.institution_id = $2 ORDER BY c.is_primary DESC, c.code`,
+    [id, inst(req)],
+  );
+  res.json(rows);
+}));
+
+router.put('/professionals/:id/codes', requirePermission('catalog:manage', 'professionals:manage'), asyncHandler(async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const { codes } = parse(z.object({
+    codes: z.array(z.object({ code, isPrimary: z.boolean().optional(), active: z.boolean().optional() })).max(10),
+  }), req.body);
+  const list = codes.map((c) => ({ ...c, active: c.active ?? true }));
+  if (new Set(list.map((c) => c.code)).size !== list.length) throw badRequest('Hay códigos repetidos');
+  const primaries = list.filter((c) => c.isPrimary && c.active);
+  if (list.some((c) => c.active) && primaries.length !== 1) throw badRequest('Indique exactamente un código principal activo (agenda en la que se registran las citas nuevas)');
+  try {
+    await withTransaction(async (db) => {
+      const { rows } = await db.query('SELECT id FROM professionals WHERE id = $1 AND institution_id = $2 FOR UPDATE', [id, inst(req)]);
+      if (!rows[0]) throw notFound('Profesional no encontrado');
+      await db.query('DELETE FROM professional_external_codes WHERE professional_id = $1', [id]);
+      for (const c of list) {
+        await db.query('INSERT INTO professional_external_codes (professional_id, code, is_primary, active) VALUES ($1,$2,$3,$4)',
+          [id, c.code, Boolean(c.isPrimary), c.active]);
+      }
+      await audit(req, { action: 'ACTUALIZAR_CODIGOS_SALUDSYSTEM12', module: 'catalog', entity: 'professional', entityId: id, detail: { codigos: list.map((c) => c.code) } }, db);
+    });
+  } catch (err) {
+    if (err.code === '23505') throw conflict('Uno de los códigos ya está asignado a otro profesional');
+    throw err;
+  }
+  res.json({ ok: true });
+}));
+
+// ---- CUPS del servicio ----
+router.patch('/services/:id', requirePermission('catalog:manage'), asyncHandler(async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const b = parse(z.object({ cupsFirst: cups.nullable(), cupsControl: cups.nullable() }).partial(), req.body);
+  const sets = []; const vals = [];
+  if (b.cupsFirst !== undefined) { vals.push(b.cupsFirst); sets.push(`saludsystem_cups_first = $${vals.length + 2}`); }
+  if (b.cupsControl !== undefined) { vals.push(b.cupsControl); sets.push(`saludsystem_cups_control = $${vals.length + 2}`); }
+  if (!sets.length) throw badRequest('Nada que actualizar');
+  const { rowCount } = await query(`UPDATE specialties SET ${sets.join(', ')}, updated_at = now() WHERE id = $1 AND institution_id = $2`, [id, inst(req), ...vals]);
+  if (!rowCount) throw notFound('Servicio no encontrado');
+  await audit(req, { action: 'ACTUALIZAR_CUPS_SERVICIO', module: 'catalog', entity: 'service', entityId: id, detail: b });
+  res.json({ ok: true });
+}));
+
+// ---- EPS y autorización de una cita ----
+router.patch('/appointments/:id/payer', requirePermission('appointments:update', 'appointments:manage'), asyncHandler(async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const b = parse(z.object({ payerId: queryId.nullable(), authorizationNo: z.string().trim().max(30).nullable().optional() }), req.body);
+  await withTransaction(async (db) => {
+    const { rows: [a] } = await db.query(
+      `SELECT a.id, a.status, a.saludsystem_sync_status AS sync FROM appointments a JOIN sites s ON s.id = a.site_id
+        WHERE a.id = $1 AND s.institution_id = $2 FOR UPDATE OF a`, [id, inst(req)]);
+    if (!a) throw notFound('Cita no encontrada');
+    if (a.sync === 'ENVIADO') throw conflict('La cita ya está registrada en SaludSystem12; la EPS se corrige allá');
+    if (b.payerId) {
+      const { rows } = await db.query('SELECT 1 FROM payers WHERE id = $1 AND institution_id = $2 AND active', [b.payerId, inst(req)]);
+      if (!rows[0]) throw badRequest('La EPS indicada no existe o está inactiva');
+    }
+    await db.query('UPDATE appointments SET payer_id = $2, authorization_no = $3, updated_at = now() WHERE id = $1',
+      [id, b.payerId, b.authorizationNo ?? null]);
+    await audit(req, { action: 'ASIGNAR_EPS_CITA', module: 'appointments', entity: 'appointment', entityId: id, detail: { payerId: b.payerId, autorizacion: Boolean(b.authorizationNo) } }, db);
+  });
+  res.json({ ok: true });
+}));
+
+// ---- Estado de la cola y reintento ----
+router.get('/status', requirePermission('appointments:read'), asyncHandler(async (req, res) => {
+  const { rows: counts } = await query(
+    `SELECT a.saludsystem_sync_status AS status, count(*)::int AS n FROM appointments a JOIN sites s ON s.id = a.site_id
+      WHERE s.institution_id = $1 AND a.status IN ('CONFIRMADA','REGISTRADA_EN_SALUDSYSTEM12') GROUP BY 1`, [inst(req)]);
+  const { rows: errors } = await query(
+    `SELECT a.id, a.code, a.start_at AS "startAt", a.saludsystem_sync_error AS error, a.saludsystem_sync_attempts AS attempts
+       FROM appointments a JOIN sites s ON s.id = a.site_id
+      WHERE s.institution_id = $1 AND a.saludsystem_sync_status = 'ERROR' ORDER BY a.start_at LIMIT 50`, [inst(req)]);
+  const { rows: [busy] } = await query('SELECT count(*)::int AS n, max(synced_at) AS "lastSync" FROM external_busy_slots');
+  res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), counts, errors, busySlots: busy });
+}));
+
+router.post('/appointments/:id/retry', requirePermission('appointments:update', 'appointments:manage'), asyncHandler(async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const { rowCount } = await query(
+    `UPDATE appointments a SET saludsystem_sync_status = 'PENDIENTE', saludsystem_sync_attempts = 0, saludsystem_next_try_at = NULL,
+            saludsystem_sync_error = NULL, saludsystem_locked_until = NULL
+       FROM sites s WHERE a.id = $1 AND s.id = a.site_id AND s.institution_id = $2 AND a.saludsystem_sync_status = 'ERROR' AND a.status = 'CONFIRMADA'`,
+    [id, inst(req)]);
+  if (!rowCount) throw conflict('La cita no está en error de envío');
+  await audit(req, { action: 'REINTENTAR_ENVIO_SALUDSYSTEM12', module: 'appointments', entity: 'appointment', entityId: id });
+  res.json({ ok: true });
+}));
+
+// ---- Ajustes (puente y asignación) ----
+router.put('/settings', requirePermission('settings:manage'), asyncHandler(async (req, res) => {
+  const b = parse(z.object({
+    sync: z.object({
+      enabled: z.boolean(), intervalSeconds: z.number().int().min(15).max(3600), maxAttempts: z.number().int().min(1).max(20),
+      saludsystemUser: z.string().trim().min(2).max(50),
+    }).partial().optional(),
+    assignment: z.object({ mode: z.enum(['EQUITATIVO', 'PRIMER_LIBRE']), keepSameProfessionalOnControl: z.boolean() }).partial().optional(),
+  }), req.body);
+  await withTransaction(async (db) => {
+    if (b.sync) {
+      const cur = await getSyncSettings(db);
+      await db.query(`INSERT INTO settings (key, value, updated_by) VALUES ('saludsystem_sync', $1, $2)
+                      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [JSON.stringify({ ...cur, ...b.sync }), req.user.id]);
+    }
+    if (b.assignment) {
+      const cur = await getAssignmentSettings(db);
+      await db.query(`INSERT INTO settings (key, value, updated_by) VALUES ('assignment', $1, $2)
+                      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [JSON.stringify({ ...cur, ...b.assignment }), req.user.id]);
+    }
+    await audit(req, { action: 'CAMBIAR_AJUSTES_SALUDSYSTEM12', module: 'settings', entity: 'settings', detail: b }, db);
+  });
+  res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }) });
+}));
+
+export default router;

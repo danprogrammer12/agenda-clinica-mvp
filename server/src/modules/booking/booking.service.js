@@ -178,7 +178,16 @@ async function createAppointment(req, input, {
       }
 
       // Turno: bloqueo de la fila del profesional + nueva consulta de disponibilidad (y el índice único de respaldo).
-      const slot = await reserveSlot(db, { specialtyId, siteId, professionalId: professionalId ?? null, date, time });
+      // Continuidad: si el paciente ya fue atendido (o tiene cita) en este servicio, se prefiere el mismo profesional.
+      const { rows: [prev] } = await db.query(
+        `SELECT professional_id FROM appointments
+          WHERE patient_id = $1 AND specialty_id = $2 AND status IN ('ATENDIDA','REGISTRADA_EN_SALUDSYSTEM12','CONFIRMADA')
+          ORDER BY start_at DESC LIMIT 1`,
+        [patient.id, specialtyId],
+      );
+      const slot = await reserveSlot(db, {
+        specialtyId, siteId, professionalId: professionalId ?? null, date, time, preferredProfessionalId: prev?.professional_id ?? null,
+      });
 
       const { rows: [appt] } = await db.query(
         `INSERT INTO appointments

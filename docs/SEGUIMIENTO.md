@@ -505,3 +505,9 @@ Además: cambio de la propia contraseña (`POST /api/auth/password`, «Mi cuenta
 No requiere migraciones. **Pendiente de publicar** y de confirmar en el hosting `TRUST_PROXY`, del que dependen los límites por IP.
 
 En la misma revisión: la disponibilidad no tenía en cuenta el horario de atención de la sede (solo se validaba al crear la agenda). Ahora se recortan los turnos a ese horario, salvo las aperturas extraordinarias, y al guardarlo se avisa cuántos horarios quedan por fuera.
+
+## 2026-12-03 · Integración SaludSystem12 aplicada (rama `integracion/saludsystem12`, sin commit)
+- Parche aplicado sobre `seguridad/alcance-y-acceso` (76a4b6e): migración 017, asignación equitativa, puente (apagado por defecto), dependencia `mssql`.
+- Pruebas: 66 unitarias, 254 de integración y 27 E2E en verde; lint y build web correctos. En la primera corrida falló una vez `17-agente-transacciones` («FUERA de la transacción»); en la segunda pasó (intermitente, sin investigar).
+- La migración 017 no se aplicó a ninguna base persistente. Los scripts SQL Server NUNCA se han ejecutado; requieren una base de pruebas.
+- **Pendiente antes de publicar:** las rutas de `/api/staff/saludsystem` filtran por institución pero no por sede (`/status`, `/appointments/:id/payer`, `/appointments/:id/retry`, códigos de profesionales compartidos). Revisar contra las reglas de alcance de 45b0980.

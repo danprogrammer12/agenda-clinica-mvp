@@ -427,6 +427,7 @@ export async function rescheduleAppointment(req, id, { professionalId = null, si
     extraUpdate: async (db, current) => {
       const slot = await reserveSlot(db, {
         specialtyId: current.specialty_id, siteId, professionalId, date, time, excludeAppointmentId: current.id,
+        preferredProfessionalId: current.professional_id,   // al reprogramar sin indicar profesional se conserva el actual si está libre
       });
       if (new Date(slot.startAt).getTime() === new Date(current.start_at).getTime()
         && slot.professionalId === current.professional_id && slot.siteId === current.site_id) {
