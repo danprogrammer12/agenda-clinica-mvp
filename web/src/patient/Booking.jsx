@@ -5,13 +5,13 @@ import { addDays, DOC_TYPES, fmtClock, fmtDateTime, fmtPlainDate, isoDate, LONG_
 import { Alert, Field, Spinner, StatusBadge, usePageTitle, usePublicConfig } from '../ui.jsx';
 import Captcha, { captchaActive } from '../Captcha.jsx';
 
-const STEPS = ['Sus datos', 'Verificación', 'Servicio', 'Sede', 'Fecha y horario', 'Confirmación'];
+const STEPS = ['Sus datos', 'Servicio', 'Sede', 'Fecha y horario', 'Confirmación'];
 const DAYS_SHOWN = 28;
 const NAME_RE = /^[\p{L}][\p{L}\p{M}' .-]*$/u;
 
 const emptyPatient = { documentType: 'CC', documentNumber: '', firstNames: '', lastNames: '', phone: '', email: '' };
 // Campo con error devuelto por el servidor → paso del formulario donde se corrige.
-const FIELD_STEP = { documentType: 0, documentNumber: 0, firstNames: 0, lastNames: 0, phone: 0, email: 0, verificationToken: 1, specialtyId: 2, siteId: 3, professionalId: 3, date: 4, time: 4, reason: 5 };
+const FIELD_STEP = { documentType: 0, documentNumber: 0, firstNames: 0, lastNames: 0, phone: 0, email: 0, specialtyId: 1, siteId: 2, professionalId: 2, date: 3, time: 3, reason: 4 };
 
 export default function Booking() {
   usePageTitle('Solicitar cita');
@@ -33,12 +33,9 @@ export default function Booking() {
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState(null);
-  // Comprobante de verificación del teléfono: solo vale para el documento y teléfono con que se obtuvo.
-  const [verification, setVerification] = useState(null);
   const [website, setWebsite] = useState(''); // campo trampa contra envíos automatizados
   const [captchaToken, setCaptchaToken] = useState(null);
   const [captchaReset, setCaptchaReset] = useState(0); // cada ficha sirve una vez
-  const verified = verification?.key === identityKey(patient) ? verification : null;
   const headingRef = useRef(null);
 
   const service = services?.find((s) => s.id === serviceId);
@@ -70,7 +67,7 @@ export default function Booking() {
       .then(setSlots)
       .catch((e) => { setSlots([]); setError(errorText(e)); });
   }
-  useEffect(() => { if (step === 4) loadSlots(); }, [date, professionalId, siteId, serviceId, step]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (step === 3) loadSlots(); }, [date, professionalId, siteId, serviceId, step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Al cambiar de paso, el foco va al título del paso (lectores de pantalla y teclado).
   useEffect(() => { headingRef.current?.focus(); }, [step, result]);
@@ -130,7 +127,6 @@ export default function Booking() {
           reason: service?.requiresReason ? reason.trim() : undefined,
           dataConsent,
           contactConsent,
-          verificationToken: verified?.token,
           website: website || undefined,
           captchaToken: captchaToken ?? undefined,
         },
@@ -138,14 +134,11 @@ export default function Booking() {
       setResult(res);
     } catch (e) {
       setError(errorText(e));
-      if (/verifi/i.test(e.message)) {
-        setVerification(null); // comprobante vencido, usado o que no corresponde: verificar de nuevo
-        setStep(1);
-      } else if (e.status === 409 && /horario/i.test(e.message)) {
-        setStep(4);
+      if (e.status === 409 && /horario/i.test(e.message)) {
+        setStep(3);
         loadSlots();
       } else if (e.details?.length) {
-        const target = Math.min(...e.details.map((d) => FIELD_STEP[d.field] ?? 5));
+        const target = Math.min(...e.details.map((d) => FIELD_STEP[d.field] ?? 4));
         setFieldErrors(Object.fromEntries(e.details.map((d) => [d.field, d.message])));
         setStep(target);
       }
@@ -219,11 +212,6 @@ export default function Booking() {
         )}
 
         {step === 1 && (
-          <VerifyPhone patient={patient} config={config} verification={verification} onVerified={setVerification}
-            onBack={() => go(0)} onNext={() => go(2)} headingRef={headingRef} />
-        )}
-
-        {step === 2 && (
           <div>
             <h2 ref={headingRef} tabIndex={-1}>¿Qué servicio necesita?</h2>
             <p className="step-lead">Estos son los servicios habilitados para solicitud en línea.</p>
@@ -246,13 +234,13 @@ export default function Booking() {
               </div>
             )}
             <div className="wizard-nav">
-              <button type="button" className="btn btn-ghost" onClick={() => go(1)}>Atrás</button>
-              <button type="button" className="btn" disabled={!serviceId} onClick={() => go(3)}>Continuar</button>
+              <button type="button" className="btn btn-ghost" onClick={() => go(0)}>Atrás</button>
+              <button type="button" className="btn" disabled={!serviceId} onClick={() => go(2)}>Continuar</button>
             </div>
           </div>
         )}
 
-        {step === 3 && (
+        {step === 2 && (
           <div>
             <h2 ref={headingRef} tabIndex={-1}>Sede y profesional</h2>
             <p className="step-lead">{service?.name}. Elija la sede donde quiere ser atendido.</p>
@@ -275,13 +263,13 @@ export default function Booking() {
               </>
             )}
             <div className="wizard-nav">
-              <button type="button" className="btn btn-ghost" onClick={() => go(2)}>Atrás</button>
-              <button type="button" className="btn" disabled={!siteId} onClick={() => go(4)}>Continuar</button>
+              <button type="button" className="btn btn-ghost" onClick={() => go(1)}>Atrás</button>
+              <button type="button" className="btn" disabled={!siteId} onClick={() => go(3)}>Continuar</button>
             </div>
           </div>
         )}
 
-        {step === 4 && (
+        {step === 3 && (
           <div>
             <h2 ref={headingRef} tabIndex={-1}>Fecha y horario de preferencia</h2>
             <p className="step-lead">{service?.name} · {site?.name}. Elija un día y una hora de preferencia: la Clínica los confirma.</p>
@@ -300,7 +288,7 @@ export default function Booking() {
               {!date && <p className="muted center">Seleccione un día para ver los horarios disponibles.</p>}
               {date && !visibleSlots && <Spinner label="Buscando horarios…" />}
               {date && visibleSlots?.length === 0 && (
-                <Alert kind="info">No hay horarios disponibles ese día. Pruebe otro díau otra sede.</Alert>
+                <Alert kind="info">No hay horarios disponibles ese día. Pruebe otro día u otra sede.</Alert>
               )}
             </div>
             {visibleSlots?.length > 0 && (
@@ -317,19 +305,19 @@ export default function Booking() {
               </div>
             )}
             <div className="wizard-nav">
-              <button type="button" className="btn btn-ghost" onClick={() => go(3)}>Atrás</button>
-              <button type="button" className="btn" disabled={!slot} onClick={() => go(5)}>Continuar</button>
+              <button type="button" className="btn btn-ghost" onClick={() => go(2)}>Atrás</button>
+              <button type="button" className="btn" disabled={!slot} onClick={() => go(4)}>Continuar</button>
             </div>
           </div>
         )}
 
-        {step === 5 && (
+        {step === 4 && (
           <div>
             <h2 ref={headingRef} tabIndex={-1}>Revise y envíe su solicitud</h2>
             <dl className="summary">
               <dt>Paciente</dt><dd>{patient.firstNames} {patient.lastNames}</dd>
               <dt>Documento</dt><dd>{patient.documentType} {patient.documentNumber}</dd>
-              <dt>Teléfono</dt><dd>{patient.phone} · {verified ? 'verificado con código' : 'sin verificar'}</dd>
+              <dt>Teléfono</dt><dd>{patient.phone}</dd>
               <dt>Correo</dt><dd>{patient.email || 'No registrado'}</dd>
               <dt>Servicio</dt><dd>{service?.name}</dd>
               <dt>Sede</dt><dd>{site?.name}</dd>
@@ -372,19 +360,13 @@ export default function Booking() {
               {fieldErrors.contactConsent && <small className="field-error" id="cc-err" role="alert">{fieldErrors.contactConsent}</small>}
             </div>
 
-            {!verified && (
-              <Alert kind="info">
-                Su teléfono no está verificado: la solicitud quedará <strong>sin verificar</strong> y su aceptación quedará asociada
-                solo a esta solicitud. La Clínica le contactará para confirmar sus datos antes de registrar la autorización a su nombre.
-              </Alert>
-            )}
             <Alert kind="warning">
               Al enviar, su solicitud queda <strong>pendiente de revisión</strong>. No es una cita confirmada hasta que el personal
               de la Clínica la apruebe.
             </Alert>
             <Captcha config={config} onToken={setCaptchaToken} resetKey={captchaReset} />
             <div className="wizard-nav">
-              <button type="button" className="btn btn-ghost" onClick={() => go(4)} disabled={sending}>Atrás</button>
+              <button type="button" className="btn btn-ghost" onClick={() => go(3)} disabled={sending}>Atrás</button>
               <button type="button" className="btn btn-success" onClick={submit} disabled={sending || (captchaActive(config) && !captchaToken)}>{sending ? 'Enviando…' : 'Enviar solicitud'}</button>
             </div>
           </div>
@@ -398,9 +380,9 @@ export default function Booking() {
           <dl>
             {patient.firstNames.trim() && step > 0 && (<><dt>Paciente</dt><dd>{patient.firstNames.trim()} {patient.lastNames.trim()}</dd></>)}
             <dt>Servicio</dt><dd>{service.name}</dd>
-            {site && step >= 3 && (<><dt>Sede</dt><dd>{site.name}</dd></>)}
-            {step >= 4 && (<><dt>Profesional</dt><dd>{'Lo asigna la Clínica'}</dd></>)}
-            {date && step >= 4 && (<><dt>Fecha</dt><dd>{fmtPlainDate(date, LONG_DATE)}{slot ? ` · ${fmtClock(slot.time)}` : ''}</dd></>)}
+            {site && step >= 2 && (<><dt>Sede</dt><dd>{site.name}</dd></>)}
+            {step >= 3 && (<><dt>Profesional</dt><dd>{'Lo asigna la Clínica'}</dd></>)}
+            {date && step >= 3 && (<><dt>Fecha</dt><dd>{fmtPlainDate(date, LONG_DATE)}{slot ? ` · ${fmtClock(slot.time)}` : ''}</dd></>)}
           </dl>
         ) : (
           <p className="muted small">Aquí verá el resumen a medida que avance.</p>
@@ -433,12 +415,6 @@ function Receipt({ result, patient, contactConsent, headingRef }) {
           <h1 ref={headingRef} tabIndex={-1}>Recibimos su solicitud</h1>
           <StatusBadge status={result.status} />
         </div>
-        {result.verification === 'SIN_VERIFICAR' && (
-          <Alert kind="info">
-            Su solicitud quedó <strong>sin verificar</strong> porque no se confirmó el teléfono con un código. La Clínica se comunicará
-            con usted para confirmar sus datos.
-          </Alert>
-        )}
         <Alert kind="warning">
           Su solicitud está <strong>pendiente de revisión</strong>. Todavía <strong>no es una cita confirmada</strong>: el personal
           de la Clínica la revisará y podrá confirmarla, proponerle otro horario o pedirle información adicional.
@@ -485,153 +461,6 @@ function Receipt({ result, patient, contactConsent, headingRef }) {
           <Link className="btn btn-ghost" to="/">Volver al inicio</Link>
         </div>
       </section>
-    </div>
-  );
-}
-
-/** El comprobante de verificación solo vale para este documento y este teléfono. */
-function identityKey(p) {
-  return `${p.documentType}|${p.documentNumber.trim().toUpperCase()}|${p.phone.trim()}`;
-}
-
-const CHANNEL_NAME = { WHATSAPP: 'WhatsApp', SMS: 'Mensaje de texto (SMS)' };
-
-/**
- * Verificación del teléfono con un código de un solo uso. El código lo genera, guarda y valida
- * el servidor; aquí solo se pide y se escribe. Verificar el teléfono no prueba la identidad.
- */
-function VerifyPhone({ patient, config, verification, onVerified, onBack, onNext, headingRef }) {
-  const channels = useMemo(() => config?.verification?.channels ?? [], [config]);
-  const required = config?.verification?.mode === 'required';
-  const key = identityKey(patient);
-  const done = verification?.key === key;
-  const [channel, setChannel] = useState(channels[0] ?? null);
-  const [sent, setSent] = useState(null);
-  const [code, setCode] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [wait, setWait] = useState(0);
-  const [captchaToken, setCaptchaToken] = useState(null);
-  const [captchaReset, setCaptchaReset] = useState(0);
-
-  useEffect(() => { if (!channel && channels.length) setChannel(channels[0]); }, [channels, channel]);
-  useEffect(() => { setSent(null); setCode(''); setError(''); }, [key]);
-  useEffect(() => {
-    if (wait <= 0) return undefined;
-    const t = setTimeout(() => setWait((w) => w - 1), 1000);
-    return () => clearTimeout(t);
-  }, [wait]);
-
-  async function send() {
-    setBusy(true);
-    setError('');
-    try {
-      const res = await api('/public/verifications', {
-        method: 'POST',
-        body: {
-          documentType: patient.documentType, documentNumber: patient.documentNumber, phone: patient.phone, channel,
-          captchaToken: captchaToken ?? undefined,
-        },
-      });
-      setSent(res);
-      setCode('');
-      setWait(res.resendAfterSeconds);
-    } catch (e) {
-      setError(errorText(e));
-      const m = /Espere (\d+) segundos/.exec(e.message);
-      if (m) setWait(Number(m[1]));
-    } finally {
-      setBusy(false);
-      setCaptchaReset((k) => k + 1);
-    }
-  }
-
-  async function check(e) {
-    e.preventDefault();
-    if (!/^\d{6}$/.test(code)) return setError('Escriba los 6 dígitos del código');
-    setBusy(true);
-    setError('');
-    try {
-      const res = await api('/public/verifications/check', { method: 'POST', body: { verificationId: sent.verificationId, code } });
-      onVerified({ key, token: res.verificationToken });
-    } catch (err) {
-      setError(errorText(err));
-      if ([409, 410, 429].includes(err.status)) setSent(null); // hay que pedir un código nuevo
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div>
-      <h2 ref={headingRef} tabIndex={-1}>Verifique su teléfono</h2>
-      {channels.length > 0 && (
-        <p className="step-lead">
-          Le enviaremos un código de 6 dígitos al <strong>{patient.phone}</strong> para comprobar que ese número es suyo. Así,
-          nadie más puede hacer solicitudes que cuenten como suyas con su número de documento. Esta verificación confirma su
-          teléfono de contacto; no reemplaza la validación de identidad que hace la Clínica.
-        </p>
-      )}
-      <Alert>{error}</Alert>
-
-      {done ? (
-        <Alert kind="success">Teléfono verificado. Puede continuar con su solicitud.</Alert>
-      ) : channels.length === 0 ? (
-        <Alert kind="info">
-          La verificación por código todavía no está disponible.{' '}
-          {required
-            ? 'Por ahora no es posible enviar la solicitud en línea: comuníquese con la Clínica.'
-            : 'Puede continuar sin verificar: la Clínica le contactará para confirmar sus datos.'}
-        </Alert>
-      ) : !sent ? (
-        <>
-          {channels.length > 1 && (
-            <div className="choice-grid" role="radiogroup" aria-label="Canal para recibir el código">
-              {channels.map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={c === channel}
-                  className={`choice ${c === channel ? 'selected' : ''}`} onClick={() => setChannel(c)}>
-                  <strong>{CHANNEL_NAME[c]}</strong>
-                </button>
-              ))}
-            </div>
-          )}
-          <Captcha config={config} onToken={setCaptchaToken} resetKey={captchaReset} />
-          <p>
-            <button type="button" className="btn" onClick={send} disabled={busy || wait > 0 || !channel || (captchaActive(config) && !captchaToken)}>
-              {busy ? 'Enviando…' : wait > 0 ? `Enviar código (${wait} s)` : `Enviar código por ${CHANNEL_NAME[channel] ?? ''}`}
-            </button>
-          </p>
-        </>
-      ) : (
-        <form onSubmit={check} noValidate>
-          <p>Enviamos el código por {CHANNEL_NAME[sent.channel]} al {sent.sentTo}. Vence: {fmtDateTime(sent.expiresAt)}.</p>
-          <Field label="Código de verificación" htmlFor="otp" required hint={`Tiene ${sent.maxAttempts} intentos`}>
-            <input id="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} aria-describedby="otp-hint" />
-          </Field>
-          <div className="row-actions">
-            <button className="btn" type="submit" disabled={busy}>{busy ? 'Verificando…' : 'Verificar'}</button>
-            <button type="button" className="btn btn-ghost" onClick={send} disabled={busy || wait > 0}>
-              {wait > 0 ? `Enviar otro código (${wait} s)` : 'Enviar otro código'}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {!done && !required && channels.length > 0 && (
-        <p className="muted small">
-          Si no puede recibir el código, puede continuar sin verificar: su solicitud quedará marcada como no verificada y la
-          Clínica le contactará para confirmar sus datos.
-        </p>
-      )}
-      <div className="wizard-nav">
-        <button type="button" className="btn btn-ghost" onClick={onBack}>Atrás</button>
-        {done ? (
-          <button type="button" className="btn" onClick={onNext}>Continuar</button>
-        ) : !required ? (
-          <button type="button" className="btn btn-ghost" onClick={onNext}>Continuar sin verificar</button>
-        ) : null}
-      </div>
     </div>
   );
 }

@@ -149,3 +149,30 @@ test('cambiar la propia contraseña exige la actual, aplica la regla y cierra la
   expect(await api('/auth/login', { method: 'POST', body: { username: u.username, password: PASSWORD } }), 401);
   await login(u.username, next);
 });
+
+test('SaludSystem12: con alcance de una sede no se ve ni se cambia lo de otra, ni lo de toda la institución', async () => {
+  const base = '/staff/saludsystem';
+  const own = await appointmentId(expect(await request(A, day(4), '10:00'), 201).code);
+  const other = await appointmentId(expect(await request(B, day(4), '10:00'), 201).code);
+  await pool.query("UPDATE appointments SET status = 'CONFIRMADA', saludsystem_sync_status = 'ERROR' WHERE id = ANY($1::int[])", [[own, other]]);
+
+  const seen = expect(await api(`${base}/status`, { cookie: c.coordA }), 200).errors.map((e) => e.id);
+  assert.ok(seen.includes(own));
+  assert.ok(!seen.includes(other));
+
+  const payer = (id) => api(`${base}/appointments/${id}/payer`, { method: 'PATCH', cookie: c.coordA, body: { payerId: null } });
+  const retry = (id) => api(`${base}/appointments/${id}/retry`, { method: 'POST', cookie: c.coordA });
+  expect(await payer(other), 404);
+  expect(await retry(other), 404);
+  expect(await retry(own), 200);
+
+  const codes = (professionalId) => api(`${base}/professionals/${professionalId}/codes`, { method: 'PUT', cookie: c.coordA, body: { codes: [] } });
+  expect(await codes(B.professional.id), 404);
+  const shared = await fixture(boss, { site: A.site, service: A.service });
+  expect(await api(`/staff/catalog/professionals/${shared.professional.id}`, { method: 'PATCH', cookie: boss, body: { siteIds: [A.site.id, B.site.id] } }), 200);
+  expect(await codes(shared.professional.id), 403);
+  expect(await codes(A.professional.id), 200);
+
+  expect(await api(`${base}/payers`, { method: 'POST', cookie: c.coordA, body: { name: 'EPS ajena', saludsystemAdmin: 'X1' } }), 403);
+  expect(await api(`${base}/services/${A.service.id}`, { method: 'PATCH', cookie: c.coordA, body: { cupsFirst: '890203' } }), 403);
+});

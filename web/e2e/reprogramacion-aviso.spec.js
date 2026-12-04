@@ -33,7 +33,6 @@ test('el formulario exige la autorización de contacto para poder avisar de camb
   await page.getByLabel('Apellidos').fill('Contacto');
   await page.getByLabel('Teléfono de contacto').fill(`3${rnd(9)}`);
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
-  await page.getByRole('button', { name: 'Continuar sin verificar' }).click();
   await page.getByRole('radiogroup', { name: 'Servicio' }).getByRole('radio').first().click();
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
   const sites = page.getByRole('radio').filter({ hasText: /Sede/ });

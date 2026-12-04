@@ -166,3 +166,8 @@ Si no se cumple, el mensaje queda `OMITIDO` con un motivo genérico (sin datos p
 - **Cola**: solo citas CONFIRMADAS con EPS asignada (y autorización si la EPS la exige). Rechazo definitivo → `ERROR` visible para admisiones (reintento manual); fallo transitorio → reintento con espera hasta `maxAttempts`.
 - **Límites conocidos**: `primera_vez` se deduce solo del historial de Salutis; la cancelación de una cita ya registrada no se propaga (manual); sede/centro de costo sin mapear; semántica de `estado` de citas01 cancelada sin verificar (script 03).
 - **Migración 017** aditiva con reversión en `rollback/017_down.sql`. Scripts SQL Server en `server/sql/saludsystem12/` (no ejecutados en SDIVINA).
+
+### D32. El portal ya no pide el código de verificación del teléfono (2026-12-04)
+- Decisión del usuario: se retira el paso «Verificación» del formulario público. El servidor conserva la verificación (la usa el canal de WhatsApp).
+- Consecuencias (D16/D26 sin cambios): las solicitudes del portal quedan `SIN_VERIFICAR`; rige el tope `MAX_UNVERIFIED_REQUESTS_PER_DOCUMENT` (2 activas por documento); la autorización queda asociada solo a la solicitud; los avisos que exigen teléfono verificado no aplican hasta que el personal lo confirme.
+- `PORTAL_VERIFICATION` no debe ser `required`: el portal quedaría sin poder enviar solicitudes.

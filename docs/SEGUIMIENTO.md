@@ -511,3 +511,7 @@ En la misma revisión: la disponibilidad no tenía en cuenta el horario de atenc
 - Pruebas: 66 unitarias, 254 de integración y 27 E2E en verde; lint y build web correctos. En la primera corrida falló una vez `17-agente-transacciones` («FUERA de la transacción»); en la segunda pasó (intermitente, sin investigar).
 - La migración 017 no se aplicó a ninguna base persistente. Los scripts SQL Server NUNCA se han ejecutado; requieren una base de pruebas.
 - **Pendiente antes de publicar:** las rutas de `/api/staff/saludsystem` filtran por institución pero no por sede (`/status`, `/appointments/:id/payer`, `/appointments/:id/retry`, códigos de profesionales compartidos). Revisar contra las reglas de alcance de 45b0980.
+
+### 2026-12-04
+- Corregido el alcance por sede en `/api/staff/saludsystem` (prueba nueva en `29-alcance-y-acceso`). EPS, CUPS y ajustes exigen alcance de toda la institución.
+- Retirado el paso del código en el portal (D32). Pruebas: 66 unitarias, 255 de integración, 25 E2E (se retiraron 2 del código). Lint y build correctos. Sin commit.

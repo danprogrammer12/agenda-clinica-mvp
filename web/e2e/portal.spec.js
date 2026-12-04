@@ -36,29 +36,18 @@ async function chooseSlot(page) {
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
 }
 
-test('solicitud con el teléfono verificado por código: comprobante y consulta de estado', async ({ page, request }) => {
+test('solicitud sin código de verificación: comprobante y consulta de estado', async ({ page }) => {
   const person = await fillPatient(page);
-
-  // Paso 2: verificación del teléfono (canal de pruebas; el código se lee como si fuera el teléfono).
-  await expect(page.getByRole('heading', { name: 'Verifique su teléfono' })).toBeVisible();
-  await page.getByRole('button', { name: /Enviar código por WhatsApp/ }).click();
-  await expect(page.getByText(/Enviamos el código por WhatsApp/)).toBeVisible();
-  const { code } = await (await request.get(`/__e2e/otp?to=%2B57${person.phone}`)).json();
-  expect(code).toMatch(/^\d{6}$/);
-  await page.getByLabel('Código de verificación').fill(code);
-  await page.getByRole('button', { name: 'Verificar', exact: true }).click();
-  await expect(page.getByText('Teléfono verificado. Puede continuar con su solicitud.')).toBeVisible();
-  await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Verifique su teléfono' })).toHaveCount(0);
 
   await chooseSlot(page);
-  await expect(page.getByText(/verificado con código/)).toBeVisible();
   await page.getByLabel(/Autorizo a la Clínica Salud Divina/).check();
   await page.getByLabel(/Autorizo que la Clínica me contacte/).check();
   await page.getByRole('button', { name: 'Enviar solicitud' }).click();
 
   await expect(page.getByRole('heading', { name: 'Recibimos su solicitud' })).toBeVisible();
   await expect(page.getByText('Pendiente de revisión').first()).toBeVisible();
-  await expect(page.getByText(/quedó sin verificar/)).toHaveCount(0);
+  await expect(page.getByText(/sin verificar/)).toHaveCount(0);
   const solicitud = await page.locator('.big-code').innerText();
   expect(solicitud).toMatch(/^SOL-\d{6}$/);
 
@@ -68,24 +57,4 @@ test('solicitud con el teléfono verificado por código: comprobante y consulta 
   await page.getByLabel(/documento/i).fill(person.doc);
   await page.getByRole('button', { name: /Consultar/ }).click();
   await expect(page.getByText('Paciente P. I.').or(page.getByText(/Paciente P\./))).toBeVisible();
-});
-
-test('código incorrecto: se informa y no se marca como verificado', async ({ page }) => {
-  await fillPatient(page);
-  await page.getByRole('button', { name: /Enviar código por WhatsApp/ }).click();
-  await page.getByLabel('Código de verificación').fill('000000');
-  await page.getByRole('button', { name: 'Verificar', exact: true }).click();
-  await expect(page.getByText(/Código incorrecto|ya fue utilizado/)).toBeVisible();
-  await expect(page.getByText('Teléfono verificado.')).toHaveCount(0);
-});
-
-test('el portal sin verificar sigue funcionando y lo dice con claridad', async ({ page }) => {
-  await fillPatient(page);
-  await page.getByRole('button', { name: 'Continuar sin verificar' }).click();
-  await chooseSlot(page);
-  await expect(page.getByText(/sin verificar/).first()).toBeVisible();
-  await page.getByLabel(/Autorizo a la Clínica Salud Divina/).check();
-  await page.getByLabel(/Autorizo que la Clínica me contacte/).check();
-  await page.getByRole('button', { name: 'Enviar solicitud' }).click();
-  await expect(page.getByText(/quedó sin verificar/)).toBeVisible();
 });

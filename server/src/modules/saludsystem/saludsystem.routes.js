@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, withTransaction } from '../../db/pool.js';
-import { asyncHandler, badRequest, conflict, notFound, parse } from '../../lib/errors.js';
+import { asyncHandler, badRequest, conflict, HttpError, notFound, parse } from '../../lib/errors.js';
 import { requireAuth, requirePermission } from '../../middleware/auth.js';
 import { queryId } from '../appointments/schemas.js';
 import { audit } from '../audit/audit.service.js';
+import { scopeCondition } from '../security/scope.js';
 import { getSyncSettings } from './sync.service.js';
 import { getAssignmentSettings } from '../assignment/assignment.js';
 
@@ -15,6 +16,32 @@ import { getAssignmentSettings } from '../assignment/assignment.js';
 const router = Router();
 router.use(requireAuth);
 const inst = (req) => req.user.institution_id;
+const fullScope = (req) => req.accessContext?.scope?.full === true;
+
+/** Lo que vale para toda la institución (EPS, CUPS, ajustes) no lo cambia quien gestiona solo algunas sedes. */
+function requireFullScope(req, _res, next) {
+  next(fullScope(req) ? undefined : new HttpError(403, 'Esta configuración aplica a toda la institución'));
+}
+
+/** Condición de alcance (institución, sedes y agendas) sobre appointments `a`; agrega sus parámetros a `params`. */
+const inScope = (req, params) => scopeCondition(req.accessContext.scope, { site: 'a.site_id', professional: 'a.professional_id' },
+  (v) => { params.push(v); return `$${params.length}`; });
+
+/**
+ * El profesional debe ser de la institución y estar en el alcance. Para modificar (`write`) uno compartido, el alcance
+ * debe cubrir TODAS sus sedes: sus códigos afectan a las demás.
+ */
+async function assertProfessional(db, req, id, { write = false, lock = false } = {}) {
+  const { rows } = await db.query(`SELECT id FROM professionals WHERE id = $1 AND institution_id = $2${lock ? ' FOR UPDATE' : ''}`, [id, inst(req)]);
+  if (!rows[0]) throw notFound('Profesional no encontrado');
+  if (fullScope(req)) return;
+  const { siteIds, professionalIds } = req.accessContext.scope;
+  const { rows: sites } = await db.query('SELECT site_id FROM professional_sites WHERE professional_id = $1', [id]);
+  const own = sites.filter((s) => siteIds.includes(s.site_id));
+  if (!own.length && !professionalIds.includes(id)) throw notFound('Profesional no encontrado');
+  if (write && (!own.length || own.length !== sites.length)) throw new HttpError(403, 'El profesional atiende en sedes fuera de su alcance');
+}
+
 const idParam = z.object({ id: queryId });
 const code = z.string().trim().regex(/^[A-Za-z0-9-]{1,20}$/, 'Solo letras, números y guion (máx. 20)');
 const cups = code.min(4);
@@ -36,7 +63,7 @@ router.get('/payers', requirePermission('catalog:read', 'appointments:read'), as
   res.json(rows);
 }));
 
-router.post('/payers', requirePermission('catalog:manage'), asyncHandler(async (req, res) => {
+router.post('/payers', requirePermission('catalog:manage'), requireFullScope, asyncHandler(async (req, res) => {
   const b = parse(z.object(payerFields), req.body);
   try {
     const { rows: [p] } = await query(
@@ -52,7 +79,7 @@ router.post('/payers', requirePermission('catalog:manage'), asyncHandler(async (
   }
 }));
 
-router.patch('/payers/:id', requirePermission('catalog:manage'), asyncHandler(async (req, res) => {
+router.patch('/payers/:id', requirePermission('catalog:manage'), requireFullScope, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const b = parse(z.object(payerFields).partial(), req.body);
   const map = { name: 'name', saludsystemAdmin: 'saludsystem_admin', active: 'active', portalBookable: 'portal_bookable',
@@ -76,6 +103,7 @@ router.patch('/payers/:id', requirePermission('catalog:manage'), asyncHandler(as
 // ---- Códigos del profesional en SaludSystem12 (reemplaza la lista completa) ----
 router.get('/professionals/:id/codes', requirePermission('catalog:read', 'professionals:read'), asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
+  await assertProfessional({ query }, req, id);
   const { rows } = await query(
     `SELECT c.code, c.is_primary AS "isPrimary", c.active FROM professional_external_codes c
        JOIN professionals p ON p.id = c.professional_id WHERE c.professional_id = $1 AND p.institution_id = $2 ORDER BY c.is_primary DESC, c.code`,
@@ -95,8 +123,7 @@ router.put('/professionals/:id/codes', requirePermission('catalog:manage', 'prof
   if (list.some((c) => c.active) && primaries.length !== 1) throw badRequest('Indique exactamente un código principal activo (agenda en la que se registran las citas nuevas)');
   try {
     await withTransaction(async (db) => {
-      const { rows } = await db.query('SELECT id FROM professionals WHERE id = $1 AND institution_id = $2 FOR UPDATE', [id, inst(req)]);
-      if (!rows[0]) throw notFound('Profesional no encontrado');
+      await assertProfessional(db, req, id, { write: true, lock: true });
       await db.query('DELETE FROM professional_external_codes WHERE professional_id = $1', [id]);
       for (const c of list) {
         await db.query('INSERT INTO professional_external_codes (professional_id, code, is_primary, active) VALUES ($1,$2,$3,$4)',
@@ -112,7 +139,7 @@ router.put('/professionals/:id/codes', requirePermission('catalog:manage', 'prof
 }));
 
 // ---- CUPS del servicio ----
-router.patch('/services/:id', requirePermission('catalog:manage'), asyncHandler(async (req, res) => {
+router.patch('/services/:id', requirePermission('catalog:manage'), requireFullScope, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
   const b = parse(z.object({ cupsFirst: cups.nullable(), cupsControl: cups.nullable() }).partial(), req.body);
   const sets = []; const vals = [];
@@ -130,9 +157,10 @@ router.patch('/appointments/:id/payer', requirePermission('appointments:update',
   const { id } = parse(idParam, req.params);
   const b = parse(z.object({ payerId: queryId.nullable(), authorizationNo: z.string().trim().max(30).nullable().optional() }), req.body);
   await withTransaction(async (db) => {
+    const params = [id];
     const { rows: [a] } = await db.query(
-      `SELECT a.id, a.status, a.saludsystem_sync_status AS sync FROM appointments a JOIN sites s ON s.id = a.site_id
-        WHERE a.id = $1 AND s.institution_id = $2 FOR UPDATE OF a`, [id, inst(req)]);
+      `SELECT a.id, a.status, a.saludsystem_sync_status AS sync FROM appointments a
+        WHERE a.id = $1 AND ${inScope(req, params)} FOR UPDATE OF a`, params);
     if (!a) throw notFound('Cita no encontrada');
     if (a.sync === 'ENVIADO') throw conflict('La cita ya está registrada en SaludSystem12; la EPS se corrige allá');
     if (b.payerId) {
@@ -148,31 +176,42 @@ router.patch('/appointments/:id/payer', requirePermission('appointments:update',
 
 // ---- Estado de la cola y reintento ----
 router.get('/status', requirePermission('appointments:read'), asyncHandler(async (req, res) => {
+  const countParams = [];
   const { rows: counts } = await query(
-    `SELECT a.saludsystem_sync_status AS status, count(*)::int AS n FROM appointments a JOIN sites s ON s.id = a.site_id
-      WHERE s.institution_id = $1 AND a.status IN ('CONFIRMADA','REGISTRADA_EN_SALUDSYSTEM12') GROUP BY 1`, [inst(req)]);
+    `SELECT a.saludsystem_sync_status AS status, count(*)::int AS n FROM appointments a
+      WHERE ${inScope(req, countParams)} AND a.status IN ('CONFIRMADA','REGISTRADA_EN_SALUDSYSTEM12') GROUP BY 1`, countParams);
+  const errorParams = [];
   const { rows: errors } = await query(
     `SELECT a.id, a.code, a.start_at AS "startAt", a.saludsystem_sync_error AS error, a.saludsystem_sync_attempts AS attempts
-       FROM appointments a JOIN sites s ON s.id = a.site_id
-      WHERE s.institution_id = $1 AND a.saludsystem_sync_status = 'ERROR' ORDER BY a.start_at LIMIT 50`, [inst(req)]);
-  const { rows: [busy] } = await query('SELECT count(*)::int AS n, max(synced_at) AS "lastSync" FROM external_busy_slots');
+       FROM appointments a
+      WHERE ${inScope(req, errorParams)} AND a.saludsystem_sync_status = 'ERROR' ORDER BY a.start_at LIMIT 50`, errorParams);
+  const { scope } = req.accessContext;
+  const { rows: [busy] } = await query(
+    `SELECT count(*)::int AS n, max(e.synced_at) AS "lastSync" FROM external_busy_slots e
+       JOIN professionals p ON p.id = e.professional_id
+      WHERE p.institution_id = $1 AND ($2::boolean OR p.id = ANY($3::int[])
+        OR EXISTS (SELECT 1 FROM professional_sites ps WHERE ps.professional_id = p.id AND ps.site_id = ANY($4::int[])))`,
+    [inst(req), scope.full, scope.professionalIds, scope.siteIds]);
   res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), counts, errors, busySlots: busy });
 }));
 
 router.post('/appointments/:id/retry', requirePermission('appointments:update', 'appointments:manage'), asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
+  const params = [id];
+  const where = inScope(req, params);
+  const { rows: found } = await query(`SELECT 1 FROM appointments a WHERE a.id = $1 AND ${where}`, params);
+  if (!found[0]) throw notFound('Cita no encontrada');
   const { rowCount } = await query(
     `UPDATE appointments a SET saludsystem_sync_status = 'PENDIENTE', saludsystem_sync_attempts = 0, saludsystem_next_try_at = NULL,
             saludsystem_sync_error = NULL, saludsystem_locked_until = NULL
-       FROM sites s WHERE a.id = $1 AND s.id = a.site_id AND s.institution_id = $2 AND a.saludsystem_sync_status = 'ERROR' AND a.status = 'CONFIRMADA'`,
-    [id, inst(req)]);
+      WHERE a.id = $1 AND ${where} AND a.saludsystem_sync_status = 'ERROR' AND a.status = 'CONFIRMADA'`, params);
   if (!rowCount) throw conflict('La cita no está en error de envío');
   await audit(req, { action: 'REINTENTAR_ENVIO_SALUDSYSTEM12', module: 'appointments', entity: 'appointment', entityId: id });
   res.json({ ok: true });
 }));
 
 // ---- Ajustes (puente y asignación) ----
-router.put('/settings', requirePermission('settings:manage'), asyncHandler(async (req, res) => {
+router.put('/settings', requirePermission('settings:manage'), requireFullScope, asyncHandler(async (req, res) => {
   const b = parse(z.object({
     sync: z.object({
       enabled: z.boolean(), intervalSeconds: z.number().int().min(15).max(3600), maxAttempts: z.number().int().min(1).max(20),
