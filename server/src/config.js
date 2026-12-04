@@ -148,6 +148,7 @@ export const config = {
     retryBaseSeconds: positiveInt('COMMS_RETRY_BASE_SECONDS', 60), // espera 60 s, 120 s, 240 s… (máx. 6 h)
     batchSize: positiveInt('COMMS_BATCH_SIZE', 20),
     pollSeconds: positiveInt('COMMS_POLL_SECONDS', 15),
+    sendOnWebhook: process.env.SEND_ON_WEBHOOK === 'true', // enviar las respuestas al recibir el mensaje (sin procesador)
     workerInProcess: process.env.WORKER_INPROCESS === 'true', // false = proceso aparte: npm run worker
   },
   // Solo pruebas automatizadas: canal en memoria que nunca sale del proceso. Prohibido fuera de NODE_ENV=test.

@@ -185,3 +185,4 @@ Aquí se anota cada prueba contra un proveedor **real** (la única que cambia el
 
 ## SaludSystem12 (Infotec) — puente de agenda odontológica
 Ver D31. Variables: `SALUDSYSTEM_SQL_SERVER`, `SALUDSYSTEM_SQL_DATABASE`, `SALUDSYSTEM_SQL_USER` (`salutis_puente`), `SALUDSYSTEM_SQL_PASSWORD`, `SALUDSYSTEM_SQL_PORT`, `SALUDSYSTEM_SQL_ENCRYPT`, `SALUDSYSTEM_SQL_TRUST_CERT`. Si faltan, el puente no arranca. Orden de puesta en marcha: (1) revisar y ejecutar `01_sp_salutis_crear_cita.sql` primero en una base de pruebas, (2) `03_verificacion.sql`, (3) `02_login_puente.sql` con clave definida por la Clínica, (4) cargar EPS/códigos/CUPS por la API, (5) probar con `simular`, (6) activar `saludsystem_sync.enabled`.
+- `SEND_ON_WEBHOOK=true` (2026-12-04): envía las respuestas de WhatsApp dentro de la petición del webhook, para despliegues sin procesador permanente (Vercel).

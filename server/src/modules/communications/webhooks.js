@@ -5,6 +5,7 @@ import { HttpError } from '../../lib/errors.js';
 import { limiter } from '../../lib/rate-limit.js';
 import { log } from '../../lib/logger.js';
 import { applyEvent, recordEvent } from './delivery.service.js';
+import { processQueue } from './queue.service.js';
 import { processInbound } from '../conversations/inbound.service.js';
 import { verifyMetaSignature, verifySvixSignature, verifyTwilioSignature } from './signatures.js';
 
@@ -92,6 +93,8 @@ router.post('/meta', raw, badSignatures, async (req, res, next) => {
     log.info('webhook_meta', { eventos_nuevos: fresh });
     // Los mensajes entrantes se atienden enseguida; si falla, el procesador en segundo plano los retoma.
     if (fresh) await processInbound().catch((err) => log.error('conversaciones_entrantes_fallidas', { error: err }));
+    // Sin procesador permanente (p. ej. Vercel) las respuestas se envían en la misma petición; lo que falle queda en la cola.
+    if (fresh && config.comms.sendOnWebhook) await processQueue().catch((err) => log.error('respuestas_inmediatas_fallidas', { error: err }));
     res.json({ ok: true });
   } catch (err) { next(err); }
 });
