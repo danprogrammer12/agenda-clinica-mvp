@@ -375,7 +375,9 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
       {modal === 'confirm' && <NoteModal title="Aprobar y confirmar la cita" label="Nota (opcional)" placeholder="Ej.: Confirmada con el paciente por llamada"
         intro={`${a.specialtyName} · ${fmtDate(a.startAt)} ${fmtTime(a.startAt)} · ${a.professionalName} · ${a.siteName}`}
         confirmText="Confirmar cita" success busy={busy} error={error} onClose={() => setModal(null)}
-        onSubmit={(note) => run('confirm', { note }, 'Cita confirmada.')} />}
+        check={can('consents:manage') && can('patients:update') && (a.contactPhone || a.phone)
+          ? `Hablé con el paciente: confirmo que su teléfono es ${a.contactPhone || a.phone} y que autoriza recibir avisos.` : null}
+        onSubmit={(note, contactConfirmed) => run('confirm', { note, contactConfirmed }, 'Cita confirmada.')} />}
 
       {modal === 'attend' && <NoteModal title="Marcar como atendida" label="Nota (opcional)" confirmText="Marcar atendida" success
         busy={busy} error={error} onClose={() => setModal(null)} onSubmit={(note) => run('attend', { note }, 'Cita marcada como atendida.')} />}
@@ -499,13 +501,14 @@ function PatientLinkPanel({ appt, canManage, initialPath, onChanged }) {
   );
 }
 
-function NoteModal({ title, label, placeholder, hint, intro, required, danger, success, warning, confirmText, max, busy, error, onClose, onSubmit }) {
+function NoteModal({ title, label, placeholder, hint, intro, required, danger, success, warning, confirmText, max, busy, error, onClose, onSubmit, check }) {
+  const [checked, setChecked] = useState(false); // nunca viene marcada: la marca el funcionario
   const [note, setNote] = useState('');
   const valid = !required || note.trim().length >= 3;
   return (
     <Modal title={title} onClose={onClose} footer={<>
       <button type="button" className="btn btn-ghost" onClick={onClose}>Volver</button>
-      <button type="button" className={`btn ${danger ? 'btn-danger' : success ? 'btn-success' : ''}`} disabled={busy || !valid} onClick={() => onSubmit(note.trim())}>{busy ? 'Guardando…' : confirmText}</button>
+      <button type="button" className={`btn ${danger ? 'btn-danger' : success ? 'btn-success' : ''}`} disabled={busy || !valid} onClick={() => onSubmit(note.trim(), checked)}>{busy ? 'Guardando…' : confirmText}</button>
     </>}>
       <Alert>{error}</Alert>
       {warning && <Alert kind="warning">{warning}</Alert>}
@@ -513,6 +516,11 @@ function NoteModal({ title, label, placeholder, hint, intro, required, danger, s
       <Field label={label} htmlFor="note" hint={hint} required={required}>
         <textarea id="note" rows={3} maxLength={max ?? (required ? 200 : 300)} placeholder={placeholder} value={note} onChange={(e) => setNote(e.target.value)} aria-describedby={hint ? 'note-hint' : undefined} />
       </Field>
+      {check && (
+        <div className="consent">
+          <label><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} /> <span>{check}</span></label>
+        </div>
+      )}
     </Modal>
   );
 }

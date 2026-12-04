@@ -6,6 +6,8 @@ import { requireAuth, requirePermission } from '../../middleware/auth.js';
 import { audit } from '../audit/audit.service.js';
 import { generatePatientLink } from '../patient-links/patient-links.service.js';
 import { operationalSummary } from '../assistant/assistant.service.js';
+import { log } from '../../lib/logger.js';
+import { processQueue } from '../communications/queue.service.js';
 import * as svc from './appointments.service.js';
 import { createByStaff } from '../booking/booking.service.js';
 import { appointmentRequestFields, dateStr, id as bodyId, queryId, timeStr } from './schemas.js';
@@ -104,8 +106,11 @@ router.post('/appointments/:id/take', can.update, asyncHandler(async (req, res) 
 // Aprobar la solicitud: a partir de aquí es una cita confirmada.
 router.post('/appointments/:id/confirm', can.confirm, asyncHandler(async (req, res) => {
   const { id } = parse(idParam, req.params);
-  const { note } = parse(z.object({ note: optionalNote }), req.body ?? {});
-  res.json(await svc.confirmAppointment(req, id, { note }));
+  const { note, contactConfirmed } = parse(z.object({ note: optionalNote, contactConfirmed: z.boolean().optional() }), req.body ?? {});
+  const detail = await svc.confirmAppointment(req, id, { note, contactConfirmed });
+  // Sin procesador permanente (p. ej. Vercel) el aviso se envía en esta misma petición; lo que falle queda en la cola.
+  if (config.comms.sendOnWebhook) await processQueue().catch((err) => log.error('aviso_inmediato_fallido', { error: err }));
+  res.json(detail);
 }));
 
 router.post('/appointments/:id/request-info', can.update, asyncHandler(async (req, res) => {

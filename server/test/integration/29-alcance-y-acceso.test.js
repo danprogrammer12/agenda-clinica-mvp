@@ -176,3 +176,21 @@ test('SaludSystem12: con alcance de una sede no se ve ni se cambia lo de otra, n
   expect(await api(`${base}/payers`, { method: 'POST', cookie: c.coordA, body: { name: 'EPS ajena', saludsystemAdmin: 'X1' } }), 403);
   expect(await api(`${base}/services/${A.service.id}`, { method: 'PATCH', cookie: c.coordA, body: { cupsFirst: '890203' } }), 403);
 });
+
+test('al confirmar, la casilla registra teléfono y autorización; sin ella no se registra nada', async () => {
+  const state = async (id) => (await pool.query(
+    `SELECT p.phone_verification_method AS method,
+            (SELECT count(*)::int FROM consent_records c WHERE c.patient_id = p.id AND c.channel = 'VERBAL') AS verbal,
+            (SELECT count(*)::int FROM communications m WHERE m.appointment_id = a.id AND m.event_type = 'CITA_CONFIRMADA' AND m.status <> 'OMITIDO') AS avisos
+       FROM appointments a JOIN patients p ON p.id = a.patient_id WHERE a.id = $1`, [id])).rows[0];
+  const confirm = async (time, body) => {
+    const id = await appointmentId(expect(await request(A, day(3), time), 201).code);
+    expect(await api(`/staff/appointments/${id}/confirm`, { method: 'POST', cookie: c.recepA, body }), 200);
+    return state(id);
+  };
+  assert.deepEqual(await confirm('11:00', {}), { method: null, verbal: 0, avisos: 0 });
+  const marked = await confirm('11:30', { contactConfirmed: true });
+  assert.equal(marked.method, 'PERSONAL');
+  assert.equal(marked.verbal, 1);
+  assert.ok(marked.avisos >= 1);
+});

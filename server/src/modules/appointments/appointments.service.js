@@ -4,6 +4,7 @@ import { localDate, localTime, toInstant } from '../../lib/time.js';
 import { audit } from '../audit/audit.service.js';
 import { inScope } from '../security/authz.js';
 import { assertBookingTargetInScope } from '../security/targets.js';
+import { config } from '../../config.js';
 import { patientScopeCondition, scopeCondition, scopeFragment } from '../security/scope.js';
 import { getAvailability, assertBookableDate, reserveSlot, validateForConfirmation } from '../catalog/availability.service.js';
 import { enqueueNotification, NotificationEvent, notificationChannelStatus } from '../integrations/notifications.service.js';
@@ -355,7 +356,33 @@ export async function transition(req, id, action, {
 
 export const takeAppointment = (req, id, { note }) => transition(req, id, 'TOMAR', { note });
 
-export const confirmAppointment = (req, id, { note }) =>
+/**
+ * El funcionario habló con el paciente: confirma el teléfono de contacto de la solicitud y registra su autorización de
+ * avisos a nombre del paciente (D33). Va dentro de la transacción de la confirmación y ANTES de crear el aviso.
+ */
+async function registerContactConfirmation(db, req, current) {
+  const allowed = ['consents:manage', 'patients:update'].every((p) => req.user?.permissions.includes(p));
+  if (!allowed) throw new HttpError(403, 'No tiene permisos para confirmar el teléfono y la autorización del paciente');
+  const phone = current.contact_phone;
+  if (!phone) throw badRequest('La solicitud no tiene teléfono de contacto');
+  await db.query(
+    `UPDATE patients SET phone = $2, phone_verified_at = now(), phone_verification_method = 'PERSONAL', updated_at = now() WHERE id = $1`,
+    [current.patient_id, phone],
+  );
+  await db.query(
+    `INSERT INTO consent_records
+       (patient_id, appointment_id, consent_type, granted, text_version, channel, recorded_by, purpose, evidence_type, evidence_note)
+     VALUES ($1,$2,'CONTACTO_NOTIFICACIONES',TRUE,$3,'VERBAL',$4,$5,'LLAMADA',$6)`,
+    [current.patient_id, current.id, config.consentVersion, req.user.id, 'Avisos sobre solicitudes y citas',
+      'Confirmado por el personal al aprobar la cita: habló con el paciente, que confirmó su teléfono y autorizó los avisos.'],
+  );
+  await audit(req, {
+    action: 'CONFIRMAR_TELEFONO_Y_AUTORIZACION', module: 'patients', entity: 'patient', entityId: current.patient_id,
+    detail: { solicitud: current.code },
+  }, db);
+}
+
+export const confirmAppointment = (req, id, { note, contactConfirmed = false }) =>
   transition(req, id, 'CONFIRMAR', {
     note,
     notification: NotificationEvent.CITA_CONFIRMADA,
@@ -365,6 +392,7 @@ export const confirmAppointment = (req, id, { note }) =>
         throw conflict('La fecha solicitada ya pasó: reprograme la solicitud antes de confirmarla');
       }
       await validateForConfirmation(db, current, (clashing) => takenBy(req.accessContext ?? NO_CONTEXT, clashing));
+      if (contactConfirmed) await registerContactConfirmation(db, req, current);
     },
   });
 

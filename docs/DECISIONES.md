@@ -171,3 +171,6 @@ Si no se cumple, el mensaje queda `OMITIDO` con un motivo genérico (sin datos p
 - Decisión del usuario: se retira el paso «Verificación» del formulario público. El servidor conserva la verificación (la usa el canal de WhatsApp).
 - Consecuencias (D16/D26 sin cambios): las solicitudes del portal quedan `SIN_VERIFICAR`; rige el tope `MAX_UNVERIFIED_REQUESTS_PER_DOCUMENT` (2 activas por documento); la autorización queda asociada solo a la solicitud; los avisos que exigen teléfono verificado no aplican hasta que el personal lo confirme.
 - `PORTAL_VERIFICATION` no debe ser `required`: el portal quedaría sin poder enviar solicitudes.
+
+### D33. Casilla «teléfono y autorización» al confirmar (2026-12-04)
+- Al aprobar, el funcionario puede marcar (nunca viene marcada) que habló con el paciente: se guarda el teléfono de contacto como confirmado por PERSONAL y la autorización de contacto (canal VERBAL, auditada). Exige `consents:manage` y `patients:update`. Cumple D26 sin relajarla.
