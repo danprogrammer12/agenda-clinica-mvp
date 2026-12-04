@@ -515,3 +515,5 @@ En la misma revisión: la disponibilidad no tenía en cuenta el horario de atenc
 ### 2026-12-04
 - Corregido el alcance por sede en `/api/staff/saludsystem` (prueba nueva en `29-alcance-y-acceso`). EPS, CUPS y ajustes exigen alcance de toda la institución.
 - Retirado el paso del código en el portal (D32). Pruebas: 66 unitarias, 255 de integración, 25 E2E (se retiraron 2 del código). Lint y build correctos. Sin commit.
+
+- Publicado en producción el 2026-12-04: commit 89dcf79, migración 017 aplicada con respaldo (.respaldos/2026-12-04/produccion-10-46-43), humo en verde, puente SaludSystem12 sin configurar. Pendiente: validar TRUST_PROXY con /api/admin/diagnostics/request.
