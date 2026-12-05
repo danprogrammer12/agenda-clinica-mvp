@@ -520,5 +520,5 @@ En la misma revisión: la disponibilidad no tenía en cuenta el horario de atenc
 
 ## 2026-12-05 · Preparación de la conexión (rama `funcional/conexion-lista`, sin publicar)
 - Migración 018 (tareas manuales por cambios en citas ya registradas), `npm run bridge`, pantalla SaludSystem12 y EPS en la cita.
-- 257 pruebas de integración y lint en verde; E2E: 25 + 1 nueva. Pasos en `PUESTA-EN-MARCHA.md`.
+- 257 pruebas de integración y lint en verde; 66 unitarias; E2E 26/26. Pasos en `PUESTA-EN-MARCHA.md`.
 - Pendiente: probar los scripts SQL Server; revisar plantillas y diagnóstico de WhatsApp.

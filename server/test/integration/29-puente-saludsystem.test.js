@@ -139,4 +139,10 @@ test('6. Cambiar una cita ya registrada (o durante el envío) deja una tarea man
   await pushConfirmed({ client: client('101', () => move('CANCELADA', 0)), settings });
   assert.match(ids.at(-1), /-R1$/);
   assert.deepEqual((await tasks()).map((t) => [t.r, t.reason]), [['100', 'REPROGRAMADA'], ['101', 'CANCELADA']]);
+
+  // Respuesta perdida: no se sabe si quedó creada, así que cancelar también deja tarea.
+  await owner.query(`UPDATE saludsystem_manual_tasks SET resolved_at = now() WHERE appointment_id = $1`, [appt.id]);
+  await owner.query(`UPDATE appointments SET status = 'CONFIRMADA', saludsystem_sync_status = 'PENDIENTE', saludsystem_sync_attempts = 1 WHERE id = $1`, [appt.id]);
+  await move('CANCELADA', 0);
+  assert.equal((await tasks()).at(-1).r, null);
 });

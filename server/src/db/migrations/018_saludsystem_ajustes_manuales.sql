@@ -4,7 +4,7 @@
 CREATE TABLE saludsystem_manual_tasks (
   id             SERIAL PRIMARY KEY,
   appointment_id INT          NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
-  saludsystem_ref VARCHAR(60) NOT NULL,          -- número de la cita que hay que anular en SaludSystem12
+  saludsystem_ref VARCHAR(60),                   -- número a anular; NULL = hubo un envío sin respuesta (verificar en salutis_cita_log)
   reason         VARCHAR(20)  NOT NULL CHECK (reason IN ('CANCELADA','REPROGRAMADA')),
   previous_start_at TIMESTAMPTZ NOT NULL,
   created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
@@ -17,7 +17,8 @@ ALTER TABLE saludsystem_manual_tasks ENABLE ROW LEVEL SECURITY;
 -- Un disparador cubre todos los caminos (panel, enlace del paciente, WhatsApp).
 CREATE FUNCTION saludsystem_track_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  IF OLD.saludsystem_ref IS NOT NULL AND (
+  IF (OLD.saludsystem_ref IS NOT NULL OR OLD.saludsystem_sync_status = 'PENDIENTE' AND OLD.saludsystem_sync_attempts > 0
+      OR OLD.saludsystem_sync_status = 'ERROR' AND OLD.saludsystem_sync_error LIKE 'Sin conexión%') AND (
        (NEW.status IN ('CANCELADA','REPROGRAMADA') AND NEW.status <> OLD.status)
        OR NEW.start_at <> OLD.start_at
        OR NEW.professional_id IS DISTINCT FROM OLD.professional_id) THEN

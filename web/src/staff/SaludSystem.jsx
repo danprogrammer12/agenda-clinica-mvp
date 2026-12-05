@@ -72,9 +72,10 @@ export default function SaludSystem() {
           <ul>
             {status.manual.map((t) => (
               <li key={t.id}>
-                <strong>{t.code}</strong> · {t.reason === 'CANCELADA' ? 'cancelada' : 'reprogramada'} · anular Nº <span className="mono">{t.saludsystemRef}</span>
+                <strong>{t.code}</strong> · {t.reason === 'CANCELADA' ? 'cancelada' : 'reprogramada'} ·{' '}
+                {t.saludsystemRef ? <>anular Nº <span className="mono">{t.saludsystemRef}</span></> : 'envío sin respuesta: verificar si quedó creada y anularla'}
                 {' '}del {fmtDate(t.previousStartAt)} {fmtTime(t.previousStartAt)}{' '}
-                {can('appointments:update') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => act(`/manual/${t.id}/resolve`, 'POST', undefined, 'Marcada como hecha.')}>Ya la anulé</button>}
+                {can('appointments:update') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => act(`/manual/${t.id}/resolve`, 'POST', undefined, 'Marcada como hecha.')}>Hecho</button>}
               </li>
             ))}
           </ul>
