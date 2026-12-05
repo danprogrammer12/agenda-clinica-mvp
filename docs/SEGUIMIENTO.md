@@ -522,3 +522,16 @@ En la misma revisión: la disponibilidad no tenía en cuenta el horario de atenc
 - Migración 018 (tareas manuales por cambios en citas ya registradas), `npm run bridge`, pantalla SaludSystem12 y EPS en la cita.
 - 257 pruebas de integración y lint en verde; 66 unitarias; E2E 26/26. Pasos en `PUESTA-EN-MARCHA.md`.
 - Pendiente: probar los scripts SQL Server; revisar plantillas y diagnóstico de WhatsApp.
+
+## 2026-12-05 · Cierre de pendientes de código (rama `funcional/conexion-lista`, sin publicar)
+- El paciente cambia de sede desde su enlace privado. Si la cita ya estaba confirmada vuelve a «Reprogramada» (y, si estaba en SaludSystem12, la 018 deja la tarea manual).
+- Exportación CSV de citas (D34) y registro de festivos en lote (D35). El servidor ahora rechaza fechas imposibles.
+- Pantalla SaludSystem12 reordenada. Sin migraciones nuevas ni cambios en la 018.
+- Pruebas (base temporal, datos ficticios): 70 unitarias, 265 de integración, 27 E2E; lint (server y web) y build correctos.
+
+### Turnos cada 5 minutos en servicios de 30
+No se consultó producción: es un análisis del código, reproducido con pruebas unitarias (`slots.test.js`).
+- El paso entre turnos es `interval_minutes` del servicio y, si está vacío, la duración (`slots.js`). El código no tiene ningún valor por defecto de 5; por tanto es dato configurado.
+- **Causa probable 1:** el servicio tiene intervalo 5. El campo era numérico con mínimo 5: estando vacío, la flecha o la rueda escribían 5. Corregido (campo sin flechas y aviso si el intervalo es menor que la duración). **El dato ya guardado no se corrige solo.**
+- **Causa probable 2:** intervalo vacío, pero horarios (o aperturas extra) de varios profesionales con inicios desfasados (8:00, 8:05…): el portal junta las horas de todos.
+- Cómo distinguirlas: Servicios → «Intervalo entre turnos»; si dice «Igual a la duración», revisar las horas de inicio en Profesionales y Sedes.

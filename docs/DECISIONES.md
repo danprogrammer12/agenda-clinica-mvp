@@ -174,3 +174,13 @@ Si no se cumple, el mensaje queda `OMITIDO` con un motivo genérico (sin datos p
 
 ### D33. Casilla «teléfono y autorización» al confirmar (2026-12-04)
 - Al aprobar, el funcionario puede marcar (nunca viene marcada) que habló con el paciente: se guarda el teléfono de contacto como confirmado por PERSONAL y la autorización de contacto (canal VERBAL, auditada). Exige `consents:manage` y `patients:update`. Cumple D26 sin relajarla.
+
+### D34. Exportación de citas a CSV (2026-12-05)
+- `GET /api/staff/appointments/export` exige `appointments:read` **y** `reports:read` (no se crea un permiso nuevo: la matriz sigue pendiente de validación). Aplica los mismos filtros, alcance por institución/sede/agenda y ocultamiento de datos (`patients:read`) que el listado.
+- Sin correo ni motivo de consulta (minimización). Máximo 5000 filas; si se supera, se avisa. Se audita `EXPORTAR_CITAS` con filtros y cantidad, nunca el texto buscado ni los datos.
+- Formato: separador «;», UTF-8 con BOM, todo entre comillas. Contra la inyección de fórmulas se antepone «'» a lo que empiece por `= + - @`, tabulador o salto de línea (un teléfono con «+» queda con el apóstrofo visible).
+
+### D35. Festivos en lote, sin calendario precargado (2026-12-05)
+- `POST /api/staff/catalog/exceptions/holidays` registra hasta 60 días completos (festivo o no laborable), para una sede o todas, en una sola transacción; omite los ya registrados. Mismo permiso y alcance que las excepciones sueltas.
+- Las fechas las escribe la Clínica: el sistema no calcula ni trae calendarios, para no cerrar agendas con datos sin verificar.
+- De paso, el servidor rechaza fechas imposibles (p. ej. 31 de febrero), que antes se corrían al mes siguiente.

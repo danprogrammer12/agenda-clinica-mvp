@@ -12,7 +12,7 @@ puede tener un catálogo cargado desde el panel.
 | 1 | **Catálogo definitivo de servicios odontológicos** (nombre, descripción, duración) | Sin servicios cargados. El script de demostración crea 3 marcados «(ejemplo)» | Panel → Servicios |
 | 2 | **Sedes habilitadas** (nombre, dirección, teléfono, correo, horario) | Sin sedes. La landing indica que la información se publicará | Panel → Sedes |
 | 3 | **Profesionales** y servicios/sedes que atiende cada uno | Sin profesionales | Panel → Profesionales |
-| 4 | **Reglas de disponibilidad**: horarios semanales, festivos, días no laborables | Sin reglas ⇒ el portal no ofrece horarios. Los festivos **no** se precargan: se registran uno a uno | Panel → Profesionales (horario) y Disponibilidad |
+| 4 | **Reglas de disponibilidad**: horarios semanales, festivos, días no laborables | Sin reglas ⇒ el portal no ofrece horarios. Los festivos **no** se precargan: se registran uno a uno o en lote (Disponibilidad → «Registrar varios festivos», D35). **La Clínica debe aprobar el calendario y para qué sedes aplica** | Panel → Profesionales (horario) y Disponibilidad |
 | 5 | **¿El horario solicitado se reserva o es solo preferencia?** | **Definido (2026-11-17):** es una **preferencia**. Solo la cita confirmada ocupa el turno; al confirmar se valida la disponibilidad y, si está ocupado, el personal reprograma o rechaza. Ver `DECISIONES.md` D5 | — |
 | 6 | **Proceso de aprobación**: ¿quién aprueba?, ¿hay doble revisión?, ¿tiempos de respuesta? | Cualquier usuario con permiso `appointments:confirm` confirma en un paso. «Tomar para revisión» es opcional | Matriz de permisos (Usuarios y permisos) |
 | 7 | **Tiempo máximo sin gestionar** una solicitud | 24 h (el asistente la señala). Variable `STALE_REQUEST_HOURS` | `server/.env` |
@@ -75,11 +75,11 @@ Todo el código de WhatsApp, SMS y correo existe y está probado contra servidor
    - Las autorizaciones del portal anteriores a la 005 se conservan marcadas «sin evidencia de verificación».
 3. **Abuso del portal**: límites por IP persistidos en la BD (cortos y diarios), por documento y por teléfono, campo trampa, detección de duplicados y **CAPTCHA con validación en el servidor** (Cloudflare Turnstile). Falta crear las claves de Turnstile y activarlo (`CAPTCHA_MODE=required`).
 4. **Doble factor y bloqueo de cuenta**: implementados. El bloqueo es por usuario e IP; la cuenta entera solo se bloquea con muchos fallos desde varias IP (riesgo residual: un ataque distribuido aún puede bloquearla). Cada persona puede cambiar su contraseña; no hay recuperación por correo. En producción `MFA_ENFORCE=all` es el valor por defecto. Falta definir con la Clínica el procedimiento para reiniciar el doble factor de alguien que pierde el teléfono (hoy lo hace un administrador desde el panel, con auditoría).
-5. **El paciente no puede cambiar de sede** desde su enlace privado (sí de fecha, hora y profesional).
+5. **Cambio de sede por el paciente**: resuelto en la rama (2026-12-05, sin publicar), solo hacia sedes que prestan el mismo servicio. Se rige por las mismas reglas de plazo que la reprogramación; falta que la Clínica confirme si quiere permitirlo sin restricciones.
 6. **Cambiar el horario de una sede** recorta los turnos ofrecidos y avisa cuántos horarios de profesionales quedan por fuera, pero no los modifica ni revisa las citas ya confirmadas.
 7. **Vista móvil**: probada con 3 pruebas de navegador en emulación Pixel 7 (portal, panel y bandeja sin desbordes, 18-nov-2026); falta revisarla en un dispositivo real.
 8. **Sin pruebas de accesibilidad formal ni de carga.** Las pruebas de interfaz (Playwright) cubren los flujos principales.
-9. **Sin reportes exportables** ni exportación de auditoría.
+9. **Reportes**: exportación CSV de citas resuelta en la rama (D34, sin publicar). Siguen sin existir la exportación de auditoría ni reportes agregados (indicadores); falta que la Clínica diga cuáles necesita y quién puede exportar datos de pacientes (hoy: quien ve citas y tiene `reports:read`).
 10. Nombres técnicos heredados: la tabla `specialties` es el catálogo de servicios y la ruta del panel es `/admisiones` (ver `DECISIONES.md`).
 11. **Profesionales compartidos entre sedes**: un bloqueo o ausencia registrado para el profesional (sin sede) desde una sede afecta también a las demás, igual que desactivarlo o cambiar sus servicios. Falta que la Clínica defina quién puede hacerlo.
 
@@ -99,3 +99,5 @@ y revisión de código (`/code-review`). El 2026-11-17 se hizo una revisión de 
 - Cancelar/reprogramar automáticamente en citas01: hoy es tarea manual; falta que Infotec confirme el estado de una cancelada.
 - `primera_vez` desde SaludSystem12 y sede/centro de costo: falta la definición de Infotec.
 - Recordatorios: en Vercel Hobby la tarea programada corre una vez al día.
+
+- **Intervalo entre turnos en producción** (turnos cada 5 minutos en servicios de 30): revisar en el panel → Servicios la columna «Intervalo entre turnos» y dejarlo vacío si dice 5. Si ya está vacío, revisar en Profesionales las horas de inicio de los horarios (ver `SEGUIMIENTO.md`, 2026-12-05).

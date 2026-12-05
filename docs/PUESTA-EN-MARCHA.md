@@ -31,6 +31,8 @@ El portal en la nube no alcanza el SQL Server: el puente corre en un equipo de l
 2. Código de agenda de cada profesional y CUPS de cada servicio.
 3. «Activar envío».
 
+Antes de activar: en Servicios, revisar «Intervalo entre turnos» (vacío = igual a la duración) y, en Disponibilidad, cargar los festivos aprobados por la Clínica.
+
 ## 4. Operación diaria (Admisiones)
 - Al confirmar una cita, asignarle la **EPS** (y autorización si aplica). Sin EPS no se envía.
 - El paciente debe existir en SaludSystem12; el puente no crea pacientes.
