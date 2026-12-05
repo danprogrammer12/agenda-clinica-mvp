@@ -17,6 +17,7 @@ import adminRoutes from './modules/admin/admin.routes.js';
 import patientRoutes from './modules/patients/patients.routes.js';
 import catalogAdminRoutes from './modules/catalog/catalog-admin.routes.js';
 import saludsystemRoutes from './modules/saludsystem/saludsystem.routes.js';
+import connectorRoutes from './modules/connector/connector.routes.js';
 import webhookRoutes from './modules/communications/webhooks.js';
 import communicationRoutes from './modules/communications/communications.routes.js';
 import conversationRoutes from './modules/conversations/conversations.routes.js';
@@ -56,6 +57,9 @@ export function createApp() {
 
   // Los webhooks van ANTES del analizador JSON: necesitan los bytes exactos para validar la firma.
   app.use(WEBHOOK_PREFIX, webhookRoutes);
+
+  // El conector envía listas de turnos: tiene su propio límite y se autentica con llave (sin cookies).
+  app.use('/api/connector', connectorRoutes);
 
   app.use(express.json({ limit: '20kb' }));
   app.use(cookieParser());

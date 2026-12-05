@@ -1,0 +1,67 @@
+// Conector de Salutis para el equipo de la clínica. Uso: npm start   (abre la pantalla con la dirección de panel.txt)
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import sql from 'mssql';
+import { createPanel, createSalutis, createStore, syncOnce } from './nucleo.js';
+
+const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'datos');
+const PORT = Number(process.env.CONECTOR_PUERTO || 4780);
+const store = createStore(path.join(dir, 'config.json'));
+let lastStatus = 'Sin configurar.';
+let timer;
+
+async function withSql(c, work) {
+  const [server, instanceName] = c.servidor.split('\\');
+  const pool = new sql.ConnectionPool({
+    server, ...(instanceName ? {} : { port: c.puerto }), database: c.base, user: c.usuario, password: c.clave,
+    options: { instanceName, encrypt: true, trustServerCertificate: c.certificadoPropio },
+    connectionTimeout: 10_000, requestTimeout: 30_000,
+  });
+  await pool.connect();
+  try { return await work(pool); } finally { await pool.close(); }
+}
+
+const reader = (c) => ({ codigos, desde, hasta }) => withSql(c, async (pool) => {
+  const r = await pool.request()
+    .input('codigos', sql.VarChar(500), codigos.join(',')).input('desde', sql.Char(8), desde).input('hasta', sql.Char(8), hasta)
+    .execute('dbo.sp_salutis_turnos_ocupados');
+  return r.recordset.map((x) => ({
+    numero: String(x.numero), codigoMed: String(x.codigo_med).trim(), fecha: String(x.fecha), hora: String(x.hora).trim(),
+    horaFin: x.hora_fin ? String(x.hora_fin).trim() : null,
+  }));
+});
+
+async function test(c) {
+  const lines = [];
+  try { await reader(c)({ codigos: ['0'], desde: '20000101', hasta: '20000101' }); lines.push('✔ SQL Server'); } catch (e) { lines.push(`✖ SQL Server: ${e.message}`); }
+  try { const r = await createSalutis(c).config(); lines.push(`✔ Salutis (${r.codigos.length} códigos de agenda registrados)`); } catch (e) { lines.push(`✖ Salutis: ${e.message}`); }
+  return lines.join('\n');
+}
+
+async function loop() {
+  clearTimeout(timer);
+  const c = store.load();
+  if (!c) return;
+  try {
+    const r = await syncOnce({ salutis: createSalutis(c), readSlots: reader(c) });
+    lastStatus = r.codigos ? `${new Date().toLocaleString('es-CO')}: ${r.fetched} turnos enviados.` : 'Sin códigos de agenda en Salutis (panel → SaludSystem12).';
+  } catch (e) {
+    lastStatus = `${new Date().toLocaleString('es-CO')}: error: ${e.message}`;
+  }
+  console.log(lastStatus);
+  clearTimeout(timer);
+  timer = setTimeout(loop, c.cada * 1000);
+}
+
+const key = crypto.randomBytes(24).toString('hex');
+createPanel({
+  key, port: () => PORT, store, status: () => lastStatus, onTest: test,
+  onSave: async (c) => { store.save(c); await loop(); return `Guardado.\n${lastStatus}`; },
+}).listen(PORT, '127.0.0.1', () => {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'panel.txt'), `http://127.0.0.1:${PORT}/?k=${key}\n`);
+  console.log(`Pantalla de configuración: abra la dirección guardada en ${path.join(dir, 'panel.txt')}`);
+  loop().catch((e) => console.error(e.message));
+});

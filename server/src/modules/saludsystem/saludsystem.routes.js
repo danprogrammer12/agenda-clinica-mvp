@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { query, withTransaction } from '../../db/pool.js';
@@ -7,6 +8,7 @@ import { queryId } from '../appointments/schemas.js';
 import { audit } from '../audit/audit.service.js';
 import { scopeCondition } from '../security/scope.js';
 import { getSyncSettings } from './sync.service.js';
+import { hashToken } from '../connector/connector.routes.js';
 import { getAssignmentSettings } from '../assignment/assignment.js';
 
 // Parámetros de la integración con SaludSystem12 (/api/staff/saludsystem). Todo lo institucional se configura aquí, no en el código.
@@ -197,7 +199,9 @@ router.get('/status', requirePermission('appointments:read'), asyncHandler(async
       WHERE p.institution_id = $1 AND ($2::boolean OR p.id = ANY($3::int[])
         OR EXISTS (SELECT 1 FROM professional_sites ps WHERE ps.professional_id = p.id AND ps.site_id = ANY($4::int[])))`,
     [inst(req), scope.full, scope.professionalIds, scope.siteIds]);
-  res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), counts, errors, manual, busySlots: busy });
+  const { rows: [conn] } = await query("SELECT value FROM settings WHERE key = 'saludsystem_connector'");
+  res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), counts, errors, manual, busySlots: busy,
+    connector: { hasKey: Boolean(conn?.value?.hash), lastSeen: conn?.value?.lastSeen ?? null } });
 }));
 
 router.post('/appointments/:id/retry', requirePermission('appointments:update', 'appointments:manage'), asyncHandler(async (req, res) => {
@@ -244,6 +248,21 @@ router.get('/busy', requirePermission('appointments:read'), asyncHandler(async (
       ORDER BY e.start_at LIMIT 5000`,
     [inst(req), f.from, f.to, scope.full, scope.professionalIds, scope.siteIds, f.professionalId ?? null, f.siteId ?? null]);
   res.json(rows);
+}));
+
+// ---- Llave del conector de la clínica: se muestra una sola vez; generar otra anula la anterior ----
+router.post('/connector/key', requirePermission('settings:manage'), requireFullScope, asyncHandler(async (req, res) => {
+  const key = crypto.randomBytes(32).toString('base64url');
+  await query(`INSERT INTO settings (key, value, updated_by) VALUES ('saludsystem_connector', $1, $2)
+               ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+    [JSON.stringify({ hash: hashToken(key) }), req.user.id]);
+  await audit(req, { action: 'GENERAR_LLAVE_CONECTOR', module: 'settings', entity: 'settings' });
+  res.set('Cache-Control', 'no-store').json({ key });
+}));
+router.delete('/connector/key', requirePermission('settings:manage'), requireFullScope, asyncHandler(async (req, res) => {
+  await query("DELETE FROM settings WHERE key = 'saludsystem_connector'");
+  await audit(req, { action: 'ANULAR_LLAVE_CONECTOR', module: 'settings', entity: 'settings' });
+  res.json({ ok: true });
 }));
 
 // ---- Ajustes (puente y asignación) ----

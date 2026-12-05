@@ -12,6 +12,7 @@ export default function SaludSystem() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [newKey, setNewKey] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -64,6 +65,22 @@ export default function SaludSystem() {
       </div>
       <Alert kind="success">{notice}</Alert>
       <Alert>{error}</Alert>
+
+      {can('settings:manage') && (
+        <section className="panel">
+          <h2>Conector de la clínica</h2>
+          <p className="muted small">
+            {status.connector.hasKey ? `Llave activa. Última conexión: ${status.connector.lastSeen ? fmtDateTime(status.connector.lastSeen) : 'nunca'}.` : 'Sin llave.'}
+          </p>
+          {newKey && <Alert kind="warning">Copie esta llave en el conector ahora; no se vuelve a mostrar: <span className="mono">{newKey}</span></Alert>}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={async () => {
+            try { setNewKey((await api(`${BASE_API}/connector/key`, { method: 'POST' })).key); await load(); } catch (e) { setError(errorText(e)); }
+          }}>{status.connector.hasKey ? 'Generar otra llave (anula la actual)' : 'Generar llave'}</button>
+          {status.connector.hasKey && <button type="button" className="btn btn-ghost btn-sm" onClick={async () => {
+            if (await act('/connector/key', 'DELETE', undefined, 'Llave anulada.')) setNewKey('');
+          }}>Anular llave</button>}
+        </section>
+      )}
 
       <div className="panel-grid saludsystem">
       <section className="panel">

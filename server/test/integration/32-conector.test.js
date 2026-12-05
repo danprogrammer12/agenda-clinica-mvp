@@ -1,0 +1,56 @@
+// Conector de la clínica contra la API real (SQL simulado), llave revocable y pantalla local protegida.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createPanel, createSalutis, mergeConfig, syncOnce } from '../../../connector/nucleo.js';
+import { api, apiBaseUrl, day, expect, fixture, login, pool, start, stop } from './helpers.js';
+
+let admin; let fx;
+before(async () => {
+  await start();
+  admin = await login('admin');
+  fx = await fixture(admin, { start: '07:00', end: '12:00' });
+});
+after(stop);
+
+test('la llave autoriza al conector, entrega turnos y se puede anular', async () => {
+  const code = `K${Date.now() % 1e9}`;
+  expect(await api(`/staff/saludsystem/professionals/${fx.professional.id}/codes`, { method: 'PUT', cookie: admin, body: { codes: [{ code, isPrimary: true }] } }), 200);
+  const { key } = expect(await api('/staff/saludsystem/connector/key', { method: 'POST', cookie: admin }), 200);
+  const stored = (await pool.query("SELECT value FROM settings WHERE key = 'saludsystem_connector'")).rows[0].value;
+  assert.ok(!JSON.stringify(stored).includes(key), 'solo se guarda la huella');
+
+  const origin = apiBaseUrl();
+  const fecha = day(3).replaceAll('-', '');
+  const slots = Array.from({ length: 400 }, (_, i) => ({ numero: `C${code}-${i}`, codigoMed: code, fecha, hora: '09:00', horaFin: null }));
+  const r = await syncOnce({ salutis: createSalutis({ url: origin, llave: key }), readSlots: async () => slots });
+  assert.equal(r.fetched, 400, 'admite más que el límite general de 20 kB');
+
+  await assert.rejects(createSalutis({ url: origin, llave: 'x'.repeat(43) }).config(), /401/);
+  expect(await api('/staff/saludsystem/connector/key', { method: 'DELETE', cookie: admin }), 200);
+  await assert.rejects(createSalutis({ url: origin, llave: key }).config(), /401/);
+});
+
+test('la pantalla local exige su clave y no reutiliza secretos hacia otro destino', async () => {
+  const saved = { servidor: 'localhost', puerto: 1433, url: 'https://a.example', clave: 'c', llave: 'l' };
+  const input = { servidor: 'localhost', usuario: 'u', url: 'https://a.example' };
+  assert.equal(mergeConfig(input, saved).llave, 'l');
+  assert.throws(() => mergeConfig({ ...input, url: 'https://otro.example' }, saved), /llave/);
+  assert.throws(() => mergeConfig({ ...input, servidor: 'otro' }, saved), /clave/);
+  assert.throws(() => mergeConfig({ ...input, url: 'http://a.example' }, saved), /https/);
+
+  let port;
+  const key = 'a'.repeat(48);
+  const panel = createPanel({ key, port: () => port, store: { load: () => saved }, status: () => 'ok', onTest: async () => 'probado', onSave: async () => 'ok' });
+  await new Promise((r) => panel.listen(0, '127.0.0.1', r));
+  port = panel.address().port;
+  const get = (path, headers = {}) => new Promise((resolve) => http.get({ host: '127.0.0.1', port, path, headers }, (res) => {
+    let body = ''; res.on('data', (d) => { body += d; }); res.on('end', () => resolve({ status: res.statusCode, body }));
+  }));
+  assert.equal((await get('/')).status, 403);
+  assert.equal((await get(`/?k=${key}`, { host: 'malo.example' })).status, 403);
+  const ok = await get(`/?k=${key}`);
+  assert.equal(ok.status, 200);
+  assert.ok(!ok.body.includes('value="c"') && !ok.body.includes('value="l"'), 'no devuelve secretos');
+  panel.close();
+});
