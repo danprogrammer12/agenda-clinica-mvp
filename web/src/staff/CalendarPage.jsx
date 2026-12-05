@@ -53,6 +53,18 @@ export default function CalendarPage() {
       .catch((e) => { setError(errorText(e)); failure(e); });
   }
 
+  // Citas agendadas directamente en SaludSystem12. No tienen servicio, canal ni estado de Salutis: se ocultan al filtrar por ellos.
+  function fetchExternal(info, success, failure) {
+    const f = filtersRef.current;
+    if (f.specialtyId || f.channel || f.status) return success([]);
+    api('/staff/saludsystem/busy', { params: { from: info.startStr, to: info.endStr, siteId: f.siteId, professionalId: f.professionalId } })
+      .then((rows) => success(rows.map((r) => ({
+        id: `ss-${r.id}`, title: `SaludSystem12 · ${r.professionalName}`, start: r.startAt, end: r.endAt,
+        backgroundColor: '#5b6470', borderColor: '#5b6470', extendedProps: { ...r, external: true },
+      }))))
+      .catch((e) => { setError(errorText(e)); failure(e); });
+  }
+
   return (
     <div className="calendar-page">
       <div className="page-head">
@@ -91,6 +103,7 @@ export default function CalendarPage() {
 
       <div className="legend" aria-label="Convenciones">
         {Object.entries(STATUS).map(([k, s]) => <span key={k}><i style={{ background: s.color }} />{s.short}</span>)}
+        <span><i style={{ background: '#5b6470' }} />SaludSystem12</span>
         <span>· Con trama: sin confirmar</span>
       </div>
 
@@ -126,10 +139,11 @@ export default function CalendarPage() {
             )}
             eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
             slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
-            events={fetchEvents}
-            eventClick={(info) => setSelected({ id: Number(info.event.id), code: info.event.extendedProps.code })}
+            eventSources={[fetchEvents, fetchExternal]}
+            eventClick={(info) => !info.event.extendedProps.external && setSelected({ id: Number(info.event.id), code: info.event.extendedProps.code })}
             eventDidMount={(info) => {
               const p = info.event.extendedProps;
+              if (p.external) { info.el.title = `Programada en SaludSystem12 · Nº ${p.ref}\n${p.professionalName}`; return; }
               info.el.title = `${p.code} · ${STATUS[p.status]?.label}\n${p.patientName}\n${p.specialtyName} · ${p.professionalName}\n${p.siteName}`;
             }}
           />

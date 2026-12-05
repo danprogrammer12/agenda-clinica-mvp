@@ -227,6 +227,25 @@ router.post('/manual/:id/resolve', requirePermission('appointments:update', 'app
   res.json({ ok: true });
 }));
 
+// ---- Turnos ya programados en SaludSystem12 (sin datos del paciente) para el calendario ----
+router.get('/busy', requirePermission('appointments:read'), asyncHandler(async (req, res) => {
+  const when = z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/));
+  const f = parse(z.object({ from: when, to: when, professionalId: queryId.optional(), siteId: queryId.optional() }), req.query);
+  const { scope } = req.accessContext;
+  const { rows } = await query(
+    `SELECT e.id, e.start_at AS "startAt", e.end_at AS "endAt", e.source_ref AS "ref", p.full_name AS "professionalName"
+       FROM external_busy_slots e JOIN professionals p ON p.id = e.professional_id
+      WHERE p.institution_id = $1 AND e.start_at < $3 AND e.end_at > $2
+        AND ($4::boolean OR p.id = ANY($5::int[])
+             OR EXISTS (SELECT 1 FROM professional_sites ps WHERE ps.professional_id = p.id AND ps.site_id = ANY($6::int[])))
+        AND ($7::int IS NULL OR p.id = $7)
+        AND ($8::int IS NULL OR EXISTS (SELECT 1 FROM professional_sites ps WHERE ps.professional_id = p.id AND ps.site_id = $8))
+        AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.saludsystem_ref = e.source_ref)
+      ORDER BY e.start_at LIMIT 5000`,
+    [inst(req), f.from, f.to, scope.full, scope.professionalIds, scope.siteIds, f.professionalId ?? null, f.siteId ?? null]);
+  res.json(rows);
+}));
+
 // ---- Ajustes (puente y asignación) ----
 router.put('/settings', requirePermission('settings:manage'), requireFullScope, asyncHandler(async (req, res) => {
   const b = parse(z.object({

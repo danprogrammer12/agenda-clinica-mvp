@@ -191,7 +191,7 @@ export async function runSyncOnce({ client }) {
   return { enabled: true, pulled, pushed };
 }
 
-export function startSaludSystemSync({ client, pollSeconds = null } = {}) {
+export function startSaludSystemSync({ client, pollSeconds = null, readOnly = false } = {}) {
   let stopped = false;
   let timer;
   let running = Promise.resolve();
@@ -201,7 +201,9 @@ export function startSaludSystemSync({ client, pollSeconds = null } = {}) {
     try {
       const settings = await getSyncSettings();
       wait = pollSeconds ?? settings.intervalSeconds;
-      const r = await runSyncOnce({ client });
+      // Solo lectura: copia los turnos ocupados sin enviar nada, aunque el envío esté activado.
+      const r = readOnly ? { enabled: false, pulled: await pullBusySlots({ client }) } : await runSyncOnce({ client });
+      if (readOnly) log.info('saludsystem_lectura', r.pulled);
       if (r.enabled && (r.pushed?.sent || r.pushed?.rejected || r.pushed?.retried)) log.info('saludsystem_vuelta', r);
     } catch (err) {
       log.error('saludsystem_vuelta_fallida', { error: err });

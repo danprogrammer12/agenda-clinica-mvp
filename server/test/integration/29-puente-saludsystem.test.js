@@ -106,6 +106,9 @@ test('5. Lectura de turnos ocupados: inserta, actualiza y retira lo que ya no es
   const client = (rows) => ({ turnosOcupados: async () => rows });
   await pullBusySlots({ client: client([{ codigoMed: c.code, fecha: f, hora: '11:00', horaFin: '11:30', numero: ref }]) });
   assert.equal((await pool.query('SELECT count(*)::int n FROM external_busy_slots WHERE source_ref = $1', [ref])).rows[0].n, 1);
+  const range = `from=${d}&to=${day(9)}`;
+  const busy = expect(await api(`/staff/saludsystem/busy?${range}`, { cookie: admin }), 200);
+  assert.ok(busy.some((b) => b.ref === ref && b.professionalName));
   await pullBusySlots({ client: client([]) });
   assert.equal((await pool.query('SELECT count(*)::int n FROM external_busy_slots WHERE source_ref = $1', [ref])).rows[0].n, 0);
 });

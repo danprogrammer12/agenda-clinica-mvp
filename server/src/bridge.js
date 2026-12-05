@@ -1,5 +1,6 @@
 // Puente con SaludSystem12 SOLO (sin enviar comunicaciones). Corre en un equipo de la clínica con acceso al SQL Server.
 // Uso: npm run bridge            (queda en ejecución)
+//      npm run bridge -- --solo-lectura  (copia los turnos ocupados al calendario; nunca envía citas)
 //      npm run bridge -- --check (comprueba la conexión de lectura y los datos que faltan; no escribe nada)
 import './config.js';
 import { pool, query } from './db/pool.js';
@@ -22,7 +23,8 @@ if (process.argv.includes('--check')) {
   console.error('Faltan las variables SALUDSYSTEM_SQL_SERVER, SALUDSYSTEM_SQL_USER y SALUDSYSTEM_SQL_PASSWORD.');
   await close(1);
 } else {
-  const stop = startSaludSystemSync({ client: saludSystemClient });
-  log.info('puente_iniciado', {});
+  const readOnly = process.argv.includes('--solo-lectura');
+  const stop = startSaludSystemSync({ client: saludSystemClient, readOnly });
+  log.info('puente_iniciado', { soloLectura: readOnly });
   for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, async () => { await stop(); await close(0); });
 }

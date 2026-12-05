@@ -17,6 +17,12 @@ Estado: el código está probado contra clientes simulados. **Los scripts SQL Se
 5. Ejecutar `02_login_puente.sql` con una clave propia.
 6. Confirmar con Infotec cómo queda una cita cancelada (columna `estado` / citas01_cancelada).
 
+## Primera prueba: ver en el calendario lo ya programado (solo lectura)
+1. Ejecutar `server/sql/saludsystem12/00_solo_lectura.sql` (con una clave propia).
+2. En el panel → SaludSystem12, poner el código de agenda de al menos un profesional.
+3. En el equipo del puente (sección 2): `npm run bridge -- --check` y luego `npm run bridge -- --solo-lectura`.
+4. Panel → Calendario: aparecen en gris, sin datos del paciente. `--solo-lectura` nunca envía citas.
+
 ## 2. Equipo del puente (dentro de la clínica)
 El portal en la nube no alcanza el SQL Server: el puente corre en un equipo de la clínica. El puerto 1433 no se abre a internet.
 1. Node 22, copia del proyecto y `npm ci` en `server/`.
