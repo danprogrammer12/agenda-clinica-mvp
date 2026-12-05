@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorText } from '../api.js';
-import { fmtDate, fmtDateTime, fmtTime, STATUS, UNRESOLVED } from '../format.js';
+import { fmtDate, fmtDateTime, fmtTime, isoDate, STATUS, UNRESOLVED } from '../format.js';
 import { Alert, Pager, Spinner, StatusBadge } from '../ui.jsx';
 import { useAuth } from './StaffApp.jsx';
 import { professionalsFor, useCatalog } from './useCatalog.js';
@@ -29,6 +29,33 @@ export default function Requests() {
       .catch((e) => setError(errorText(e)));
   }, [params.toString()]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [exporting, setExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState(null);
+
+  // Exporta lo que muestran los filtros actuales (todas las páginas). `fetch` directo: la respuesta no es JSON.
+  async function exportCsv() {
+    setExporting(true);
+    setExportNotice(null);
+    try {
+      const res = await fetch(`/api/staff/appointments/export?${new URLSearchParams(Object.entries(filters).filter(([, v]) => v))}`, { credentials: 'same-origin' });
+      if (res.status === 401) window.dispatchEvent(new Event('session-expired'));
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'No se pudo exportar');
+      const url = URL.createObjectURL(await res.blob());
+      const link = Object.assign(document.createElement('a'), { href: url, download: `citas-${isoDate()}.csv` });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      if (res.headers.get('x-export-truncated') === 'true') {
+        setExportNotice({ kind: 'warning', text: 'El archivo quedó incompleto: supera el máximo de filas. Acote las fechas y exporte de nuevo.' });
+      }
+    } catch (e) {
+      setExportNotice({ kind: 'error', text: errorText(e) });
+    } finally {
+      setExporting(false);
+    }
+  }
+
   function update(changes) {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) (v ? next.set(k, v) : next.delete(k));
@@ -43,7 +70,10 @@ export default function Requests() {
     <div>
       <div className="page-head">
         <h1>Solicitudes y citas</h1>
-        {can('appointments:create') && <Link className="btn" to="/admisiones/solicitudes/nueva">Nueva cita</Link>}
+        <div className="row-actions">
+          {can('reports:read') && <button type="button" className="btn btn-ghost" onClick={exportCsv} disabled={exporting}>{exporting ? 'Exportando…' : 'Exportar CSV'}</button>}
+          {can('appointments:create') && <Link className="btn" to="/admisiones/solicitudes/nueva">Nueva cita</Link>}
+        </div>
       </div>
 
       <form className="filters" onSubmit={(e) => { e.preventDefault(); update({ q }); }}>
@@ -85,6 +115,7 @@ export default function Requests() {
       </form>
 
       <Alert>{error}</Alert>
+      {exportNotice && <Alert kind={exportNotice.kind}>{exportNotice.text}</Alert>}
       {error ? null : !data ? <Spinner /> : data.items.length === 0 ? <p className="empty">No hay solicitudes con esos filtros.</p> : (
         <>
           <div className="table-wrap">

@@ -7,6 +7,7 @@ import { audit } from '../audit/audit.service.js';
 import { generatePatientLink } from '../patient-links/patient-links.service.js';
 import { operationalSummary } from '../assistant/assistant.service.js';
 import { log } from '../../lib/logger.js';
+import { localDate } from '../../lib/time.js';
 import { processQueue } from '../communications/queue.service.js';
 import * as svc from './appointments.service.js';
 import { createByStaff } from '../booking/booking.service.js';
@@ -49,21 +50,37 @@ router.get('/calendar', requirePermission('appointments:read'), asyncHandler(asy
   res.json(await svc.calendarEvents(filters, req.accessContext));
 }));
 
+const listFilters = {
+  q: z.string().trim().max(60).optional(),
+  status: statusList,
+  specialtyId: queryId.optional(),
+  professionalId: queryId.optional(),
+  siteId: queryId.optional(),
+  channel: channelParam,
+  dateFrom: dateStr.optional(),
+  dateTo: dateStr.optional(),
+  sort: z.enum(['created', 'start']).default('created'),
+};
+
 router.get('/appointments', requirePermission('appointments:read'), asyncHandler(async (req, res) => {
   const filters = parse(z.object({
-    q: z.string().trim().max(60).optional(),
-    status: statusList,
-    specialtyId: queryId.optional(),
-    professionalId: queryId.optional(),
-    siteId: queryId.optional(),
-    channel: channelParam,
-    dateFrom: dateStr.optional(),
-    dateTo: dateStr.optional(),
-    sort: z.enum(['created', 'start']).default('created'),
+    ...listFilters,
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(5).max(100).default(20),
   }), req.query);
   res.json(await svc.listAppointments(filters, req.accessContext));
+}));
+
+// Antes de «/:id». Exige ver las citas Y ver reportes; el alcance y los datos visibles son los del listado.
+router.get('/appointments/export', requirePermission('appointments:read'), requirePermission('reports:read'), asyncHandler(async (req, res) => {
+  const filters = parse(z.object(listFilters), req.query);
+  const { csv, truncated } = await svc.exportAppointments(req, filters, req.accessContext);
+  res.set({
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': `attachment; filename="citas-${localDate()}.csv"`,
+    'Cache-Control': 'no-store',
+    'X-Export-Truncated': String(truncated),
+  }).send(csv);
 }));
 
 router.get('/appointments/:id', requirePermission('appointments:read'), asyncHandler(async (req, res) => {

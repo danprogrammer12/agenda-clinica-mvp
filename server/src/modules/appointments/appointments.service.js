@@ -2,6 +2,7 @@ import { query, withTransaction } from '../../db/pool.js';
 import { conflict, HttpError, notFound, badRequest } from '../../lib/errors.js';
 import { localDate, localTime, toInstant } from '../../lib/time.js';
 import { audit } from '../audit/audit.service.js';
+import { toCsv } from '../../lib/csv.js';
 import { inScope } from '../security/authz.js';
 import { assertBookingTargetInScope } from '../security/targets.js';
 import { config } from '../../config.js';
@@ -71,7 +72,8 @@ export function redactPatient(row, ctx = NO_CONTEXT) {
 
 // ---------------------------------------------------------------- consultas
 
-export async function listAppointments(f, ctx = NO_CONTEXT) {
+/** Filtros comunes del listado y de la exportación. Incluye SIEMPRE el alcance del usuario. */
+function appointmentFilters(f, ctx) {
   const where = [];
   const params = [];
   const add = (sql, value) => {
@@ -95,8 +97,35 @@ export async function listAppointments(f, ctx = NO_CONTEXT) {
       ? `(pa.full_name ILIKE ${p} OR pa.document_number ILIKE ${p} OR a.code ILIKE ${p})`
       : `(pa.full_name ILIKE ${p} OR a.code ILIKE ${p})`);
   }
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const order = f.sort === 'start' ? 'a.start_at ASC' : 'a.created_at DESC';
+  return { whereSql: where.length ? `WHERE ${where.join(' AND ')}` : '', params, order: f.sort === 'start' ? 'a.start_at ASC' : 'a.created_at DESC' };
+}
+
+export const EXPORT_MAX_ROWS = 5000;
+const EXPORT_HEADER = ['Código', 'Estado', 'Fecha de la cita', 'Hora', 'Servicio', 'Profesional', 'Sede', 'Canal', 'Tipo de documento', 'Documento', 'Paciente', 'Teléfono', 'Recibida'];
+const CHANNEL_LABEL = { PORTAL: 'Portal web', WHATSAPP: 'WhatsApp', ADMISIONES: 'Personal' };
+
+/**
+ * Exportación CSV con los mismos filtros, alcance y ocultamiento de datos que el listado. Sin correo ni motivo de consulta
+ * (minimización). La auditoría guarda los filtros y la cantidad, nunca los datos exportados.
+ */
+export async function exportAppointments(req, f, ctx = NO_CONTEXT) {
+  const { whereSql, params, order } = appointmentFilters(f, ctx);
+  params.push(EXPORT_MAX_ROWS + 1);
+  const { rows } = await query(`${SELECT_APPOINTMENT} ${whereSql} ORDER BY ${order}, a.id LIMIT $${params.length}`, params);
+  const truncated = rows.length > EXPORT_MAX_ROWS;
+  const data = rows.slice(0, EXPORT_MAX_ROWS).map((row) => redactPatient(row, ctx)).map((a) => [
+    a.code, a.status, localDate(a.startAt), localTime(a.startAt), a.specialtyName, a.professionalName, a.siteName,
+    CHANNEL_LABEL[a.channel] ?? a.channel, a.documentType, a.documentNumber, a.patientName, a.contactPhone ?? a.phone,
+    `${localDate(a.createdAt)} ${localTime(a.createdAt)}`,
+  ]);
+  // El texto de búsqueda puede ser un nombre o un documento: solo se anota que se usó.
+  const { q, ...filters } = f;
+  await audit(req, { action: 'EXPORTAR_CITAS', module: 'appointments', entity: 'appointment', detail: { filtros: filters, conBusqueda: Boolean(q), filas: data.length, truncado: truncated } });
+  return { csv: toCsv(EXPORT_HEADER, data), truncated };
+}
+
+export async function listAppointments(f, ctx = NO_CONTEXT) {
+  const { whereSql, params, order } = appointmentFilters(f, ctx);
 
   const count = await query(
     `SELECT count(*)::int AS total FROM appointments a JOIN patients pa ON pa.id = a.patient_id ${whereSql}`,
