@@ -113,10 +113,16 @@ function ServiceModal({ service, onClose, onSaved }) {
           <Field label="Duración de la cita (minutos)" htmlFor="sm" required>
             <input id="sm" type="number" min={5} max={240} step={5} value={form.slotMinutes} onChange={set('slotMinutes')} required />
           </Field>
+          {/* Sin flechas: en un campo numérico vacío la flecha o la rueda escriben 5 y se ofrecerían turnos cada 5 minutos. */}
           <Field label="Intervalo entre turnos (minutos)" htmlFor="si" hint="Vacío = igual a la duración.">
-            <input id="si" type="number" min={5} max={240} step={5} value={form.intervalMinutes} onChange={set('intervalMinutes')} />
+            <input id="si" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={3} value={form.intervalMinutes} onChange={set('intervalMinutes')} />
           </Field>
         </div>
+        {form.intervalMinutes && Number(form.intervalMinutes) < Number(form.slotMinutes) && (
+          <Alert kind="warning">
+            Se ofrecerá un turno cada {form.intervalMinutes} minutos aunque la cita dure {form.slotMinutes}. Si no es lo que busca, deje el intervalo vacío.
+          </Alert>
+        )}
         <label className="check"><input type="checkbox" checked={form.requiresReason} onChange={set('requiresReason')} />
           <span>Pedir al paciente un motivo corto de la consulta (sin información clínica).</span></label>
         <label className="check"><input type="checkbox" checked={form.active} onChange={set('active')} />

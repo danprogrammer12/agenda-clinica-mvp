@@ -24,6 +24,17 @@ test('un turno que no cabe completo antes del cierre no se ofrece', () => {
   assert.deepEqual(times(slots), ['08:00', '08:30']);
 });
 
+test('un intervalo de 5 minutos configurado en un servicio de 30 produce turnos cada 5', () => {
+  const slots = buildSlots({ date: DATE, windows: [win({ endMin: 9 * 60 })], durationMin: 30, stepMin: 5, now: 0 });
+  assert.deepEqual(times(slots), ['08:00', '08:05', '08:10', '08:15', '08:20', '08:25', '08:30']);
+});
+
+test('sin intervalo, horarios de profesionales desfasados también dejan inicios separados por 5 minutos', () => {
+  const windows = [win({ endMin: 9 * 60 }), win({ professionalId: 2, professionalName: 'Profesional B', startMin: 8 * 60 + 5, endMin: 9 * 60 + 5 })];
+  const slots = buildSlots({ date: DATE, windows, durationMin: 30, now: 0 });
+  assert.deepEqual(times(slots), ['08:00', '08:05', '08:30', '08:35']);
+});
+
 test('el intervalo entre turnos puede ser distinto de la duración', () => {
   const slots = buildSlots({ date: DATE, windows: [win({ endMin: 9 * 60 })], durationMin: 30, stepMin: 15, now: 0 });
   assert.deepEqual(times(slots), ['08:00', '08:15', '08:30']);
