@@ -24,6 +24,7 @@ export default function Availability() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [batch, setBatch] = useState(false);
 
   const load = useCallback(() => {
     setError('');
@@ -59,7 +60,12 @@ export default function Availability() {
             {can('catalog:manage') ? <Link to={`${BASE}/sedes`}>Sedes</Link> : 'Sedes'}. Aquí se registran las excepciones a ese horario.
           </p>
         </div>
-        {can('schedules:manage') && <button type="button" className="btn" onClick={() => setCreating(true)}>Nueva excepción</button>}
+        {can('schedules:manage') && (
+          <div className="row-actions">
+            <button type="button" className="btn btn-ghost" onClick={() => setBatch(true)}>Registrar varios festivos</button>
+            <button type="button" className="btn" onClick={() => setCreating(true)}>Nueva excepción</button>
+          </div>
+        )}
       </div>
 
       {notice && (
@@ -102,6 +108,15 @@ export default function Availability() {
         </div>
       )}
 
+      {batch && (
+        <HolidaysModal sites={sites} onClose={() => setBatch(false)}
+          onSaved={({ created, skipped, affectedAppointments }) => {
+            setBatch(false);
+            setNotice({ text: `Días registrados: ${created}. Omitidos por estar ya registrados: ${skipped}. La lista muestra solo el rango filtrado.`, affected: affectedAppointments });
+            load();
+          }} />
+      )}
+
       {creating && (
         <ExceptionModal sites={sites} professionals={professionals} onClose={() => setCreating(false)}
           onSaved={(kind, affected) => {
@@ -111,6 +126,72 @@ export default function Availability() {
           }} />
       )}
     </div>
+  );
+}
+
+/** Una línea por día: «AAAA-MM-DD» o «DD/MM/AAAA», con el nombre opcional a continuación. */
+function parseDays(text) {
+  const items = [];
+  const bad = [];
+  for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const m = line.match(/^(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\/(\d{1,2})\/(\d{4}))(?:[\s,;]+(.*))?$/);
+    const date = m && (m[1] ? `${m[1]}-${m[2]}-${m[3]}` : `${m[6]}-${m[5].padStart(2, '0')}-${m[4].padStart(2, '0')}`);
+    const real = date && new Date(`${date}T00:00:00Z`);
+    if (!real || Number.isNaN(real.getTime()) || real.toISOString().slice(0, 10) !== date) bad.push(line);
+    else items.push({ date, reason: m[7]?.trim().slice(0, 200) || null });
+  }
+  return { items, bad };
+}
+
+function HolidaysModal({ sites, onClose, onSaved }) {
+  const [text, setText] = useState('');
+  const [kind, setKind] = useState('FESTIVO');
+  const [siteId, setSiteId] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { items, bad } = parseDays(text);
+
+  async function submit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      onSaved(await api('/staff/catalog/exceptions/holidays', { method: 'POST', body: { kind, siteId: siteId ? Number(siteId) : null, items } }));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title="Registrar varios festivos" onClose={onClose} wide footer={<>
+      <button type="button" className="btn btn-ghost" onClick={onClose}>Volver</button>
+      <button className="btn" form="holidays-form" disabled={busy || !items.length || bad.length > 0}>{busy ? 'Guardando…' : `Registrar días (${items.length})`}</button>
+    </>}>
+      <form id="holidays-form" onSubmit={submit}>
+        <Alert>{error}</Alert>
+        <div className="form-grid">
+          <Field label="Tipo" htmlFor="hk">
+            <select id="hk" value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="FESTIVO">{EXCEPTION_KIND.FESTIVO}</option>
+              <option value="NO_LABORABLE">{EXCEPTION_KIND.NO_LABORABLE}</option>
+            </select>
+          </Field>
+          <Field label="Sede" htmlFor="hs">
+            <select id="hs" value={siteId} onChange={(e) => setSiteId(e.target.value)}>
+              <option value="">Todas las sedes</option>
+              {sites.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </Field>
+        </div>
+        <Field label="Fechas" htmlFor="hd" hint="Una por línea: AAAA-MM-DD o DD/MM/AAAA, y opcionalmente el nombre. Escriba las fechas del calendario aprobado por la Clínica: no se precargan.">
+          <textarea id="hd" rows={8} value={text} onChange={(e) => setText(e.target.value)} aria-describedby="hd-hint" />
+        </Field>
+        {bad.length > 0 && <Alert kind="warning">No se entiende: {bad.slice(0, 3).join(' | ')}</Alert>}
+        <p className="muted small">Cierran el día completo. No cancelan solicitudes ni citas existentes.</p>
+      </form>
+    </Modal>
   );
 }
 

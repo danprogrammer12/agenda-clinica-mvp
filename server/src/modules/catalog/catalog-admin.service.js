@@ -430,6 +430,50 @@ export async function createException(req, body) {
   }
 }
 
+/**
+ * Registro en lote de festivos o días no laborables (días completos). Las fechas las aporta la Clínica: el sistema no
+ * precarga ni calcula ningún calendario. Todo o nada; las que ya estaban registradas con el mismo tipo y sede se omiten.
+ */
+export async function createHolidays(req, { kind, siteId = null, days }) {
+  try {
+    return await withTransaction(async (db) => {
+      if (siteId) await assertSite(db, req, siteId, 'La sede indicada no existe');
+      else if (!fullScope(req)) throw notFound('No tiene alcance para registrar cierres generales');
+      // Dos registros en lote simultáneos no deben duplicar fechas.
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['agenda_exceptions:lote']);
+
+      let created = 0;
+      let skipped = 0;
+      const affected = new Set();
+      for (const { date, startAt, endAt, reason } of days) {
+        const { rows: same } = await db.query(
+          `SELECT 1 FROM agenda_exceptions
+            WHERE kind = $1 AND site_id IS NOT DISTINCT FROM $2 AND professional_id IS NULL AND start_at <= $3 AND end_at >= $4 LIMIT 1`,
+          [kind, siteId, startAt, endAt],
+        );
+        if (same.length) { skipped += 1; continue; }
+        const { rows } = await db.query(
+          `INSERT INTO agenda_exceptions (kind, site_id, start_at, end_at, reason, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+          [kind, siteId, startAt, endAt, reason ?? null, req.user.id],
+        );
+        created += 1;
+        const { rows: hit } = await db.query(
+          `SELECT id FROM appointments WHERE status NOT IN ${FINAL_SQL} AND start_at < $2 AND end_at > $1 AND ($3::int IS NULL OR site_id = $3)`,
+          [startAt, endAt, siteId],
+        );
+        for (const a of hit) affected.add(a.id);
+        await audit(req, {
+          action: 'CREAR_EXCEPCION_AGENDA', module: 'availability', entity: 'agenda_exception', entityId: rows[0].id,
+          detail: { kind, siteId, date, reason: reason ?? null, enLote: true, citasAfectadas: hit.length },
+        }, db);
+      }
+      return { created, skipped, affectedAppointments: affected.size };
+    });
+  } catch (err) {
+    throw fkAsBadRequest(err);
+  }
+}
+
 export async function removeException(req, id) {
   const { rows: owner } = await query('SELECT site_id, professional_id FROM agenda_exceptions WHERE id = $1', [id]);
   if (!owner[0]) throw notFound('Registro no encontrado');

@@ -116,6 +116,17 @@ router.post('/exceptions', availability, asyncHandler(async (req, res) => {
   const endAt = timeTo ? toInstant(dateTo, timeTo) : new Date(toInstant(dateTo, '00:00').getTime() + 24 * 3600_000);
   res.status(201).json(await svc.createException(req, { ...rest, startAt, endAt }));
 }));
+router.post('/exceptions/holidays', availability, asyncHandler(async (req, res) => {
+  const { kind, siteId, items } = parse(z.object({
+    kind: z.enum(['FESTIVO', 'NO_LABORABLE']).default('FESTIVO'),
+    siteId: id.nullable().optional(),
+    items: z.array(z.object({ date: dateStr, reason: optionalText(200) })).min(1, 'Indique al menos una fecha').max(60, 'Máximo 60 fechas por vez'),
+  }), req.body);
+  const days = [...new Map(items.map((i) => [i.date, i])).values()].map((i) => ({
+    ...i, startAt: toInstant(i.date, '00:00'), endAt: new Date(toInstant(i.date, '00:00').getTime() + 24 * 3600_000),
+  }));
+  res.status(201).json(await svc.createHolidays(req, { kind, siteId, days }));
+}));
 router.delete('/exceptions/:id', availability, asyncHandler(async (req, res) => {
   res.json(await svc.removeException(req, parse(idParam, req.params).id));
 }));

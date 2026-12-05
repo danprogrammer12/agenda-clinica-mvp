@@ -4,7 +4,8 @@ import { z } from 'zod';
 export const documentType = z.enum(['CC', 'TI', 'CE', 'PA', 'RC', 'PT']);
 export const documentNumber = z.string().trim().regex(/^[A-Za-z0-9]{3,20}$/, 'Número de documento inválido');
 export const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha con formato AAAA-MM-DD')
-  .refine((v) => !Number.isNaN(Date.parse(`${v}T12:00:00Z`)), 'Fecha inválida');
+  // Date.parse acepta días imposibles (31 de febrero) corriéndolos al mes siguiente: se exige que la fecha se conserve.
+  .refine((v) => { const d = new Date(`${v}T12:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v); }, 'Fecha inválida');
 export const timeStr = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora con formato HH:MM');
 export const id = z.number().int().positive();
 export const queryId = z.coerce.number().int().positive();
