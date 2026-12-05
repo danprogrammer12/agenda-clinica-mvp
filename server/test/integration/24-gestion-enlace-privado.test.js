@@ -1,7 +1,7 @@
 // «Gestionar mi solicitud»: solo el ENLACE PRIVADO (y el documento) abre la gestión. El código SOL-… es público, consecutivo y no autentica.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { api, appointmentId, day, expect, fixture, login, patient, pool, request, start, stop } from './helpers.js';
+import { api, appointmentId, day, expect, fixture, login, ownerPool, patient, pool, request, start, stop } from './helpers.js';
 
 let admin;
 let fx;
@@ -80,10 +80,14 @@ test('el paciente cambia de sede desde su enlace y la cita confirmada vuelve a r
   const a = await solicitud();
   const doc = a.person.documentNumber;
   expect(await api(`/staff/appointments/${a.id}/confirm`, { method: 'POST', cookie: admin }), 200);
+  // Como si el puente ya la hubiera creado en SaludSystem12 (el número es ficticio).
+  await ownerPool().query(`UPDATE appointments SET saludsystem_ref = 'FICT-1' WHERE id = $1`, [a.id]);
   const moved = expect(await manage('reschedule', { token: a.token, documentNumber: doc, siteId: other.site.id, date: day(offset++), time: '10:00' }), 200);
   assert.equal(moved.siteId, other.site.id);
   assert.equal(moved.professionalId, other.professional.id);
   assert.equal(moved.status, 'REPROGRAMADA');
+  const { rows: tasks } = await pool.query('SELECT saludsystem_ref AS ref, reason FROM saludsystem_manual_tasks WHERE appointment_id = $1', [a.id]);
+  assert.deepEqual(tasks, [{ ref: 'FICT-1', reason: 'REPROGRAMADA' }]);
 
   // Una sede que no presta el servicio no ofrece turnos: la cita no se mueve.
   const unrelated = await fixture(admin);
