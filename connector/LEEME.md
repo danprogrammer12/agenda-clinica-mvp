@@ -11,3 +11,5 @@ Probado con SQL Server y el instalador: **no**. Probar primero en el servidor co
 
 Las claves se cifran con Windows (DPAPI del equipo): un administrador de ese servidor puede descifrarlas.
 Para detenerlo: anular la llave en Salutis o `Stop-ScheduledTask 'Conector Salutis'`.
+
+Conector en un PC con sesión de usuario (sin administrador): `connector/iniciar-con-mi-sesion.ps1` (`-Quitar` para retirarlo).
