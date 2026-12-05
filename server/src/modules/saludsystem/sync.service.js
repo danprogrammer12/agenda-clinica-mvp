@@ -163,14 +163,16 @@ export async function pullBusySlots({ client, days = config.bookingWindowDays, s
     slots.push({ professionalId, startAt: toInstant(date, minutesToTime(startMin)), endAt: toInstant(date, minutesToTime(endMin)), ref: r.numero });
   }
   return withTransaction(async (db) => {
-    for (const s of slots) {
-      await db.query(
-        `INSERT INTO external_busy_slots (professional_id, start_at, end_at, source_ref, synced_at) VALUES ($1,$2,$3,$4, now())
-         ON CONFLICT (source_ref) DO UPDATE SET professional_id = EXCLUDED.professional_id, start_at = EXCLUDED.start_at,
-           end_at = EXCLUDED.end_at, synced_at = now()`,
-        [s.professionalId, s.startAt, s.endAt, s.ref],
-      );
-    }
+    // Una sola sentencia: con miles de turnos, ir uno por uno supera el tiempo de la petición.
+    // citas01.numero no es único: gana el último, como antes.
+    const unique = [...new Map(slots.map((s) => [s.ref, s])).values()];
+    await db.query(
+      `INSERT INTO external_busy_slots (professional_id, start_at, end_at, source_ref, synced_at)
+       SELECT p, s, e, r, now() FROM unnest($1::int[], $2::timestamptz[], $3::timestamptz[], $4::text[]) AS t(p, s, e, r)
+       ON CONFLICT (source_ref) DO UPDATE SET professional_id = EXCLUDED.professional_id, start_at = EXCLUDED.start_at,
+         end_at = EXCLUDED.end_at, synced_at = now()`,
+      [unique.map((s) => s.professionalId), unique.map((s) => s.startAt), unique.map((s) => s.endAt), unique.map((s) => s.ref)],
+    );
     // Lo que ya no aparece en citas01 (cancelada o movida) deja de ocupar el turno.
     const { rowCount } = await db.query(
       'DELETE FROM external_busy_slots WHERE start_at >= $1 AND start_at < $2 AND NOT (source_ref = ANY($3::text[]))',

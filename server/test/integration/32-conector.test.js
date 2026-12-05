@@ -25,6 +25,7 @@ test('la llave autoriza al conector, entrega turnos y se puede anular', async ()
   const slots = Array.from({ length: 400 }, (_, i) => ({ numero: `C${code}-${i}`, codigoMed: code, fecha, hora: '09:00', horaFin: null }));
   const r = await syncOnce({ salutis: createSalutis({ url: origin, llave: key }), readSlots: async () => slots });
   assert.equal(r.fetched, 400, 'admite más que el límite general de 20 kB');
+  await syncOnce({ salutis: createSalutis({ url: origin, llave: key }), readSlots: async () => [...slots, slots[0]] }); // número repetido: no falla
 
   await assert.rejects(createSalutis({ url: origin, llave: 'x'.repeat(43) }).config(), /401/);
   expect(await api('/staff/saludsystem/connector/key', { method: 'DELETE', cookie: admin }), 200);
