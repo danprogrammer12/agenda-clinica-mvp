@@ -185,6 +185,11 @@ router.get('/status', requirePermission('appointments:read'), asyncHandler(async
     `SELECT a.id, a.code, a.start_at AS "startAt", a.saludsystem_sync_error AS error, a.saludsystem_sync_attempts AS attempts
        FROM appointments a
       WHERE ${inScope(req, errorParams)} AND a.saludsystem_sync_status = 'ERROR' ORDER BY a.start_at LIMIT 50`, errorParams);
+  const taskParams = [];
+  const { rows: manual } = await query(
+    `SELECT t.id, a.id AS "appointmentId", a.code, t.saludsystem_ref AS "saludsystemRef", t.reason, t.previous_start_at AS "previousStartAt"
+       FROM saludsystem_manual_tasks t JOIN appointments a ON a.id = t.appointment_id
+      WHERE ${inScope(req, taskParams)} AND t.resolved_at IS NULL ORDER BY t.previous_start_at LIMIT 100`, taskParams);
   const { scope } = req.accessContext;
   const { rows: [busy] } = await query(
     `SELECT count(*)::int AS n, max(e.synced_at) AS "lastSync" FROM external_busy_slots e
@@ -192,7 +197,7 @@ router.get('/status', requirePermission('appointments:read'), asyncHandler(async
       WHERE p.institution_id = $1 AND ($2::boolean OR p.id = ANY($3::int[])
         OR EXISTS (SELECT 1 FROM professional_sites ps WHERE ps.professional_id = p.id AND ps.site_id = ANY($4::int[])))`,
     [inst(req), scope.full, scope.professionalIds, scope.siteIds]);
-  res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), counts, errors, busySlots: busy });
+  res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), counts, errors, manual, busySlots: busy });
 }));
 
 router.post('/appointments/:id/retry', requirePermission('appointments:update', 'appointments:manage'), asyncHandler(async (req, res) => {
@@ -207,6 +212,18 @@ router.post('/appointments/:id/retry', requirePermission('appointments:update', 
       WHERE a.id = $1 AND ${where} AND a.saludsystem_sync_status = 'ERROR' AND a.status = 'CONFIRMADA'`, params);
   if (!rowCount) throw conflict('La cita no está en error de envío');
   await audit(req, { action: 'REINTENTAR_ENVIO_SALUDSYSTEM12', module: 'appointments', entity: 'appointment', entityId: id });
+  res.json({ ok: true });
+}));
+
+// ---- Cambios que Admisiones debe replicar a mano en SaludSystem12 ----
+router.post('/manual/:id/resolve', requirePermission('appointments:update', 'appointments:manage'), asyncHandler(async (req, res) => {
+  const { id } = parse(idParam, req.params);
+  const params = [id, req.user.id];
+  const { rowCount } = await query(
+    `UPDATE saludsystem_manual_tasks t SET resolved_at = now(), resolved_by = $2 FROM appointments a
+      WHERE t.id = $1 AND a.id = t.appointment_id AND t.resolved_at IS NULL AND ${inScope(req, params)}`, params);
+  if (!rowCount) throw notFound('Tarea no encontrada o ya resuelta');
+  await audit(req, { action: 'AJUSTE_MANUAL_SALUDSYSTEM12', module: 'appointments', entity: 'saludsystem_task', entityId: id });
   res.json({ ok: true });
 }));
 

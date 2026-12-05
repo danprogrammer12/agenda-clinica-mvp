@@ -24,6 +24,7 @@
     "check:prod": "node --env-file-if-exists=.env src/readiness.js",
     "check:staging": "node --env-file-if-exists=.env src/readiness-staging.js",
     "worker": "node --env-file-if-exists=.env src/worker.js",
+    "bridge": "node --env-file-if-exists=.env src/bridge.js",
     "probe:providers": "node --env-file-if-exists=.env src/modules/communications/probe.js",
     "lint": "eslint .",
     "db:app-role": "node --env-file-if-exists=.env src/db/app-role.js"

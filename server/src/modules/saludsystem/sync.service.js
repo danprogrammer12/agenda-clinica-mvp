@@ -45,6 +45,7 @@ async function claimBatch(limit) {
                OR (a.saludsystem_sync_status = 'PROCESANDO' AND a.saludsystem_locked_until < now()))
           AND (a.saludsystem_next_try_at IS NULL OR a.saludsystem_next_try_at <= now())
           AND (NOT py.requires_authorization OR a.authorization_no IS NOT NULL)
+          AND NOT EXISTS (SELECT 1 FROM saludsystem_manual_tasks t WHERE t.appointment_id = a.id AND t.resolved_at IS NULL)
         ORDER BY a.start_at LIMIT $1 FOR UPDATE OF a SKIP LOCKED`,
       [limit],
     );
@@ -56,7 +57,8 @@ async function claimBatch(limit) {
       [ids, String(LOCK_MINUTES)],
     );
     const { rows: full } = await db.query(
-      `SELECT a.id, a.code, a.start_at, a.saludsystem_sync_attempts AS attempts, a.authorization_no,
+      `SELECT a.id, a.code, a.start_at, a.professional_id, a.saludsystem_sync_attempts AS attempts, a.authorization_no,
+              (SELECT count(*)::int FROM saludsystem_manual_tasks t WHERE t.appointment_id = a.id) AS changes,
               pa.document_type, pa.document_number, sp.saludsystem_cups_first AS cups_first, sp.saludsystem_cups_control AS cups_control,
               py.saludsystem_admin AS admin_code,
               (SELECT code FROM professional_external_codes c WHERE c.professional_id = a.professional_id AND c.active AND c.is_primary) AS med_code,
@@ -89,10 +91,21 @@ async function markDone(appt, numero) {
       `UPDATE appointments SET status = 'REGISTRADA_EN_SALUDSYSTEM12', saludsystem_ref = $2, saludsystem_reg_at = now(),
               saludsystem_sync_status = 'ENVIADO', saludsystem_sync_error = NULL, saludsystem_locked_until = NULL,
               saludsystem_next_try_at = NULL, updated_at = now()
-        WHERE id = $1 AND status = 'CONFIRMADA'`,
-      [appt.id, numero],
+        WHERE id = $1 AND status = 'CONFIRMADA' AND start_at = $3 AND professional_id IS NOT DISTINCT FROM $4`,
+      [appt.id, numero, appt.start_at, appt.professional_id],
     );
-    if (!rowCount) return;   // la cita cambió mientras se enviaba (p. ej. la cancelaron): queda anotado abajo
+    if (!rowCount) {
+      // La cita cambió mientras se enviaba: lo creado en citas01 queda como tarea para anularlo a mano.
+      await db.query(
+        `INSERT INTO saludsystem_manual_tasks (appointment_id, saludsystem_ref, reason, previous_start_at)
+         SELECT id, $2, CASE WHEN status = 'CANCELADA' THEN 'CANCELADA' ELSE 'REPROGRAMADA' END, $3 FROM appointments WHERE id = $1`,
+        [appt.id, numero, appt.start_at],
+      );
+      await db.query(
+        `UPDATE appointments SET saludsystem_sync_status = 'NO_APLICA', saludsystem_sync_attempts = 0, saludsystem_locked_until = NULL,
+                saludsystem_next_try_at = NULL WHERE id = $1`, [appt.id]);
+      return;
+    }
     await db.query(
       `INSERT INTO appointment_status_history (appointment_id, action, from_status, to_status, changed_by, note)
        VALUES ($1, 'REGISTRAR_SALUDSYSTEM12', 'CONFIRMADA', 'REGISTRADA_EN_SALUDSYSTEM12', NULL, $2)`,
@@ -113,7 +126,8 @@ export async function pushConfirmed({ client, settings, limit = 10 }) {
       if (!cups) { await markError(a.id, 'El servicio no tiene CUPS de SaludSystem12 configurado', { ...ctx, retry: false }); out.rejected++; continue; }
       const start = new Date(a.start_at);
       const r = await client.createCita({
-        idSalutis: a.code, codigoMed: a.med_code, codProc: cups, fecha: localDate(start).replaceAll('-', ''), hora: localTime(start),
+        // El procedimiento no repite un id: tras un cambio hay que enviar uno nuevo.
+        idSalutis: a.changes ? `${a.code}-R${a.changes}` : a.code, codigoMed: a.med_code, codProc: cups, fecha: localDate(start).replaceAll('-', ''), hora: localTime(start),
         tipoDoc: a.document_type, documento: a.document_number, admin: a.admin_code, primeraVez: !a.has_previous,
         usuario: settings.saludsystemUser, nroAut: a.authorization_no, simular: false,
       });

@@ -109,3 +109,34 @@ test('5. Lectura de turnos ocupados: inserta, actualiza y retira lo que ya no es
   await pullBusySlots({ client: client([]) });
   assert.equal((await pool.query('SELECT count(*)::int n FROM external_busy_slots WHERE source_ref = $1', [ref])).rows[0].n, 0);
 });
+
+test('6. Cambiar una cita ya registrada (o durante el envío) deja una tarea manual y no la reenvía hasta resolverla', async () => {
+  const settings = await getSyncSettings();
+  const appt = await profOf((await book(day(9), '07:00')).code);
+  const owner = ownerPool();
+  await owner.query(`INSERT INTO professional_external_codes (professional_id, code, is_primary) VALUES ($1,$2,true) ON CONFLICT DO NOTHING`, [appt.p, `Z${uniq()}`]);
+  expect(await api(`/staff/saludsystem/appointments/${appt.id}/payer`, { method: 'PATCH', cookie: admin, body: { payerId } }), 200);
+  const ids = [];
+  const client = (numero, during) => ({ createCita: async (p) => { ids.push(p.idSalutis); await during?.(); return { resultado: 'CREADA', numero, mensaje: '' }; } });
+  const tasks = async () => (await pool.query('SELECT id, saludsystem_ref r, reason FROM saludsystem_manual_tasks WHERE appointment_id = $1 ORDER BY id', [appt.id])).rows;
+  const move = (status, minutes) => owner.query(
+    `UPDATE appointments SET status = $2, start_at = start_at + ($3 || ' minutes')::interval, end_at = end_at + ($3 || ' minutes')::interval WHERE id = $1`,
+    [appt.id, status, String(minutes)]);
+
+  await pushConfirmed({ client: client('100'), settings });
+  await move('REPROGRAMADA', 60);
+  assert.deepEqual((await tasks()).map((t) => [t.r, t.reason]), [['100', 'REPROGRAMADA']]);
+  await owner.query(`UPDATE appointments SET status = 'CONFIRMADA' WHERE id = $1`, [appt.id]);
+  ids.length = 0;
+  await pushConfirmed({ client: client('101'), settings });
+  assert.equal(ids.length, 0, 'con la tarea abierta no se reenvía');
+
+  const status = expect(await api('/staff/saludsystem/status', { cookie: admin }), 200);
+  const task = status.manual.find((t) => t.appointmentId === appt.id);
+  expect(await api(`/staff/saludsystem/manual/${task.id}/resolve`, { method: 'POST', cookie: admin }), 200);
+  expect(await api(`/staff/saludsystem/manual/${task.id}/resolve`, { method: 'POST', cookie: admin }), 404);
+
+  await pushConfirmed({ client: client('101', () => move('CANCELADA', 0)), settings });
+  assert.match(ids.at(-1), /-R1$/);
+  assert.deepEqual((await tasks()).map((t) => [t.r, t.reason]), [['100', 'REPROGRAMADA'], ['101', 'CANCELADA']]);
+});
