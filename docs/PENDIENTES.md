@@ -93,9 +93,9 @@ y revisión de código (`/code-review`). El 2026-11-17 se hizo una revisión de 
 `SEGUIMIENTO.md`); la auditoría completa no se ejecutó (tiene costo en tokens y requiere confirmación).
 
 
-## Integración SaludSystem12 (D31) — pendiente
-- Revisar y ejecutar scripts SQL en una base de pruebas de SaludSystem12 (nunca probados en SQL Server).
-- Cargar EPS, códigos de médico (incl. varias agendas) y CUPS; definir EPS no reservables por portal.
-- Pantallas del panel para EPS/códigos/CUPS/cola de errores (hoy solo API).
-- Propagar cancelaciones a citas01; mapear sede/centro de costo; `primera_vez` desde SaludSystem12.
-- Confirmar con Infotec el significado de `estado` en citas canceladas.
+## Integración SaludSystem12 (D31) — pendiente (2026-12-05)
+- Probar los scripts SQL en una base de pruebas (nunca ejecutados en SQL Server). Pasos en `PUESTA-EN-MARCHA.md`.
+- Cargar EPS, códigos de médico y CUPS desde el panel (pantalla lista, sin publicar).
+- Cancelar/reprogramar automáticamente en citas01: hoy es tarea manual; falta que Infotec confirme el estado de una cancelada.
+- `primera_vez` desde SaludSystem12 y sede/centro de costo: falta la definición de Infotec.
+- Recordatorios: en Vercel Hobby la tarea programada corre una vez al día.
