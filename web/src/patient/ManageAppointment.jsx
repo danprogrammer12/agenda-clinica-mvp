@@ -110,24 +110,40 @@ export default function ManageAppointment() {
 
 function Reschedule({ appt, busy, onBack, onSubmit }) {
   const [professionals, setProfessionals] = useState([]);
+  const [sites, setSites] = useState([]);
+  const [siteId, setSiteId] = useState(String(appt.siteId));
   const [professionalId, setProfessionalId] = useState(String(appt.professionalId));
   const [date, setDate] = useState(null);
   const [slots, setSlots] = useState(null);
   const [time, setTime] = useState('');
   const days = useMemo(() => Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(isoDate(), i)), []);
 
+  // Solo las sedes que prestan el mismo servicio.
   useEffect(() => {
-    api('/catalog/professionals', { params: { specialtyId: appt.specialtyId, siteId: appt.siteId } }).then(setProfessionals).catch(() => {});
-  }, [appt.specialtyId, appt.siteId]);
+    api('/catalog/sites', { params: { specialtyId: appt.specialtyId } }).then(setSites).catch(() => {});
+  }, [appt.specialtyId]);
+
+  useEffect(() => {
+    api('/catalog/professionals', { params: { specialtyId: appt.specialtyId, siteId } }).then(setProfessionals).catch(() => {});
+  }, [appt.specialtyId, siteId]);
+
+  // El profesional actual puede no atender en la otra sede: se vuelve a «Sin preferencia».
+  function changeSite(value) {
+    setSiteId(value);
+    setProfessionalId(value === String(appt.siteId) ? String(appt.professionalId) : '');
+    setProfessionals([]);
+    setSlots(null);
+    setTime('');
+  }
 
   useEffect(() => {
     if (!date) return;
     setSlots(null);
     setTime('');
-    api('/catalog/availability', { params: { specialtyId: appt.specialtyId, siteId: appt.siteId, professionalId, date } })
+    api('/catalog/availability', { params: { specialtyId: appt.specialtyId, siteId, professionalId, date } })
       .then(setSlots)
       .catch(() => setSlots([]));
-  }, [date, professionalId, appt.specialtyId, appt.siteId]);
+  }, [date, professionalId, appt.specialtyId, siteId]);
 
   // Con "cualquier profesional" se muestra cada hora una sola vez.
   const visible = useMemo(() => {
@@ -138,6 +154,13 @@ function Reschedule({ appt, busy, onBack, onSubmit }) {
   return (
     <div className="manage-panel">
       <h2>Elija el nuevo horario</h2>
+      {sites.length > 1 && (
+        <Field label="Sede" htmlFor="ms">
+          <select id="ms" value={siteId} onChange={(e) => changeSite(e.target.value)}>
+            {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </Field>
+      )}
       <Field label="Profesional" htmlFor="mp">
         <select id="mp" value={professionalId} onChange={(e) => setProfessionalId(e.target.value)}>
           <option value="">Sin preferencia</option>
@@ -168,7 +191,7 @@ function Reschedule({ appt, busy, onBack, onSubmit }) {
       <div className="wizard-nav">
         <button className="btn btn-ghost" onClick={onBack} disabled={busy}>Volver</button>
         <button className="btn" disabled={busy || !time}
-          onClick={() => onSubmit({ professionalId: professionalId ? Number(professionalId) : null, siteId: appt.siteId, date, time })}>
+          onClick={() => onSubmit({ professionalId: professionalId ? Number(professionalId) : null, siteId: Number(siteId), date, time })}>
           {busy ? 'Guardando…' : 'Confirmar cambio'}
         </button>
       </div>

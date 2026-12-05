@@ -75,6 +75,24 @@ test('12. el código SOL-… no sirve como llave: ni como enlace privado, ni sol
   assert.deepEqual(await status(a), antes);
 });
 
+test('el paciente cambia de sede desde su enlace y la cita confirmada vuelve a revisión', async () => {
+  const other = await fixture(admin, { service: fx.service });
+  const a = await solicitud();
+  const doc = a.person.documentNumber;
+  expect(await api(`/staff/appointments/${a.id}/confirm`, { method: 'POST', cookie: admin }), 200);
+  const moved = expect(await manage('reschedule', { token: a.token, documentNumber: doc, siteId: other.site.id, date: day(offset++), time: '10:00' }), 200);
+  assert.equal(moved.siteId, other.site.id);
+  assert.equal(moved.professionalId, other.professional.id);
+  assert.equal(moved.status, 'REPROGRAMADA');
+
+  // Una sede que no presta el servicio no ofrece turnos: la cita no se mueve.
+  const unrelated = await fixture(admin);
+  const refused = await manage('reschedule', { token: a.token, documentNumber: doc, siteId: unrelated.site.id, date: day(offset++), time: '10:00' });
+  assert.equal(refused.status, 409);
+  const { rows } = await pool.query('SELECT site_id FROM appointments WHERE id = $1', [a.id]);
+  assert.equal(rows[0].site_id, other.site.id);
+});
+
 test('solo el enlace privado cancela o reprograma; con el documento correcto y sin él', async () => {
   const a = await solicitud();
   const doc = a.person.documentNumber;
