@@ -535,3 +535,10 @@ No se consultó producción: es un análisis del código, reproducido con prueba
 - **Causa probable 1:** el servicio tiene intervalo 5. El campo era numérico con mínimo 5: estando vacío, la flecha o la rueda escribían 5. Corregido (campo sin flechas y aviso si el intervalo es menor que la duración). **El dato ya guardado no se corrige solo.**
 - **Causa probable 2:** intervalo vacío, pero horarios (o aperturas extra) de varios profesionales con inicios desfasados (8:00, 8:05…): el portal junta las horas de todos.
 - Cómo distinguirlas: Servicios → «Intervalo entre turnos»; si dice «Igual a la duración», revisar las horas de inicio en Profesionales y Sedes.
+
+## 2026-12-05 · Conexión real de solo lectura con SaludSystem12
+- SDIVINA en SQL Server 2016 SP1: `sp_salutis_turnos_ocupados` y usuario `salutis_puente` (solo EXECUTE).
+- Producción: 12 odontólogos con 19 agendas, sin servicios ni horarios (no reservables); alta por script (registrada en auditoría como `script-asistido`).
+- Conector enviando 3852 turnos; publicado 92ee1b6 (guardado en una sola sentencia).
+- Pendiente: dejar el conector como servicio, qué atiende cada odontólogo y su horario, intervalo 5 en los servicios, restringir SQL y cambiar la clave de sa.
+- El envío de citas hacia SaludSystem12 sigue apagado.
