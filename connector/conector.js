@@ -27,10 +27,11 @@ const reader = (c) => ({ codigos, desde, hasta }) => withSql(c, async (pool) => 
   const r = await pool.request()
     .input('codigos', sql.VarChar(500), codigos.join(',')).input('desde', sql.Char(8), desde).input('hasta', sql.Char(8), hasta)
     .execute('dbo.sp_salutis_turnos_ocupados');
+  // Las horas mal escritas en citas01 se descartan: una sola invalidaría todo el envío.
   return r.recordset.map((x) => ({
     numero: String(x.numero), codigoMed: String(x.codigo_med).trim(), fecha: String(x.fecha), hora: String(x.hora).trim(),
     horaFin: x.hora_fin ? String(x.hora_fin).trim() : null,
-  }));
+  })).filter((x) => /^([01]\d|2[0-3]):[0-5]\d$/.test(x.hora));
 });
 
 async function test(c) {
