@@ -20,6 +20,8 @@ const SELECT_APPOINTMENT = `
   SELECT a.id, a.code, a.status, a.start_at AS "startAt", a.end_at AS "endAt", a.reason, a.channel,
          a.created_at AS "createdAt", a.updated_at AS "updatedAt", a.cancel_reason AS "cancelReason",
          a.saludsystem_ref AS "saludsystemRef", a.saludsystem_reg_at AS "saludsystemRegAt",
+         a.payer_id AS "payerId", a.authorization_no AS "authorizationNo",
+         a.saludsystem_sync_status AS "syncStatus", a.saludsystem_sync_error AS "syncError",
          a.specialty_id AS "specialtyId", sp.name AS "specialtyName",
          a.professional_id AS "professionalId", pr.full_name AS "professionalName",
          a.site_id AS "siteId", si.name AS "siteName", si.institution_id AS "institutionId",

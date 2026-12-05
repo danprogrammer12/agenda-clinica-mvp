@@ -20,6 +20,7 @@ import AuditLog from './AuditLog.jsx';
 import AccountSecurity from './AccountSecurity.jsx';
 import Communications from './Communications.jsx';
 import Conversations from './Conversations.jsx';
+import SaludSystem from './SaludSystem.jsx';
 
 const AuthContext = createContext(null);
 export const useAuth = () => useContext(AuthContext);
@@ -29,7 +30,7 @@ const BASE = '/admisiones';
 // Icono de cada entrada del menú (solo presentación; el destino y el permiso siguen en NAV).
 const NAV_ICON = {
   '': 'home', '/calendario': 'calendar', '/solicitudes': 'clipboard', '/pacientes': 'users', '/comunicaciones': 'mail', '/conversaciones': 'chat',
-  '/profesionales': 'stethoscope', '/servicios': 'layers', '/sedes': 'pin', '/disponibilidad': 'clock', '/usuarios': 'key', '/auditoria': 'shield',
+  '/profesionales': 'stethoscope', '/servicios': 'layers', '/sedes': 'pin', '/disponibilidad': 'clock', '/saludsystem': 'layers', '/usuarios': 'key', '/auditoria': 'shield',
 };
 const initials = (name) => (name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
 
@@ -42,6 +43,7 @@ const NAV = [
     ['/pacientes', 'Pacientes', 'patients:read'],
     ['/comunicaciones', 'Comunicaciones', 'communications:read'],
     ['/conversaciones', 'Conversaciones', 'conversations:read'],
+    ['/saludsystem', 'SaludSystem12', 'appointments:read'],
   ]],
   ['Configuración', [
     ['/profesionales', 'Profesionales', 'professionals:manage'],
@@ -111,6 +113,7 @@ export default function StaffApp() {
           <Route path="auditoria" element={guard('audit:read', <AuditLog />)} />
           <Route path="comunicaciones" element={guard('communications:read', <Communications />)} />
           <Route path="conversaciones" element={guard('conversations:read', <Conversations />)} />
+          <Route path="saludsystem" element={guard('appointments:read', <SaludSystem />)} />
           <Route path="cuenta" element={<AccountSecurity />} />
           <Route path="*" element={<Navigate to={BASE} replace />} />
         </Routes>

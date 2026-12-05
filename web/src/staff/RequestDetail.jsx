@@ -7,6 +7,7 @@ import {
 } from '../format.js';
 import { Alert, Field, Modal, Spinner, StatusBadge } from '../ui.jsx';
 import { useAuth } from './StaffApp.jsx';
+import PayerPanel from './PayerPanel.jsx';
 import { professionalsFor, useCatalog } from './useCatalog.js';
 import VerbalConsentModal from './VerbalConsentModal.jsx';
 
@@ -283,6 +284,8 @@ export default function RequestDetail({ id: idProp, embedded = false, onChanged 
             {a.cancelReason && <><dt>{a.status === 'RECHAZADA' ? 'Motivo del rechazo' : 'Motivo de cancelación'}</dt><dd>{a.cancelReason}</dd></>}
           </dl>
         </section>
+
+        <PayerPanel appt={a} canEdit={manage} onSaved={() => { setNotice('EPS guardada.'); load(); }} />
 
         <section className="panel">
           <div className="panel-head">

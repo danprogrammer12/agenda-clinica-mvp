@@ -61,6 +61,7 @@ export async function listServices(req) {
   const { rows } = await query(
     `SELECT sp.id, sp.code, sp.name, sp.description, sp.slot_minutes AS "slotMinutes",
             sp.interval_minutes AS "intervalMinutes", sp.requires_reason AS "requiresReason", sp.active,
+            sp.saludsystem_cups_first AS "cupsFirst", sp.saludsystem_cups_control AS "cupsControl",
             (SELECT count(*)::int FROM professional_services ps
                JOIN professionals p ON p.id = ps.professional_id AND p.active
               WHERE ps.specialty_id = sp.id) AS "professionalCount"
