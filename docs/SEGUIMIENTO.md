@@ -517,3 +517,8 @@ En la misma revisión: la disponibilidad no tenía en cuenta el horario de atenc
 - Retirado el paso del código en el portal (D32). Pruebas: 66 unitarias, 255 de integración, 25 E2E (se retiraron 2 del código). Lint y build correctos. Sin commit.
 
 - Publicado en producción el 2026-12-04: commit 89dcf79, migración 017 aplicada con respaldo (.respaldos/2026-12-04/produccion-10-46-43), humo en verde, puente SaludSystem12 sin configurar. Pendiente: validar TRUST_PROXY con /api/admin/diagnostics/request.
+
+## 2026-12-05 · Preparación de la conexión (rama `funcional/conexion-lista`, sin publicar)
+- Migración 018 (tareas manuales por cambios en citas ya registradas), `npm run bridge`, pantalla SaludSystem12 y EPS en la cita.
+- 257 pruebas de integración y lint en verde; E2E: 25 + 1 nueva. Pasos en `PUESTA-EN-MARCHA.md`.
+- Pendiente: probar los scripts SQL Server; revisar plantillas y diagnóstico de WhatsApp.
