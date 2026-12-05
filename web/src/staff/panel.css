@@ -201,3 +201,9 @@ div.staff-shell {
 .dashboard .dash-grid { gap: 1.15rem; }
 .dashboard .dash-grid { grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); }
 @media (max-width: 1100px) { .dashboard .dash-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* SaludSystem12: listas sin sangría y aire entre formularios apilados. */
+.saludsystem ul { padding-left: 0; margin: .5rem 0 1rem; }
+.saludsystem li + li { margin-top: .5rem; }
+.saludsystem form + form { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.saludsystem form > .check-group { margin-bottom: .9rem; }

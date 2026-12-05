@@ -65,16 +65,17 @@ export default function SaludSystem() {
       <Alert kind="success">{notice}</Alert>
       <Alert>{error}</Alert>
 
+      <div className="panel-grid saludsystem">
       <section className="panel">
         <h2>Cambios para hacer a mano en SaludSystem12</h2>
         <p className="muted small">Citas ya registradas allá que se cancelaron o reprogramaron aquí. Anule la cita anterior en SaludSystem12 y márquela como hecha.</p>
         {status.manual.length === 0 ? <p className="muted">Nada pendiente.</p> : (
           <ul>
             {status.manual.map((t) => (
-              <li key={t.id}>
-                <strong>{t.code}</strong> · {t.reason === 'CANCELADA' ? 'cancelada' : 'reprogramada'} ·{' '}
+              <li key={t.id} className="row-actions">
+                <span><strong>{t.code}</strong> · {t.reason === 'CANCELADA' ? 'cancelada' : 'reprogramada'} ·{' '}
                 {t.saludsystemRef ? <>anular Nº <span className="mono">{t.saludsystemRef}</span></> : 'envío sin respuesta: verificar si quedó creada y anularla'}
-                {' '}del {fmtDate(t.previousStartAt)} {fmtTime(t.previousStartAt)}{' '}
+                {' '}del {fmtDate(t.previousStartAt)} {fmtTime(t.previousStartAt)}</span>
                 {can('appointments:update') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => act(`/manual/${t.id}/resolve`, 'POST', undefined, 'Marcada como hecha.')}>Hecho</button>}
               </li>
             ))}
@@ -87,8 +88,8 @@ export default function SaludSystem() {
         {status.errors.length === 0 ? <p className="muted">Sin errores.</p> : (
           <ul>
             {status.errors.map((a) => (
-              <li key={a.id}>
-                <strong>{a.code}</strong> · {fmtDate(a.startAt)} {fmtTime(a.startAt)} · {a.error}{' '}
+              <li key={a.id} className="row-actions">
+                <span><strong>{a.code}</strong> · {fmtDate(a.startAt)} {fmtTime(a.startAt)} · {a.error}</span>
                 {can('appointments:update') && <button type="button" className="btn btn-ghost btn-sm" onClick={() => act(`/appointments/${a.id}/retry`, 'POST', undefined, 'Se reintentará.')}>Reintentar</button>}
               </li>
             ))}
@@ -101,9 +102,9 @@ export default function SaludSystem() {
           <h2>EPS y convenios</h2>
           <ul>
             {payers.map((p) => (
-              <li key={p.id}>
-                <strong>{p.name}</strong> · código <span className="mono">{p.saludsystemAdmin}</span>
-                {p.requiresAuthorization && ' · exige autorización'}{p.manualReview && ' · registro manual'}{!p.active && ' · inactiva'}{' '}
+              <li key={p.id} className="row-actions">
+                <span><strong>{p.name}</strong> · código <span className="mono">{p.saludsystemAdmin}</span>
+                {p.requiresAuthorization && ' · exige autorización'}{p.manualReview && ' · registro manual'}{!p.active && ' · inactiva'}</span>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => act(`/payers/${p.id}`, 'PATCH', { active: !p.active }, 'EPS actualizada.')}>{p.active ? 'Desactivar' : 'Activar'}</button>
               </li>
             ))}
@@ -122,6 +123,7 @@ export default function SaludSystem() {
           {services.map((s) => <CupsRow key={s.id} service={s} onSave={(body) => act(`/services/${s.id}`, 'PATCH', body, `CUPS de ${s.name} guardados.`)} />)}
         </section>
       </>}
+      </div>
     </div>
   );
 }
@@ -132,11 +134,16 @@ function NewPayer({ onSave }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
   return (
     <form onSubmit={async (e) => { e.preventDefault(); if (await onSave(f)) setF(empty); }}>
+      <h3>Nueva EPS</h3>
+      <div className="form-grid">
       <Field label="Nombre de la EPS" htmlFor="eps-name"><input id="eps-name" required minLength={3} value={f.name} onChange={set('name')} /></Field>
       <Field label="Código en SaludSystem12" htmlFor="eps-code"><input id="eps-code" required maxLength={20} value={f.saludsystemAdmin} onChange={set('saludsystemAdmin')} /></Field>
-      <label className="check"><input type="checkbox" checked={f.requiresAuthorization} onChange={set('requiresAuthorization')} /> Exige número de autorización</label>
-      <label className="check"><input type="checkbox" checked={f.manualReview} onChange={set('manualReview')} /> No enviar automáticamente</label>
-      <button type="submit" className="btn">Agregar EPS</button>
+      </div>
+      <div className="check-group">
+        <label className="check"><input type="checkbox" checked={f.requiresAuthorization} onChange={set('requiresAuthorization')} /> Exige número de autorización</label>
+        <label className="check"><input type="checkbox" checked={f.manualReview} onChange={set('manualReview')} /> No enviar automáticamente</label>
+      </div>
+      <div className="row-actions"><button type="submit" className="btn">Agregar EPS</button></div>
     </form>
   );
 }
@@ -151,7 +158,7 @@ function CodesRow({ professional, onSave }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSave((value ?? '').split(',').map((c) => c.trim()).filter(Boolean).map((code, i) => ({ code, isPrimary: i === 0 }))); }}>
       <Field label={professional.fullName} htmlFor={id}><input id={id} value={value ?? ''} disabled={value === null} onChange={(e) => setValue(e.target.value)} /></Field>
-      <button type="submit" className="btn btn-ghost btn-sm" disabled={value === null}>Guardar</button>
+      <div className="row-actions"><button type="submit" className="btn btn-ghost btn-sm" disabled={value === null}>Guardar</button></div>
     </form>
   );
 }
@@ -161,9 +168,11 @@ function CupsRow({ service, onSave }) {
   const [control, setControl] = useState(service.cupsControl ?? '');
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSave({ cupsFirst: first.trim() || null, cupsControl: control.trim() || null }); }}>
+      <div className="form-grid">
       <Field label={`${service.name} · primera vez`} htmlFor={`cf-${service.id}`}><input id={`cf-${service.id}`} value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
       <Field label={`${service.name} · control`} htmlFor={`cc-${service.id}`}><input id={`cc-${service.id}`} value={control} onChange={(e) => setControl(e.target.value)} /></Field>
-      <button type="submit" className="btn btn-ghost btn-sm">Guardar</button>
+      </div>
+      <div className="row-actions"><button type="submit" className="btn btn-ghost btn-sm">Guardar</button></div>
     </form>
   );
 }
