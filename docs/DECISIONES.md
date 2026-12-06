@@ -206,6 +206,14 @@ Si no se cumple, el mensaje queda `OMITIDO` con un motivo genérico (sin datos p
 ## D38 — El público ve citas solo desde una fecha mínima (mayo de 2027)
 
 - **Contexto:** Admisiones tiene la agenda llena hasta ~5-may-2027, pero los turnos definidos sin cita dejaban al formulario ofrecer horas desde diciembre (0 cruces con citas existentes, pero no asignables en la práctica).
-- **Decisión:** `settings.booking_window {"minDate":"2027-05-01"}` (migración 021). El formulario, «próximas fechas», las alternativas y el asistente no ofrecen ni aceptan fechas anteriores. El personal NO se ve afectado.
+- **Decisión:** `settings.booking_window {"minDate":"2027-05-05"}` (migración 021). El formulario, «próximas fechas», las alternativas y el asistente no ofrecen ni aceptan fechas anteriores. El personal NO se ve afectado.
 - **Ventana:** `BOOKING_WINDOW_DAYS` pasa de 60 a 365 (un año completo) para alcanzar esa fecha; el calendario del personal copia ahora 365 días.
 - **Cambiar o quitar:** `UPDATE settings SET value='{"minDate":"AAAA-MM-DD"}' WHERE key='booking_window';` (o `DELETE` para quitarla). Las pruebas parten sin fecha mínima; ver `34-fecha-minima-publico.test.js`.
+
+## D39 — Cola de salida hacia SaludSystem12 (solo simulación por ahora)
+
+- **Objetivo:** que la cita confirmada por Admisiones pase sola a SaludSystem12. Si el paciente no existe allá, queda pendiente para Admisiones (el procedimiento nunca crea pacientes).
+- **Diseño:** el servidor en la nube no toca SQL Server. El conector de la clínica pide `GET /api/connector/outbox`, ejecuta `dbo.sp_salutis_crear_cita` y devuelve `POST /api/connector/outbox/result`. Sin puertos abiertos ni claves de escritura en la nube.
+- **Fase actual (migración 022):** ajuste `settings.saludsystem_outbox.mode` = `OFF` (por defecto) o `SIMULAR`. En simulación el conector SIEMPRE usa `@simular=1`; el servidor siempre manda `simular:true` y la API no permite poner `REAL`. El resultado se guarda en `appointments.saludsystem_sim_result/_at` y se ve en `GET /staff/saludsystem/status` (`outbox.simulated`). La cita no cambia de estado.
+- **Activar la simulación:** `PUT /api/staff/saludsystem/settings {"outbox":{"mode":"SIMULAR"}}`, tener instalado `01_sp_salutis_crear_cita.sql` y que `salutis_puente` tenga EXECUTE sobre `sp_salutis_crear_cita`; reiniciar el conector para que cargue el código nuevo.
+- **Pendiente para el envío REAL:** revisar los resultados simulados con Admisiones, verificar con `06_verificacion_envio.sql` (orden del nombre, estado de canceladas), definir cancelaciones y reprogramaciones (hoy generan tarea manual) y un modo `REAL` explícito, aprobado por la clínica.

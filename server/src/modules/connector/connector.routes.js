@@ -5,7 +5,7 @@ import { query } from '../../db/pool.js';
 import { config } from '../../config.js';
 import { asyncHandler, HttpError, parse } from '../../lib/errors.js';
 import { addDays, localDate } from '../../lib/time.js';
-import { pullBusySlots } from '../saludsystem/sync.service.js';
+import { getOutboxSettings, peekOutbox, pullBusySlots, recordSimulation } from '../saludsystem/sync.service.js';
 import { replaceAgenda } from '../catalog/real-agenda.js';
 
 /**
@@ -64,6 +64,31 @@ router.post('/agenda', asyncHandler(async (req, res) => {
   const result = await replaceAgenda(turnos);
   await touch();
   res.json(result);
+}));
+
+// Cola de salida (SIMULACIÓN): citas confirmadas que el conector valida con sp_salutis_crear_cita @simular=1.
+// El servidor nunca pide escribir: `simular` va siempre en true y el conector además lo fuerza.
+router.get('/outbox', asyncHandler(async (_req, res) => {
+  const { mode } = await getOutboxSettings();
+  const out = mode === 'SIMULAR' ? await peekOutbox(20) : { jobs: [], skipped: 0 };
+  await touch();
+  res.json({ mode, jobs: out.jobs });
+}));
+
+router.post('/outbox/result', asyncHandler(async (req, res) => {
+  const { results } = parse(z.object({
+    results: z.array(z.object({
+      id: z.number().int().positive(), startAt: z.string().datetime(), professionalId: z.number().int().positive().nullable(),
+      resultado: z.string().min(1).max(40), mensaje: z.string().max(200).optional().default(''),
+    })).max(50),
+  }), req.body);
+  if ((await getOutboxSettings()).mode !== 'SIMULAR') return res.json({ saved: 0 });
+  let saved = 0;
+  for (const r of results) {
+    saved += await recordSimulation(r.id, `${r.resultado}${r.mensaje ? `: ${r.mensaje}` : ''}`, { startAt: r.startAt, professionalId: r.professionalId });
+  }
+  await touch();
+  res.json({ saved });
 }));
 
 export default router;

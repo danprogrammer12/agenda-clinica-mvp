@@ -38,8 +38,86 @@ export async function getPatientDataSettings(db = { query }) {
   return { enabled: rows[0]?.value?.enabled !== false };
 }
 
+
+/** Ajuste `saludsystem_outbox`: OFF (nada) o SIMULAR (el conector valida con @simular=1 y no se escribe en citas01). */
+export async function getOutboxSettings(db = { query }) {
+  const { rows } = await db.query("SELECT value FROM settings WHERE key = 'saludsystem_outbox'");
+  const mode = rows[0]?.value?.mode;
+  return { mode: mode === 'SIMULAR' ? 'SIMULAR' : 'OFF' };
+}
+
+/** Datos del procedimiento para una cita, o el motivo por el que no se puede enviar todavía. Puro. */
+export function jobFor(a, saludsystemUser = 'SALUTIS') {
+  if (!a.med_code) return { error: 'SIN_CONFIGURAR: el profesional no tiene código de SaludSystem12 (agenda principal)' };
+  const cups = a.has_previous ? (a.cups_control || a.cups_first) : a.cups_first;
+  if (!cups) return { error: 'SIN_CONFIGURAR: el servicio no tiene CUPS de SaludSystem12' };
+  const start = new Date(a.start_at);
+  return {
+    job: {
+      id: a.id, startAt: start.toISOString(), professionalId: a.professional_id, simular: true,
+      idSalutis: a.changes ? `${a.code}-R${a.changes}` : a.code, codigoMed: a.med_code, codProc: cups,
+      fecha: localDate(start).replaceAll('-', ''), hora: localTime(start), tipoDoc: a.document_type, documento: a.document_number,
+      admin: a.admin_code, primeraVez: !a.has_previous, usuario: saludsystemUser, nroAut: a.authorization_no ?? null,
+    },
+  };
+}
+
+/**
+ * Cola de salida en SIMULACIÓN: citas confirmadas aún no simuladas. No cambia el estado de la cita ni toma bloqueos;
+ * el resultado de la simulación se guarda aparte (saludsystem_sim_*) y se muestra a Admisiones.
+ */
+export async function peekOutbox(limit = 20) {
+  const { rows } = await query(
+    `SELECT a.id FROM appointments a
+       JOIN payers py ON py.id = a.payer_id AND py.active AND NOT py.manual_review
+      WHERE a.status = 'CONFIRMADA' AND a.saludsystem_sync_status IN ('NO_APLICA','PENDIENTE') AND a.saludsystem_sim_at IS NULL
+        AND a.start_at > now() AND (NOT py.requires_authorization OR a.authorization_no IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM saludsystem_manual_tasks t WHERE t.appointment_id = a.id AND t.resolved_at IS NULL)
+      ORDER BY a.start_at LIMIT $1`, [limit]);
+  if (!rows.length) return { jobs: [], skipped: 0 };
+  const { saludsystemUser } = await getSyncSettings();
+  const jobs = []; let skipped = 0;
+  for (const a of await loadFull({ query }, rows.map((r) => r.id))) {
+    const j = jobFor(a, saludsystemUser);
+    if (j.job) jobs.push(j.job);
+    else { skipped++; await recordSimulation(a.id, j.error); }
+  }
+  return { jobs, skipped };
+}
+
+/** Guarda lo que respondió la simulación. Solo si la cita sigue confirmada, en el mismo horario y con el mismo profesional. */
+export async function recordSimulation(id, text, { startAt = null, professionalId = null } = {}) {
+  const { rowCount } = await query(
+    `UPDATE appointments SET saludsystem_sim_result = $2, saludsystem_sim_at = now()
+      WHERE id = $1 AND status = 'CONFIRMADA' AND ($3::timestamptz IS NULL OR start_at = $3)
+        AND ($4::int IS NULL OR professional_id IS NOT DISTINCT FROM $4)`,
+    [id, String(text).slice(0, 300), startAt, professionalId]);
+  return rowCount;
+}
+
 const backoffMinutes = (attempts) => Math.min(2 ** Math.max(attempts - 1, 0), 60);
 const trim = (s) => String(s ?? '').trim();
+
+
+/** Citas con todo lo necesario para enviarlas (paciente, CUPS, EPS, médico, si es primera vez). */
+async function loadFull(db, ids) {
+  const { rows } = await db.query(
+    `SELECT a.id, a.code, a.start_at, a.professional_id, a.saludsystem_sync_attempts AS attempts, a.authorization_no,
+            (SELECT count(*)::int FROM saludsystem_manual_tasks t WHERE t.appointment_id = a.id) AS changes,
+            pa.document_type, pa.document_number, sp.saludsystem_cups_first AS cups_first, sp.saludsystem_cups_control AS cups_control,
+            py.saludsystem_admin AS admin_code,
+            (SELECT code FROM professional_external_codes c WHERE c.professional_id = a.professional_id AND c.active AND c.is_primary) AS med_code,
+            EXISTS (SELECT 1 FROM appointments b WHERE b.patient_id = a.patient_id AND b.specialty_id = a.specialty_id AND b.id <> a.id
+                       AND b.start_at < a.start_at AND b.status IN ('ATENDIDA','REGISTRADA_EN_SALUDSYSTEM12','CONFIRMADA','NO_ASISTIO')) AS has_previous
+       FROM appointments a
+       JOIN patients pa ON pa.id = a.patient_id
+       JOIN specialties sp ON sp.id = a.specialty_id
+       JOIN payers py ON py.id = a.payer_id
+      WHERE a.id = ANY($1::int[])`,
+    [ids],
+  );
+  return rows;
+}
 
 /** Toma (con bloqueo) las citas listas para enviar. */
 async function claimBatch(limit) {
@@ -63,22 +141,7 @@ async function claimBatch(limit) {
               saludsystem_sync_attempts = saludsystem_sync_attempts + 1 WHERE id = ANY($1::int[])`,
       [ids, String(LOCK_MINUTES)],
     );
-    const { rows: full } = await db.query(
-      `SELECT a.id, a.code, a.start_at, a.professional_id, a.saludsystem_sync_attempts AS attempts, a.authorization_no,
-              (SELECT count(*)::int FROM saludsystem_manual_tasks t WHERE t.appointment_id = a.id) AS changes,
-              pa.document_type, pa.document_number, sp.saludsystem_cups_first AS cups_first, sp.saludsystem_cups_control AS cups_control,
-              py.saludsystem_admin AS admin_code,
-              (SELECT code FROM professional_external_codes c WHERE c.professional_id = a.professional_id AND c.active AND c.is_primary) AS med_code,
-              EXISTS (SELECT 1 FROM appointments b WHERE b.patient_id = a.patient_id AND b.specialty_id = a.specialty_id AND b.id <> a.id
-                         AND b.start_at < a.start_at AND b.status IN ('ATENDIDA','REGISTRADA_EN_SALUDSYSTEM12','CONFIRMADA','NO_ASISTIO')) AS has_previous
-         FROM appointments a
-         JOIN patients pa ON pa.id = a.patient_id
-         JOIN specialties sp ON sp.id = a.specialty_id
-         JOIN payers py ON py.id = a.payer_id
-        WHERE a.id = ANY($1::int[])`,
-      [ids],
-    );
-    return full;
+    return loadFull(db, ids);
   });
 }
 

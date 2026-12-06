@@ -8,7 +8,7 @@ import { queryId } from '../appointments/schemas.js';
 import { audit } from '../audit/audit.service.js';
 import { open } from '../../lib/secret-box.js';
 import { scopeCondition } from '../security/scope.js';
-import { getPatientDataSettings, getSyncSettings } from './sync.service.js';
+import { getOutboxSettings, getPatientDataSettings, getSyncSettings } from './sync.service.js';
 import { hashToken } from '../connector/connector.routes.js';
 import { getAssignmentSettings } from '../assignment/assignment.js';
 import { getAgendaSettings } from '../catalog/real-agenda.js';
@@ -202,6 +202,12 @@ router.get('/status', requirePermission('appointments:read'), asyncHandler(async
         OR EXISTS (SELECT 1 FROM professional_sites ps WHERE ps.professional_id = p.id AND ps.site_id = ANY($4::int[])))`,
     [inst(req), scope.full, scope.professionalIds, scope.siteIds]);
   const { rows: [conn] } = await query("SELECT value FROM settings WHERE key = 'saludsystem_connector'");
+  const simParams = [];
+  const { rows: simulated } = await query(
+    `SELECT split_part(a.saludsystem_sim_result, ':', 1) AS resultado, count(*)::int AS n, max(a.saludsystem_sim_at) AS "lastAt",
+            min(substring(a.saludsystem_sim_result FROM position(':' IN a.saludsystem_sim_result) + 2)) AS ejemplo
+       FROM appointments a WHERE a.saludsystem_sim_at IS NOT NULL AND a.status = 'CONFIRMADA' AND ${inScope(req, simParams)}
+      GROUP BY 1 ORDER BY n DESC`, simParams);
   const { rows: [turns] } = await query(
     `SELECT count(*)::int AS n, max(x.synced_at) AS "lastSync" FROM external_agenda_slots x
        JOIN professional_external_codes c ON c.code = x.code AND c.active
@@ -211,6 +217,7 @@ router.get('/status', requirePermission('appointments:read'), asyncHandler(async
     [inst(req), scope.full, scope.professionalIds, scope.siteIds]);
   res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), counts, errors, manual, busySlots: busy,
     agenda: { ...await getAgendaSettings({ query }), ...turns }, patientData: await getPatientDataSettings(),
+    outbox: { ...await getOutboxSettings(), simulated: simulated },
     connector: { hasKey: Boolean(conn?.value?.hash), lastSeen: conn?.value?.lastSeen ?? null } });
 }));
 
@@ -302,6 +309,7 @@ router.put('/settings', requirePermission('settings:manage'), requireFullScope, 
     assignment: z.object({ mode: z.enum(['EQUITATIVO', 'PRIMER_LIBRE']), keepSameProfessionalOnControl: z.boolean() }).partial().optional(),
     agenda: z.object({ enabled: z.boolean(), maxAgeHours: z.number().int().min(1).max(720) }).partial().optional(),
     patientData: z.object({ enabled: z.boolean() }).optional(),
+    outbox: z.object({ mode: z.enum(['OFF', 'SIMULAR']) }).optional(), // el envío REAL no se enciende desde aquí
   }), req.body);
   await withTransaction(async (db) => {
     if (b.sync) {
@@ -327,9 +335,14 @@ router.put('/settings', requirePermission('settings:manage'), requireFullScope, 
                       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
         [JSON.stringify(b.patientData), req.user.id]);
     }
+    if (b.outbox) {
+      await db.query(`INSERT INTO settings (key, value, updated_by) VALUES ('saludsystem_outbox', $1, $2)
+                      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [JSON.stringify(b.outbox), req.user.id]);
+    }
     await audit(req, { action: 'CAMBIAR_AJUSTES_SALUDSYSTEM12', module: 'settings', entity: 'settings', detail: b }, db);
   });
-  res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), agenda: await getAgendaSettings({ query }) });
+  res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), agenda: await getAgendaSettings({ query }), outbox: await getOutboxSettings() });
 }));
 
 export default router;

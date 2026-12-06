@@ -63,7 +63,10 @@ export function createSalutis(c, fetchImpl = fetch) {
     if (!res.ok) throw new Error(`Salutis respondió ${res.status}: ${data.error ?? 'sin detalle'}`);
     return data;
   };
-  return { config: () => call('/config'), busy: (slots) => call('/busy', { slots }), agenda: (turnos) => call('/agenda', { turnos }) };
+  return {
+    config: () => call('/config'), busy: (slots) => call('/busy', { slots }), agenda: (turnos) => call('/agenda', { turnos }),
+    outbox: () => call('/outbox'), outboxResult: (results) => call('/outbox/result', { results }),
+  };
 }
 
 /** 2812: el procedimiento no existe todavía. 229: existe pero falta el permiso. */
@@ -84,13 +87,31 @@ async function syncAgenda({ salutis, readAgenda, codigos }) {
   }
 }
 
+/**
+ * Cola de salida en SIMULACIÓN: pide a Salutis las citas confirmadas, las valida con sp_salutis_crear_cita (@simular=1, nunca escribe)
+ * y devuelve el resultado. Opcional y aislada: un fallo aquí no interrumpe el envío de los turnos ocupados.
+ * `simulate(jobs)` devuelve [{ id, startAt, professionalId, resultado, mensaje }].
+ */
+export async function syncOutbox({ salutis, simulate }) {
+  if (!simulate) return {};
+  try {
+    const { mode, jobs } = await salutis.outbox();
+    if (mode !== 'SIMULAR' || !jobs.length) return { simuladas: 0 };
+    const results = await simulate(jobs);
+    await salutis.outboxResult(results);
+    return { simuladas: results.length };
+  } catch (err) {
+    return { simuladas: null, simulacionError: agendaNotInstalled(err) ? 'falta instalar 01_sp_salutis_crear_cita.sql o dar permiso EXECUTE a salutis_puente' : err.message };
+  }
+}
+
 /** Una vuelta: códigos desde Salutis → turnos desde SQL → entrega. Si algo falla, no se envía nada (no se borra por error). */
-export async function syncOnce({ salutis, readSlots, readAgenda }) {
+export async function syncOnce({ salutis, readSlots, readAgenda, simulate }) {
   const { codigos, desde, hasta } = await salutis.config();
   if (!codigos.length) return { codigos: 0, fetched: 0 };
   const slots = await readSlots({ codigos, desde, hasta });
   const r = await salutis.busy(slots);
-  return { codigos: codigos.length, fetched: r.fetched, ...await syncAgenda({ salutis, readAgenda, codigos }) };
+  return { codigos: codigos.length, fetched: r.fetched, ...await syncAgenda({ salutis, readAgenda, codigos }), ...await syncOutbox({ salutis, simulate }) };
 }
 
 const page = (k, c, status) => {
@@ -98,7 +119,7 @@ const page = (k, c, status) => {
   const field = (name, label, value, type = 'text') => `<label>${label}<input name="${name}" type="${type}" value="${value}" autocomplete="off"></label>`;
   return `<!doctype html><html lang="es"><meta charset="utf-8"><title>Conector Salutis</title>
 <style>body{font:15px system-ui;max-width:520px;margin:24px auto;padding:0 12px}label{display:block;margin:10px 0}input:not([type=checkbox]){display:block;width:100%;padding:6px}button{padding:8px 14px;margin-right:8px}pre{white-space:pre-wrap;background:#f2f4f7;padding:10px}</style>
-<h1>Conector Salutis</h1><p>Solo lectura: copia a Salutis hora, profesional y número de las citas, y los turnos definidos. De los pacientes, solo nombre, documento, teléfono y convenio de las citas programadas, para el calendario del personal.</p>
+<h1>Conector Salutis</h1><p>Solo lectura: copia a Salutis hora, profesional y número de las citas, y los turnos definidos. De los pacientes, solo nombre, documento, teléfono y convenio de las citas programadas, para el calendario del personal. También puede SIMULAR (sin escribir) el registro de citas confirmadas en Salutis.</p>
 <form id="f">${field('servidor', 'Servidor SQL (ej. localhost o localhost\\NOMBRE)', v('servidor', 'localhost'))}
 ${field('puerto', 'Puerto (se ignora con instancia con nombre)', v('puerto', 1433))}${field('base', 'Base de datos', v('base', 'SDIVINA'))}
 ${field('usuario', 'Usuario SQL', v('usuario', 'salutis_puente'))}${field('clave', `Clave SQL${c ? ' (en blanco: se conserva)' : ''}`, '', 'password')}

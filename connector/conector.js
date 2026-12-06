@@ -44,6 +44,30 @@ const reader = (c) => ({ codigos, desde, hasta }) => withSql(c, async (pool) => 
   })).filter((x) => /^([01]\d|2[0-3]):[0-5]\d$/.test(x.hora));
 });
 
+// Simulación del registro de citas: SIEMPRE con @simular = 1 (esta versión del conector nunca escribe en citas01).
+// Si el procedimiento no está instalado o falta el permiso, el error sube y la vuelta lo informa.
+const simulator = (c) => (jobs) => withSql(c, async (pool) => {
+  const out = [];
+  for (const j of jobs) {
+    const base = { id: j.id, startAt: j.startAt, professionalId: j.professionalId };
+    try {
+      const r = await pool.request()
+        .input('id_salutis', sql.VarChar(40), j.idSalutis).input('codigo_med', sql.VarChar(20), j.codigoMed).input('cod_proc', sql.VarChar(20), j.codProc)
+        .input('fecha', sql.Char(8), j.fecha).input('hora', sql.Char(5), j.hora).input('tipo_doc', sql.Char(2), j.tipoDoc)
+        .input('documento', sql.VarChar(16), j.documento).input('admin', sql.VarChar(10), j.admin).input('primera_vez', sql.Bit, j.primeraVez ? 1 : 0)
+        .input('usuario', sql.VarChar(50), j.usuario).input('nro_aut', sql.VarChar(30), j.nroAut)
+        .input('simular', sql.Bit, 1)
+        .output('resultado', sql.VarChar(30)).output('numero', sql.Numeric(18, 0)).output('mensaje', sql.VarChar(200))
+        .execute('dbo.sp_salutis_crear_cita');
+      out.push({ ...base, resultado: String(r.output.resultado ?? 'SIN_RESULTADO'), mensaje: String(r.output.mensaje ?? '').slice(0, 200) });
+    } catch (err) {
+      if (agendaNotInstalled(err)) throw err;
+      out.push({ ...base, resultado: 'ERROR_SQL', mensaje: String(err.message).slice(0, 200) });
+    }
+  }
+  return out;
+});
+
 // Turnos definidos por agenda. null: el procedimiento (04_sp_salutis_agenda.sql) aún no está instalado.
 const agendaReader = (c) => ({ codigos }) => withSql(c, async (pool) => {
   try {
@@ -70,9 +94,11 @@ async function loop() {
   const c = store.load();
   if (!c) return;
   try {
-    const r = await syncOnce({ salutis: createSalutis(c), readSlots: reader(c), readAgenda: agendaReader(c) });
+    const r = await syncOnce({ salutis: createSalutis(c), readSlots: reader(c), readAgenda: agendaReader(c), simulate: simulator(c) });
     lastStatus = r.codigos ? `${new Date().toLocaleString('es-CO')}: ${r.fetched} turnos enviados.` : 'Sin códigos de agenda en Salutis (panel → SaludSystem12).';
     if (r.agenda != null) lastStatus += ` ${r.agenda} turnos de agenda guardados.`;
+    if (r.simuladas) lastStatus += ` ${r.simuladas} citas simuladas.`;
+    if (r.simulacionError) lastStatus += ` Simulación de citas sin hacer: ${r.simulacionError}`;
     if (r.agendaError) lastStatus += ` Turnos de agenda sin enviar: ${r.agendaError}`;
   } catch (e) {
     lastStatus = `${new Date().toLocaleString('es-CO')}: error: ${e.message}`;
