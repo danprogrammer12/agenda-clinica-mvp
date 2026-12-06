@@ -59,7 +59,7 @@ test('calendario: cambia a «un día por odontólogo» y navega entre días', as
   await vista.getByRole('button', { name: 'Un día por odontólogo' }).click();
   await expect(vista.getByRole('button', { name: 'Un día por odontólogo' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page).toHaveURL(/vista=odontologos/);
-  const fecha = page.getByLabel('Fecha', { exact: true });
+  const fecha = page.locator('.day-cols-bar').getByLabel('Fecha');
   const hoy = await fecha.inputValue();
   await page.getByRole('button', { name: 'Siguiente ›' }).click();
   await expect(fecha).not.toHaveValue(hoy);
