@@ -40,8 +40,10 @@ const env = {
   PORT: String(port),
 };
 Object.assign(process.env, env);
-for (const script of ['src/db/migrate.js', 'src/db/seed.js']) {
-  const r = spawnSync(process.execPath, [script], { cwd: root, env: { ...process.env }, stdio: 'inherit' });
+// Las pruebas parten SIN fecha mínima para el público (la migración 021 la siembra para producción).
+const noMin = ['-e', "const pg=require('pg');const c=new pg.Client({connectionString:process.env.DATABASE_URL});c.connect().then(()=>c.query(\"DELETE FROM settings WHERE key='booking_window'\")).then(()=>c.end())"];
+for (const script of ['src/db/migrate.js', 'src/db/seed.js', noMin]) {
+  const r = spawnSync(process.execPath, Array.isArray(script) ? script : [script], { cwd: root, env: { ...process.env }, stdio: 'inherit' });
   if (r.status !== 0) {
     await db.stop();
     process.exit(1);
