@@ -25,7 +25,7 @@ router.use(asyncHandler(async (req, _res, next) => {
   }
   next();
 }));
-router.use(express.json({ limit: '4mb' })); // después de autenticar: nadie anónimo envía cuerpos grandes
+router.use(express.json({ limit: '12mb' })); // después de autenticar: nadie anónimo envía cuerpos grandes
 
 const window_ = () => {
   const today = localDate();

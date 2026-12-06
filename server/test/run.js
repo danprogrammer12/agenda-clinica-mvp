@@ -62,6 +62,8 @@ if (!database) {
   try {
     if (run(['src/db/migrate.js'], env) !== 0) {
       failed = true;
+    } else if (run(['-e', "const pg=require('pg');const c=new pg.Client({connectionString:process.env.DATABASE_URL});c.connect().then(()=>c.query(\"DELETE FROM settings WHERE key='booking_window'\")).then(()=>c.end())"], env) !== 0) {
+      failed = true; // las pruebas parten SIN fecha mínima (la migración 021 la siembra para producción)
     } else if (useAppRole && run(['src/db/app-role.js'], { ...env, APP_DB_PASSWORD: appPassword }) !== 0) {
       failed = true;
     } else {

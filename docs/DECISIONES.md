@@ -202,3 +202,10 @@ Si no se cumple, el mensaje queda `OMITIDO` con un motivo genérico (sin datos p
 - Los ve quien tiene `appointments:read` dentro de su alcance; cada consulta con datos queda en la auditoría (`CONSULTAR_PACIENTES_SALUDSYSTEM`, solo el número de citas).
 - Interruptor: ajuste `saludsystem_patient_data.enabled` (por defecto encendido). Apagado, el servidor no guarda lo que llegue y el calendario muestra solo el turno.
 - Pendiente jurídico: incluir esta copia en la política de tratamiento de datos de la clínica (docs/PRIVACIDAD-Y-RETENCION.md).
+
+## D38 — El público ve citas solo desde una fecha mínima (mayo de 2027)
+
+- **Contexto:** Admisiones tiene la agenda llena hasta ~5-may-2027, pero los turnos definidos sin cita dejaban al formulario ofrecer horas desde diciembre (0 cruces con citas existentes, pero no asignables en la práctica).
+- **Decisión:** `settings.booking_window {"minDate":"2027-05-01"}` (migración 021). El formulario, «próximas fechas», las alternativas y el asistente no ofrecen ni aceptan fechas anteriores. El personal NO se ve afectado.
+- **Ventana:** `BOOKING_WINDOW_DAYS` pasa de 60 a 365 (un año completo) para alcanzar esa fecha; el calendario del personal copia ahora 365 días.
+- **Cambiar o quitar:** `UPDATE settings SET value='{"minDate":"AAAA-MM-DD"}' WHERE key='booking_window';` (o `DELETE` para quitarla). Las pruebas parten sin fecha mínima; ver `34-fecha-minima-publico.test.js`.

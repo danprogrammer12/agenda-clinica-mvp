@@ -205,7 +205,7 @@ export default function NewAppointment() {
               </select>
             </Field>
             <Field label="Fecha" htmlFor="fd" hint={date ? fmtPlainDate(date, { weekday: 'long', day: 'numeric', month: 'long' }) : null}>
-              <input id="fd" type="date" min={isoDate()} max={addDays(isoDate(), 60)} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+              <input id="fd" type="date" min={isoDate()} max={addDays(isoDate(), 365)} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
             </Field>
             {service?.requiresReason && (
               <Field label="Motivo de la consulta" htmlFor="rs" error={fieldErrors.reason}

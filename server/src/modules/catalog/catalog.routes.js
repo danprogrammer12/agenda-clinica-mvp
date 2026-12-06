@@ -5,7 +5,7 @@ import { asyncHandler, parse } from '../../lib/errors.js';
 import { config } from '../../config.js';
 import { addDays, localDate } from '../../lib/time.js';
 import { dateStr, queryId } from '../appointments/schemas.js';
-import { assertBookableDate, getAvailability } from './availability.service.js';
+import { assertBookableDate, getAvailability, getPublicMinDate } from './availability.service.js';
 
 // Catálogo público: servicios, sedes, profesionales y disponibilidad. Solo registros habilitados
 // y sin datos personales. Lo que no esté configurado en el panel administrativo no aparece.
@@ -85,7 +85,8 @@ const availabilitySchema = z.object({
 router.get('/availability', asyncHandler(async (req, res) => {
   const params = parse(availabilitySchema, req.query);
   assertBookableDate(params.date);
-  res.json(await getAvailability(params));
+  const min = await getPublicMinDate();
+  res.json(min && params.date < min ? [] : await getAvailability(params));
 }));
 
 /** Próximos días con horas libres (hasta 5), para no obligar al paciente a probar fecha por fecha. */
@@ -93,6 +94,8 @@ router.get('/next-availability', asyncHandler(async (req, res) => {
   const { from, ...params } = parse(availabilitySchema.omit({ date: true }).extend({ from: dateStr.optional() }), req.query);
   let date = from ?? localDate();
   assertBookableDate(date);
+  const min = await getPublicMinDate();
+  if (min && date < min) date = min; // no se ofrece nada antes de la fecha mínima
   const last = addDays(localDate(), config.bookingWindowDays);
   const days = [];
   // Tope por petición: acota las consultas; «nextFrom» permite seguir.

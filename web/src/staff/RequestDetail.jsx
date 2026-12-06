@@ -602,7 +602,7 @@ function RescheduleModal({ appt, busy, error: submitError, registered, onClose, 
           </select>
         </Field>
         <Field label="Fecha" htmlFor="rd" hint={fmtPlainDate(date, { weekday: 'long', day: 'numeric', month: 'long' })}>
-          <input id="rd" type="date" min={isoDate()} max={addDays(isoDate(), 60)} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          <input id="rd" type="date" min={isoDate()} max={addDays(isoDate(), 365)} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
         </Field>
       </div>
       <Alert>{error}</Alert>

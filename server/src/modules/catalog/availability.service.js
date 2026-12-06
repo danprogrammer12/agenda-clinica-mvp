@@ -15,6 +15,23 @@ export function assertBookableDate(date) {
   }
 }
 
+/**
+ * Primera fecha que se ofrece al PÚBLICO (formulario, asistente), según el ajuste `booking_window {minDate}`.
+ * Es ofrecimiento, no regla de agenda: el personal puede seguir programando antes. null = sin mínimo.
+ */
+export async function getPublicMinDate(db = { query }) {
+  const { rows } = await db.query("SELECT value FROM settings WHERE key = 'booking_window'");
+  const d = rows[0]?.value?.minDate;
+  return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+}
+
+/** Fecha reservable por el público: dentro de la ventana y no antes de la fecha mínima ofrecida. */
+export async function assertPublicDate(date, db = { query }) {
+  assertBookableDate(date);
+  const min = await getPublicMinDate(db);
+  if (min && date < min) throw badRequest(`Por ahora las citas se ofrecen desde el ${min}. Elija una fecha igual o posterior.`);
+}
+
 /** Recorta cada ventana semanal a los bloques de atención de su sede en ese día. */
 function clipToSiteHours(windows, hours, weekday) {
   return windows.flatMap((w) => {

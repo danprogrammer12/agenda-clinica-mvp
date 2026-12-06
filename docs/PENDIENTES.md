@@ -18,7 +18,7 @@ puede tener un catálogo cargado desde el panel.
 | 7 | **Tiempo máximo sin gestionar** una solicitud | 24 h (el asistente la señala). Variable `STALE_REQUEST_HOURS` | `server/.env` |
 | 8 | **Reglas de reprogramación y cancelación** por el paciente | Permitidas hasta 2 h antes (`PATIENT_CHANGE_MIN_HOURS`). Si la cita estaba confirmada y el paciente la mueve, vuelve a requerir confirmación | `server/.env` |
 | 9 | **Máximo de solicitudes activas por paciente** desde el portal | 3 (`MAX_ACTIVE_REQUESTS_PER_PATIENT`). Además se rechaza una segunda solicitud del mismo servicio para el mismo día | `server/.env` |
-| 10 | **Ventana de agendamiento** | 60 días (`BOOKING_WINDOW_DAYS`) | `server/.env` |
+| 10 | **Ventana de agendamiento** | 365 días (`BOOKING_WINDOW_DAYS`); el público ve citas desde `settings.booking_window.minDate` (D38) | `server/.env` |
 | 11 | **Roles y permisos definitivos** | Matriz inicial sugerida para Administrador, Coordinador, Recepción, Profesional y Consulta | Migración (tabla `role_permissions`) |
 | 12 | **¿Se pide fecha de nacimiento?** | No se pide (minimización de datos). El documento identifica al paciente | Si se requiere: columna + campo en el paso 1 |
 | 13 | **Convenios / EPS / autorizaciones** | Fuera de alcance. No se solicitan | — |

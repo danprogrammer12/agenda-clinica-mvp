@@ -5,7 +5,7 @@ import { badRequest, conflict, HttpError } from '../../lib/errors.js';
 import { addDays, localDate, localTime, toInstant } from '../../lib/time.js';
 import { audit } from '../audit/audit.service.js';
 import { assertBookingTargetInScope } from '../security/targets.js';
-import { assertBookableDate, getAvailability, reserveSlot } from '../catalog/availability.service.js';
+import { assertBookableDate, assertPublicDate, getAvailability, getPublicMinDate, reserveSlot } from '../catalog/availability.service.js';
 import { enqueueNotification, NotificationEvent } from '../integrations/notifications.service.js';
 import { toE164 } from '../integrations/otp-channels.js';
 import { issuePatientLink } from '../patient-links/patient-links.service.js';
@@ -64,7 +64,7 @@ async function createAppointment(req, input, {
   idempotencyScope = null, idempotencyKey = null, requireAttributable = false,
 }) {
   const { specialtyId, siteId, professionalId, date, time } = input;
-  assertBookableDate(date);
+  if (publicRules) await assertPublicDate(date); else assertBookableDate(date);
   const fullName = `${input.firstNames} ${input.lastNames}`.replace(/\s+/g, ' ').trim();
   const email = input.email || null;
   const userId = req.user?.id ?? null;
@@ -373,10 +373,11 @@ export async function findAlternatives({ specialtyId, siteId = null, professiona
   const target = toInstant(date, time).getTime();
   const today = localDate();
   const last = addDays(today, config.bookingWindowDays);
+  const min = await getPublicMinDate();
   const found = [];
   for (let i = 0; i < 14 && found.length < limit * 3; i++) {
     const d = addDays(date, i);
-    if (d < today || d > last) continue;
+    if (d < today || d > last || (min && d < min)) continue;
     const slots = await availability({ specialtyId, siteId, professionalId, date: d });
     for (const s of slots) {
       if (d === date && s.time === time && (!professionalId || s.professionalId === professionalId)) continue;

@@ -53,9 +53,10 @@ export const config = {
   demoMode: env !== 'production' && process.env.DEMO_MODE === 'true',
 
   // ---- Reglas operativas provisionales (PENDIENTES de validación institucional; ver docs/PENDIENTES.md) ----
-  bookingWindowDays: positiveInt('BOOKING_WINDOW_DAYS', 60),
+  // 365: un año completo; las citas se ofrecen desde la fecha mínima (settings.booking_window), que hoy queda a ~5 meses.
+  bookingWindowDays: positiveInt('BOOKING_WINDOW_DAYS', 365),
   // Días de citas de SaludSystem12 que se copian para el calendario del personal (nunca menos que la ventana de agendar).
-  calendarWindowDays: Math.max(positiveInt('CALENDAR_WINDOW_DAYS', 180), positiveInt('BOOKING_WINDOW_DAYS', 60)),
+  calendarWindowDays: Math.max(positiveInt('CALENDAR_WINDOW_DAYS', 180), positiveInt('BOOKING_WINDOW_DAYS', 365)),
   maxActiveRequestsPerPatient: positiveInt('MAX_ACTIVE_REQUESTS_PER_PATIENT', 3),
   patientChangeMinHours: positiveInt('PATIENT_CHANGE_MIN_HOURS', 2),
   staleRequestHours: positiveInt('STALE_REQUEST_HOURS', 24), // el asistente señala solicitudes sin gestionar

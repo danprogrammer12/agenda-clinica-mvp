@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { config } from '../../config.js';
-import { assertBookableDate, getAvailability } from '../catalog/availability.service.js';
+import { assertPublicDate, getAvailability } from '../catalog/availability.service.js';
 import { findAlternatives } from '../booking/booking.service.js';
 import { matchPatient } from '../conversations/identity.js';
 import { isRealDate, longDate, STATUS_TEXT } from './format.js';
@@ -121,7 +121,7 @@ async function execute(name, args, ctx) {
     return { profesionales: rows };
   }
   if (name === 'consultar_disponibilidad') {
-    try { assertBookableDate(args.date); } catch (e) { return { error: e.message }; }
+    try { await assertPublicDate(args.date, db); } catch (e) { return { error: e.message }; }
     const slots = await availability({ specialtyId: args.specialtyId, siteId: args.siteId ?? null, professionalId: args.professionalId ?? null, date: args.date });
     return { fecha: args.date, horarios: slots.slice(0, 12).map((s) => ({ time: s.time, professionalId: s.professionalId, professional: s.professionalName, siteId: s.siteId, site: s.siteName })), hayMas: slots.length > 12 };
   }
@@ -129,7 +129,7 @@ async function execute(name, args, ctx) {
   if (name === 'responder') {
     if (args.mensaje === 'MOSTRAR_HORARIOS') {
       if (!args.specialtyId || !args.date) return { error: 'MOSTRAR_HORARIOS necesita specialtyId y date.' };
-      try { assertBookableDate(args.date); } catch (e) { return { error: e.message }; }
+      try { await assertPublicDate(args.date, db); } catch (e) { return { error: e.message }; }
     }
     if (args.mensaje === 'MOSTRAR_PROFESIONALES' && !args.specialtyId) return { error: 'MOSTRAR_PROFESIONALES necesita specialtyId.' };
     ctx.terminal = { type: 'REPLY', text: await composeReply(args.mensaje, args, db), kind: args.mensaje };
@@ -137,7 +137,7 @@ async function execute(name, args, ctx) {
   }
 
   if (name === 'proponer_reserva') {
-    try { assertBookableDate(args.date); } catch (e) { return { error: e.message }; }
+    try { await assertPublicDate(args.date, db); } catch (e) { return { error: e.message }; }
     const slots = await availability({ specialtyId: args.specialtyId, siteId: args.siteId, professionalId: args.professionalId, date: args.date });
     const slot = slots.find((s) => s.time === args.time && s.professionalId === args.professionalId && s.siteId === args.siteId);
     if (!slot) {
