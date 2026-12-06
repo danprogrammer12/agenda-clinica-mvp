@@ -235,7 +235,7 @@ function ScheduleModal({ professional, sites, onClose, onChanged }) {
             <button className="btn" disabled={busy || days.length === 0}>{busy ? 'Agregando…' : 'Agregar'}</button>
           </div>
           <p className="muted small" style={{ marginTop: '.6rem' }}>
-            Los turnos se generan dentro de cada bloque según la duración del servicio. Un bloque no puede cruzarse con otro del
+            Los turnos se generan dentro de cada bloque según la duración del servicio (si el profesional tiene agenda sincronizada de SaludSystem12, se ofrecen los turnos de allá). Un bloque no puede cruzarse con otro del
             mismo profesional ni salirse del horario de la sede.
           </p>
         </form>

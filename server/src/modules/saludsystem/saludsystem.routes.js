@@ -10,6 +10,7 @@ import { scopeCondition } from '../security/scope.js';
 import { getSyncSettings } from './sync.service.js';
 import { hashToken } from '../connector/connector.routes.js';
 import { getAssignmentSettings } from '../assignment/assignment.js';
+import { getAgendaSettings } from '../catalog/real-agenda.js';
 
 // Parámetros de la integración con SaludSystem12 (/api/staff/saludsystem). Todo lo institucional se configura aquí, no en el código.
 //   catalog:manage   → EPS, códigos de médicos, CUPS de servicios
@@ -200,7 +201,15 @@ router.get('/status', requirePermission('appointments:read'), asyncHandler(async
         OR EXISTS (SELECT 1 FROM professional_sites ps WHERE ps.professional_id = p.id AND ps.site_id = ANY($4::int[])))`,
     [inst(req), scope.full, scope.professionalIds, scope.siteIds]);
   const { rows: [conn] } = await query("SELECT value FROM settings WHERE key = 'saludsystem_connector'");
+  const { rows: [turns] } = await query(
+    `SELECT count(*)::int AS n, max(x.synced_at) AS "lastSync" FROM external_agenda_slots x
+       JOIN professional_external_codes c ON c.code = x.code AND c.active
+       JOIN professionals p ON p.id = c.professional_id
+      WHERE p.institution_id = $1 AND ($2::boolean OR p.id = ANY($3::int[])
+        OR EXISTS (SELECT 1 FROM professional_sites ps WHERE ps.professional_id = p.id AND ps.site_id = ANY($4::int[])))`,
+    [inst(req), scope.full, scope.professionalIds, scope.siteIds]);
   res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), counts, errors, manual, busySlots: busy,
+    agenda: { ...await getAgendaSettings({ query }), ...turns },
     connector: { hasKey: Boolean(conn?.value?.hash), lastSeen: conn?.value?.lastSeen ?? null } });
 }));
 
@@ -273,6 +282,7 @@ router.put('/settings', requirePermission('settings:manage'), requireFullScope, 
       saludsystemUser: z.string().trim().min(2).max(50),
     }).partial().optional(),
     assignment: z.object({ mode: z.enum(['EQUITATIVO', 'PRIMER_LIBRE']), keepSameProfessionalOnControl: z.boolean() }).partial().optional(),
+    agenda: z.object({ enabled: z.boolean(), maxAgeHours: z.number().int().min(1).max(720) }).partial().optional(),
   }), req.body);
   await withTransaction(async (db) => {
     if (b.sync) {
@@ -287,9 +297,15 @@ router.put('/settings', requirePermission('settings:manage'), requireFullScope, 
                       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
         [JSON.stringify({ ...cur, ...b.assignment }), req.user.id]);
     }
+    if (b.agenda) {
+      const cur = await getAgendaSettings(db);
+      await db.query(`INSERT INTO settings (key, value, updated_by) VALUES ('saludsystem_agenda', $1, $2)
+                      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [JSON.stringify({ ...cur, ...b.agenda }), req.user.id]);
+    }
     await audit(req, { action: 'CAMBIAR_AJUSTES_SALUDSYSTEM12', module: 'settings', entity: 'settings', detail: b }, db);
   });
-  res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }) });
+  res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), agenda: await getAgendaSettings({ query }) });
 }));
 
 export default router;

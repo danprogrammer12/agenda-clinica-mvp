@@ -4,6 +4,7 @@ import { badRequest, conflict } from '../../lib/errors.js';
 import { addDays, isoWeekday, localDate, localTime, timeToMinutes, toInstant } from '../../lib/time.js';
 import { BLOCKING_SQL } from '../appointments/status.js';
 import { buildSlots } from './slots.js';
+import { loadRealAgenda } from './real-agenda.js';
 import { pickSlot } from '../assignment/assignment.js';
 
 /** Verifica que la fecha esté dentro de la ventana de agendamiento (hoy .. hoy + N días). */
@@ -32,6 +33,8 @@ function clipToSiteHours(windows, hours, weekday) {
  *  - Solo servicios, profesionales y sedes activos, y profesionales asociados al servicio.
  *  - Ventanas = horario semanal del profesional en la sede, recortado al horario de atención de la sede (si lo tiene),
  *    + aperturas extraordinarias (que sí pueden salirse de él).
+ *  - Profesionales con turnos reales recientes de SaludSystem12: se ofrecen EXACTAMENTE esos turnos (con su duración), solo si
+ *    caben en el horario de la sede; no aplican su horario semanal ni las aperturas extraordinarias (ver real-agenda.js).
  *  - Se descuentan festivos, días no laborables, bloqueos y ausencias.
  *  - Se descuentan las citas CONFIRMADAS del profesional que se crucen con el turno (por intervalo,
  *    no solo por hora de inicio: servicios de distinta duración no pueden solaparse).
@@ -81,7 +84,9 @@ export async function getAvailability(
       [[...new Set(weekly.rows.map((r) => r.site_id))]],
   );
 
-  const windows = [
+  const real = await loadRealAgenda(db, { specialtyId, siteId, professionalId, weekday: isoWeekday(date) });
+
+  const scheduled = [
     ...clipToSiteHours(weekly.rows.map((r) => ({
       professionalId: r.professional_id, professionalName: r.full_name, siteId: r.site_id, siteName: r.site_name,
       startMin: timeToMinutes(r.start_time), endMin: timeToMinutes(r.end_time),
@@ -96,6 +101,7 @@ export async function getAvailability(
       };
     }),
   ];
+  const windows = [...scheduled.filter((w) => !real.professionalIds.has(w.professionalId)), ...real.windows];
   if (windows.length === 0) return [];
 
   const professionalIds = [...new Set(windows.map((w) => w.professionalId))];
@@ -168,24 +174,29 @@ export async function reserveSlot(db, {
 export async function validateForConfirmation(db, appt, nameOf = (clashing) => clashing.code) {
   await db.query('SELECT id FROM professionals WHERE id = $1 FOR UPDATE', [appt.professional_id]);
 
+  const start = new Date(appt.start_at);
+  const slots = await getAvailability({
+    specialtyId: appt.specialty_id, siteId: appt.site_id, professionalId: appt.professional_id,
+    date: localDate(start), excludeAppointmentId: appt.id,
+  }, db);
+  const slot = slots.find((s) => s.time === localTime(start));
+  // Con turno real la cita dura lo que dura el turno (la solicitud pudo recibirse con la duración del servicio).
+  const endAt = slot?.source === 'SALUDSYSTEM12' ? new Date(slot.endAt) : appt.end_at;
+
   const { rows: clash } = await db.query(
     `SELECT code, site_id, professional_id,
             (SELECT institution_id FROM sites s WHERE s.id = appointments.site_id) AS institution_id FROM appointments
       WHERE professional_id = $1 AND id <> $2 AND status IN ${BLOCKING_SQL}
         AND start_at < $4 AND end_at > $3
       ORDER BY start_at LIMIT 1`,
-    [appt.professional_id, appt.id, appt.start_at, appt.end_at],
+    [appt.professional_id, appt.id, appt.start_at, endAt],
   );
   if (clash[0]) {
     throw conflict(`El horario ya está ocupado por la cita confirmada ${nameOf(clash[0])}. Elija otra alternativa (reprogramar) o rechace la solicitud.`);
   }
 
-  const start = new Date(appt.start_at);
-  const slots = await getAvailability({
-    specialtyId: appt.specialty_id, siteId: appt.site_id, professionalId: appt.professional_id,
-    date: localDate(start), excludeAppointmentId: appt.id,
-  }, db);
-  if (!slots.some((s) => s.time === localTime(start))) {
+  if (!slot) {
     throw conflict('El horario ya no está disponible en la agenda (bloqueo, festivo, ausencia o cambio de horario). Elija otra alternativa (reprogramar).');
   }
+  if (endAt !== appt.end_at) await db.query('UPDATE appointments SET end_at = $2 WHERE id = $1', [appt.id, endAt]);
 }

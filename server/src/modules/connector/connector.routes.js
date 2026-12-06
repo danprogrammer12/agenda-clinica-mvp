@@ -6,10 +6,11 @@ import { config } from '../../config.js';
 import { asyncHandler, HttpError, parse } from '../../lib/errors.js';
 import { addDays, localDate } from '../../lib/time.js';
 import { pullBusySlots } from '../saludsystem/sync.service.js';
+import { replaceAgenda } from '../catalog/real-agenda.js';
 
 /**
  * API del conector instalado en la clínica (/api/connector). Solo lectura de SaludSystem12: el conector pide los códigos de
- * agenda y entrega los turnos ocupados, sin datos de pacientes. Se autentica con una llave revocable; aquí solo se guarda su huella.
+ * agenda y entrega los turnos ocupados y los turnos definidos, sin datos de pacientes. Se autentica con una llave revocable; aquí solo se guarda su huella.
  */
 export const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 
@@ -48,6 +49,14 @@ const slot = z.object({
 router.post('/busy', asyncHandler(async (req, res) => {
   const { slots } = parse(z.object({ slots: z.array(slot).max(20000) }), req.body);
   const result = await pullBusySlots({ client: { turnosOcupados: async () => slots } });
+  await touch();
+  res.json(result);
+}));
+
+// Turnos definidos (medicoshora_variable). Las filas mal escritas se descartan una a una: no invalidan el envío.
+router.post('/agenda', asyncHandler(async (req, res) => {
+  const { turnos } = parse(z.object({ turnos: z.array(z.unknown()).max(20000) }), req.body);
+  const result = await replaceAgenda(turnos);
   await touch();
   res.json(result);
 }));

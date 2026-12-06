@@ -7,6 +7,7 @@ import { minutesToTime, overlaps, toInstant } from '../../lib/time.js';
  * @param {string}   p.date         Fecha local YYYY-MM-DD.
  * @param {Array}    p.windows      Ventanas de atención: { professionalId, professionalName, siteId, siteName,
  *                                  startMin, endMin } (minutos desde las 00:00 locales).
+ *                                  Con `fixed`, la ventana ES un turno real: se ofrece tal cual, sin duración ni intervalo.
  * @param {Array}    p.closures     Cierres: { siteId|null, professionalId|null, startAt, endAt }.
  *                                  null en un campo = aplica a todos.
  * @param {Array}    p.taken        Citas activas: { professionalId, startAt, endAt }.
@@ -21,9 +22,10 @@ export function buildSlots({ date, windows, closures = [], taken = [], durationM
   const slots = [];
 
   for (const w of windows) {
-    for (let m = w.startMin; m + durationMin <= w.endMin; m += step) {
+    const length = w.fixed ? w.endMin - w.startMin : durationMin;
+    for (let m = w.startMin; m + length <= w.endMin; m += w.fixed ? Infinity : step) {
       const start = dayStart + m * 60_000;
-      const end = start + durationMin * 60_000;
+      const end = start + length * 60_000;
       if (start <= now) continue;
 
       const key = `${w.professionalId}|${start}`;
@@ -48,6 +50,7 @@ export function buildSlots({ date, windows, closures = [], taken = [], durationM
         professionalName: w.professionalName,
         siteId: w.siteId,
         siteName: w.siteName,
+        ...(w.fixed && { source: 'SALUDSYSTEM12' }),
       });
     }
   }
