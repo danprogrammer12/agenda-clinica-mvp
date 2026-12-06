@@ -63,16 +63,34 @@ export function createSalutis(c, fetchImpl = fetch) {
     if (!res.ok) throw new Error(`Salutis respondió ${res.status}: ${data.error ?? 'sin detalle'}`);
     return data;
   };
-  return { config: () => call('/config'), busy: (slots) => call('/busy', { slots }) };
+  return { config: () => call('/config'), busy: (slots) => call('/busy', { slots }), agenda: (turnos) => call('/agenda', { turnos }) };
+}
+
+/** 2812: el procedimiento no existe todavía. 229: existe pero falta el permiso. */
+export const agendaNotInstalled = (err) => [2812, 229].includes(err?.number);
+
+/**
+ * Turnos definidos: es opcional y nunca interrumpe el envío de los ocupados. Una lista vacía no se envía.
+ * `readAgenda` devuelve null si el procedimiento aún no está instalado.
+ */
+async function syncAgenda({ salutis, readAgenda, codigos }) {
+  if (!readAgenda) return {};
+  try {
+    const turnos = await readAgenda({ codigos });
+    if (!turnos?.length) return { agenda: null };
+    return { agenda: (await salutis.agenda(turnos)).saved };
+  } catch (err) {
+    return { agenda: null, agendaError: err.message };
+  }
 }
 
 /** Una vuelta: códigos desde Salutis → turnos desde SQL → entrega. Si algo falla, no se envía nada (no se borra por error). */
-export async function syncOnce({ salutis, readSlots }) {
+export async function syncOnce({ salutis, readSlots, readAgenda }) {
   const { codigos, desde, hasta } = await salutis.config();
   if (!codigos.length) return { codigos: 0, fetched: 0 };
   const slots = await readSlots({ codigos, desde, hasta });
   const r = await salutis.busy(slots);
-  return { codigos: codigos.length, fetched: r.fetched };
+  return { codigos: codigos.length, fetched: r.fetched, ...await syncAgenda({ salutis, readAgenda, codigos }) };
 }
 
 const page = (k, c, status) => {
@@ -80,7 +98,7 @@ const page = (k, c, status) => {
   const field = (name, label, value, type = 'text') => `<label>${label}<input name="${name}" type="${type}" value="${value}" autocomplete="off"></label>`;
   return `<!doctype html><html lang="es"><meta charset="utf-8"><title>Conector Salutis</title>
 <style>body{font:15px system-ui;max-width:520px;margin:24px auto;padding:0 12px}label{display:block;margin:10px 0}input:not([type=checkbox]){display:block;width:100%;padding:6px}button{padding:8px 14px;margin-right:8px}pre{white-space:pre-wrap;background:#f2f4f7;padding:10px}</style>
-<h1>Conector Salutis</h1><p>Solo lectura: copia a Salutis hora, profesional y número de las citas. Nunca datos de pacientes.</p>
+<h1>Conector Salutis</h1><p>Solo lectura: copia a Salutis hora, profesional y número de las citas, y los turnos definidos. Nunca datos de pacientes.</p>
 <form id="f">${field('servidor', 'Servidor SQL (ej. localhost o localhost\\NOMBRE)', v('servidor', 'localhost'))}
 ${field('puerto', 'Puerto (se ignora con instancia con nombre)', v('puerto', 1433))}${field('base', 'Base de datos', v('base', 'SDIVINA'))}
 ${field('usuario', 'Usuario SQL', v('usuario', 'salutis_puente'))}${field('clave', `Clave SQL${c ? ' (en blanco: se conserva)' : ''}`, '', 'password')}

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sql from 'mssql';
-import { createPanel, createSalutis, createStore, syncOnce } from './nucleo.js';
+import { agendaNotInstalled, createPanel, createSalutis, createStore, syncOnce } from './nucleo.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'datos');
 const PORT = Number(process.env.CONECTOR_PUERTO || 4780);
@@ -34,9 +34,23 @@ const reader = (c) => ({ codigos, desde, hasta }) => withSql(c, async (pool) => 
   })).filter((x) => /^([01]\d|2[0-3]):[0-5]\d$/.test(x.hora));
 });
 
+// Turnos definidos por agenda. null: el procedimiento (04_sp_salutis_agenda.sql) aún no está instalado.
+const agendaReader = (c) => ({ codigos }) => withSql(c, async (pool) => {
+  try {
+    const r = await pool.request().input('codigos', sql.VarChar(8000), codigos.join(',')).execute('dbo.sp_salutis_agenda');
+    const text = (v) => String(v ?? '').trim();
+    return r.recordset.map((x) => ({ codigo: text(x.codigo), dia: text(x.dia), inicio: text(x.inicio), fin: text(x.fin) }))
+      .filter((x) => x.codigo && x.dia && x.inicio && x.fin);
+  } catch (err) {
+    if (agendaNotInstalled(err)) return null;
+    throw err;
+  }
+});
+
 async function test(c) {
   const lines = [];
   try { await reader(c)({ codigos: ['0'], desde: '20000101', hasta: '20000101' }); lines.push('✔ SQL Server'); } catch (e) { lines.push(`✖ SQL Server: ${e.message}`); }
+  try { lines.push(await agendaReader(c)({ codigos: ['0'] }) ? '✔ Turnos definidos' : '— Turnos definidos: falta instalar 04_sp_salutis_agenda.sql'); } catch (e) { lines.push(`✖ Turnos definidos: ${e.message}`); }
   try { const r = await createSalutis(c).config(); lines.push(`✔ Salutis (${r.codigos.length} códigos de agenda registrados)`); } catch (e) { lines.push(`✖ Salutis: ${e.message}`); }
   return lines.join('\n');
 }
@@ -46,8 +60,10 @@ async function loop() {
   const c = store.load();
   if (!c) return;
   try {
-    const r = await syncOnce({ salutis: createSalutis(c), readSlots: reader(c) });
+    const r = await syncOnce({ salutis: createSalutis(c), readSlots: reader(c), readAgenda: agendaReader(c) });
     lastStatus = r.codigos ? `${new Date().toLocaleString('es-CO')}: ${r.fetched} turnos enviados.` : 'Sin códigos de agenda en Salutis (panel → SaludSystem12).';
+    if (r.agenda != null) lastStatus += ` ${r.agenda} turnos de agenda guardados.`;
+    if (r.agendaError) lastStatus += ` Turnos de agenda sin enviar: ${r.agendaError}`;
   } catch (e) {
     lastStatus = `${new Date().toLocaleString('es-CO')}: error: ${e.message}`;
   }

@@ -199,6 +199,8 @@ Para un servicio y una fecha (opcionalmente una sede y un profesional), `getAvai
 
 Sin reglas configuradas el resultado es vacío: el portal lo informa y no inventa horarios.
 
+**Excepción: turnos reales de SaludSystem12 (D36).** Para un profesional con turnos recientes en `external_agenda_slots`, los pasos 2 y 3 se sustituyen por esos turnos tal cual (inicio y fin), siempre que quepan en el horario de la sede. El paso 4 se aplica igual.
+
 Al **registrar** se impiden conflictos así:
 - Un bloque semanal no puede cruzarse con otro del mismo profesional ese día (en ninguna sede) y debe quedar dentro del horario de la sede, si está configurado.
 - Una solicitud pendiente es una **preferencia**: no ocupa el turno. Al **confirmar**, `validateForConfirmation` bloquea la fila del profesional y vuelve a validar la disponibilidad dentro de la transacción (tres confirmaciones simultáneas del mismo horario: una gana, las otras reciben 409 con la cita que ocupa el turno). Respaldo en la base: índice único parcial sobre citas confirmadas (migración 004).
