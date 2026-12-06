@@ -66,6 +66,14 @@ test('calendario: cambia a «un día por odontólogo» y navega entre días', as
   await page.getByRole('button', { name: 'Hoy' }).click();
   await expect(fecha).toHaveValue(hoy);
   await expect(page.getByRole('alert')).toHaveCount(0);
+  const forma = page.getByRole('group', { name: 'Forma de mostrar' });
+  await forma.getByRole('button', { name: 'Lista de pacientes' }).click();
+  await expect(forma.getByRole('button', { name: 'Lista de pacientes' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Desde').selectOption({ label: '10:00' });
+  await expect(page.getByLabel('Hasta')).toHaveValue(/\d+/);
+  await page.getByRole('button', { name: 'Todo el día' }).click();
+  await forma.getByRole('button', { name: 'Cuadrícula' }).click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await vista.getByRole('button', { name: 'Calendario' }).click();
   await expect(page.locator('.fc')).toBeVisible();
 });

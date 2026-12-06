@@ -1249,3 +1249,7 @@ td .chip, .perm-groups .chip, .profile-card .chip { display: inline-block; margi
 .day-ev:focus-visible { outline: 3px solid var(--focus-color); outline-offset: 1px; z-index: 4; }
 .day-ev.closed { opacity: .55; text-decoration: line-through; }
 .day-ev.unconfirmed { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .24) 0 6px, transparent 6px 12px); }
+.inline-field { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; font-size: .9rem; }
+.day-cols-bar .view-switch { margin: 0 0 0 auto; }
+.day-list { margin: 0 0 1.25rem; }
+.day-list h3 { margin: .5rem 0; color: var(--blue-800); font-size: 1.05rem; }
