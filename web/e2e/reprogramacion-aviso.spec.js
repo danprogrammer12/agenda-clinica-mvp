@@ -38,13 +38,7 @@ test('el formulario exige la autorización de contacto para poder avisar de camb
   const sites = page.getByRole('radio').filter({ hasText: /Sede/ });
   if (await sites.count()) await sites.first().click();
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
-  const days = page.getByRole('listbox', { name: 'Día' }).getByRole('option');
-  for (let i = 1; i < await days.count(); i++) {
-    await days.nth(i).click();
-    const slots = page.getByRole('radiogroup', { name: 'Horario' }).getByRole('radio');
-    await expect(slots.first().or(page.getByText(/No hay horarios disponibles/))).toBeVisible();
-    if (await slots.count()) { await slots.first().click(); break; }
-  }
+  await page.getByRole('radiogroup', { name: 'Horario' }).getByRole('radio').first().click();
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
 
   // Solo con la autorización de datos: no se envía y explica por qué.

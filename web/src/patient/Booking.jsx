@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorText } from '../api.js';
-import { addDays, DOC_TYPES, fmtClock, fmtDateTime, fmtPlainDate, isoDate, LONG_DATE, minutesLabel } from '../format.js';
+import { DOC_TYPES, fmtClock, fmtDateTime, fmtPlainDate, LONG_DATE, minutesLabel } from '../format.js';
 import { Alert, Field, Spinner, StatusBadge, usePageTitle, usePublicConfig } from '../ui.jsx';
 import Captcha, { captchaActive } from '../Captcha.jsx';
+import NextSlots from './NextSlots.jsx';
 
 const STEPS = ['Sus datos', 'Servicio', 'Sede', 'Fecha y horario', 'Confirmación'];
-const DAYS_SHOWN = 28;
 const NAME_RE = /^[\p{L}][\p{L}\p{M}' .-]*$/u;
 
 const emptyPatient = { documentType: 'CC', documentNumber: '', firstNames: '', lastNames: '', phone: '', email: '' };
@@ -24,7 +24,7 @@ export default function Booking() {
   const [siteId, setSiteId] = useState(null);
   const professionalId = '';   // el paciente no elige odontólogo: lo asigna el servidor de forma equitativa
   const [date, setDate] = useState(null);
-  const [slots, setSlots] = useState(null);
+  const [reload, setReload] = useState(0); // vuelve a pedir las horas si la elegida se ocupó
   const [slot, setSlot] = useState(null);
   const [reason, setReason] = useState('');
   const [dataConsent, setDataConsent] = useState(false);
@@ -40,11 +40,6 @@ export default function Booking() {
 
   const service = services?.find((s) => s.id === serviceId);
   const site = sites?.find((s) => s.id === siteId);
-  const days = useMemo(
-    () => Array.from({ length: Math.min(DAYS_SHOWN, (config?.bookingWindowDays ?? DAYS_SHOWN) + 1) }, (_, i) => addDays(isoDate(), i)),
-    [config],
-  );
-
   useEffect(() => {
     api('/catalog/services', { params: { bookable: 'true' } }).then(setServices).catch((e) => { setServices([]); setError(errorText(e)); });
   }, []);
@@ -59,27 +54,8 @@ export default function Booking() {
       .catch((e) => { setSites([]); setError(errorText(e)); });
   }, [serviceId]);
 
-  function loadSlots(d = date) {
-    if (!d) return;
-    setSlots(null);
-    setSlot(null);
-    api('/catalog/availability', { params: { specialtyId: serviceId, siteId, professionalId, date: d } })
-      .then(setSlots)
-      .catch((e) => { setSlots([]); setError(errorText(e)); });
-  }
-  useEffect(() => { if (step === 3) loadSlots(); }, [date, professionalId, siteId, serviceId, step]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Al cambiar de paso, el foco va al título del paso (lectores de pantalla y teclado).
   useEffect(() => { headingRef.current?.focus(); }, [step, result]);
-
-  // Sin profesional elegido se muestra cada hora una sola vez.
-  const visibleSlots = useMemo(() => {
-    if (!slots) return null;
-    if (professionalId) return slots;
-    const byTime = new Map();
-    for (const s of slots) if (!byTime.has(s.time)) byTime.set(s.time, { ...s, professionalName: null });
-    return [...byTime.values()];
-  }, [slots, professionalId]);
 
   const set = (k) => (e) => setPatient((p) => ({ ...p, [k]: e.target.value }));
   const go = (n) => { setError(''); setStep(n); };
@@ -136,7 +112,8 @@ export default function Booking() {
       setError(errorText(e));
       if (e.status === 409 && /horario/i.test(e.message)) {
         setStep(3);
-        loadSlots();
+        setSlot(null);
+        setReload((n) => n + 1);
       } else if (e.details?.length) {
         const target = Math.min(...e.details.map((d) => FIELD_STEP[d.field] ?? 4));
         setFieldErrors(Object.fromEntries(e.details.map((d) => [d.field, d.message])));
@@ -272,38 +249,9 @@ export default function Booking() {
         {step === 3 && (
           <div>
             <h2 ref={headingRef} tabIndex={-1}>Fecha y horario de preferencia</h2>
-            <p className="step-lead">{service?.name} · {site?.name}. Elija un día y una hora de preferencia: la Clínica los confirma.</p>
-            <div className="day-strip" role="listbox" aria-label="Día">
-              {days.map((d) => (
-                <button key={d} type="button" role="option" aria-selected={d === date}
-                  aria-label={fmtPlainDate(d, { weekday: 'long', day: 'numeric', month: 'long' })}
-                  className={`day ${d === date ? 'selected' : ''}`} onClick={() => { setDate(d); setError(''); }}>
-                  <small>{fmtPlainDate(d, { weekday: 'short' })}</small>
-                  <strong>{fmtPlainDate(d, { day: 'numeric' })}</strong>
-                  <small>{fmtPlainDate(d, { month: 'short' })}</small>
-                </button>
-              ))}
-            </div>
-            <div aria-live="polite">
-              {!date && <p className="muted center">Seleccione un día para ver los horarios disponibles.</p>}
-              {date && !visibleSlots && <Spinner label="Buscando horarios…" />}
-              {date && visibleSlots?.length === 0 && (
-                <Alert kind="info">No hay horarios disponibles ese día. Pruebe otro día u otra sede.</Alert>
-              )}
-            </div>
-            {visibleSlots?.length > 0 && (
-              <div className="slot-grid" role="radiogroup" aria-label="Horario">
-                {visibleSlots.map((s) => {
-                  const selected = slot?.time === s.time && (!professionalId || slot?.professionalId === s.professionalId);
-                  return (
-                    <button key={`${s.time}-${s.professionalId}`} type="button" role="radio" aria-checked={selected}
-                      className={`slot ${selected ? 'selected' : ''}`} onClick={() => setSlot(s)}>
-                      {fmtClock(s.time)}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <p className="step-lead">{service?.name} · {site?.name}. Estas son las próximas fechas con horas libres. Elija la que prefiera: la Clínica la confirma.</p>
+            <NextSlots serviceId={serviceId} siteId={siteId} professionalId={professionalId} reload={reload}
+              value={slot && { date, time: slot.time }} onSelect={(x) => { setDate(x.date); setSlot(x); setError(''); }} />
             <div className="wizard-nav">
               <button type="button" className="btn btn-ghost" onClick={() => go(2)}>Atrás</button>
               <button type="button" className="btn" disabled={!slot} onClick={() => go(4)}>Continuar</button>

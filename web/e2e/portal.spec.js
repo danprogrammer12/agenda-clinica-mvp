@@ -22,17 +22,8 @@ async function chooseSlot(page) {
   const sites = page.getByRole('radio').filter({ hasText: /Sede/ });
   if (await sites.count()) await sites.first().click();
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
-  const days = page.getByRole('listbox', { name: 'Día' }).getByRole('option');
-  for (let i = 1; i < await days.count(); i++) {
-    await days.nth(i).click();
-    const slots = page.getByRole('radiogroup', { name: 'Horario' }).getByRole('radio');
-    const empty = page.getByText(/No hay horarios disponibles/);
-    await expect(slots.first().or(empty)).toBeVisible();
-    if (await slots.count()) {
-      await slots.first().click();
-      break;
-    }
-  }
+  // La primera hora libre ya aparece sin elegir día.
+  await page.getByRole('radiogroup', { name: 'Horario' }).getByRole('radio').first().click();
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
 }
 

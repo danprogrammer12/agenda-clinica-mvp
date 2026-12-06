@@ -55,3 +55,11 @@ test('la pantalla local exige su clave y no reutiliza secretos hacia otro destin
   assert.ok(!ok.body.includes('value="c"') && !ok.body.includes('value="l"'), 'no devuelve secretos');
   panel.close();
 });
+
+test('próximas fechas: devuelve solo días con horas, desde el primero disponible', async () => {
+  const r = expect(await api(`/catalog/next-availability?specialtyId=${fx.service.id}&siteId=${fx.site.id}`), 200);
+  assert.ok(r.days.length > 0 && r.days.length <= 5);
+  assert.ok(r.days.every((d) => d.slots.length > 0));
+  assert.deepEqual(r.days.map((d) => d.date), r.days.map((d) => d.date).sort());
+  expect(await api(`/catalog/next-availability?specialtyId=${fx.service.id}&from=2000-01-01`), 400);
+});

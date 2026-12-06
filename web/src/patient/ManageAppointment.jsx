@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import NextSlots from './NextSlots.jsx';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, errorText } from '../api.js';
-import { addDays, fmtClock, fmtPlainDate, isoDate, LONG_DATE } from '../format.js';
+import { LONG_DATE, fmtClock, fmtPlainDate } from '../format.js';
 import { Alert, Field, Spinner, StatusBadge, usePageTitle } from '../ui.jsx';
 import { DATE_LABEL, EXPLAIN, StatusTrack } from './StatusLookup.jsx';
 import WhatsAppContact from './WhatsAppContact.jsx';
 
-const DAYS_SHOWN = 21;
 
 /** Enlace privado /cita/<token>: el paciente ve, reprograma o cancela su cita. */
 export default function ManageAppointment() {
@@ -114,9 +114,7 @@ function Reschedule({ appt, busy, onBack, onSubmit }) {
   const [siteId, setSiteId] = useState(String(appt.siteId));
   const [professionalId, setProfessionalId] = useState(String(appt.professionalId));
   const [date, setDate] = useState(null);
-  const [slots, setSlots] = useState(null);
   const [time, setTime] = useState('');
-  const days = useMemo(() => Array.from({ length: DAYS_SHOWN }, (_, i) => addDays(isoDate(), i)), []);
 
   // Solo las sedes que prestan el mismo servicio.
   useEffect(() => {
@@ -132,24 +130,8 @@ function Reschedule({ appt, busy, onBack, onSubmit }) {
     setSiteId(value);
     setProfessionalId(value === String(appt.siteId) ? String(appt.professionalId) : '');
     setProfessionals([]);
-    setSlots(null);
     setTime('');
   }
-
-  useEffect(() => {
-    if (!date) return;
-    setSlots(null);
-    setTime('');
-    api('/catalog/availability', { params: { specialtyId: appt.specialtyId, siteId, professionalId, date } })
-      .then(setSlots)
-      .catch(() => setSlots([]));
-  }, [date, professionalId, appt.specialtyId, siteId]);
-
-  // Con "cualquier profesional" se muestra cada hora una sola vez.
-  const visible = useMemo(() => {
-    if (!slots || professionalId) return slots;
-    return [...new Map(slots.map((s) => [s.time, s])).values()];
-  }, [slots, professionalId]);
 
   return (
     <div className="manage-panel">
@@ -162,32 +144,13 @@ function Reschedule({ appt, busy, onBack, onSubmit }) {
         </Field>
       )}
       <Field label="Profesional" htmlFor="mp">
-        <select id="mp" value={professionalId} onChange={(e) => setProfessionalId(e.target.value)}>
+        <select id="mp" value={professionalId} onChange={(e) => { setProfessionalId(e.target.value); setTime(''); }}>
           <option value="">Sin preferencia</option>
           {professionals.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
         </select>
       </Field>
-      <div className="day-strip" role="listbox" aria-label="Días">
-        {days.map((d) => (
-          <button key={d} type="button" role="option" aria-selected={d === date}
-            className={`day ${d === date ? 'selected' : ''}`} onClick={() => setDate(d)}>
-            <small>{fmtPlainDate(d, { weekday: 'short' })}</small>
-            <strong>{fmtPlainDate(d, { day: 'numeric' })}</strong>
-            <small>{fmtPlainDate(d, { month: 'short' })}</small>
-          </button>
-        ))}
-      </div>
-      {!date && <p className="muted center">Seleccione un día para ver los horarios.</p>}
-      {date && !visible && <Spinner label="Buscando horarios…" />}
-      {visible?.length === 0 && <Alert kind="info">No hay horarios disponibles ese día. Pruebe otro día.</Alert>}
-      {visible?.length > 0 && (
-        <div className="slot-grid">
-          {visible.map((s) => (
-            <button key={`${s.time}-${s.professionalId}`} type="button" className={`slot ${time === s.time ? 'selected' : ''}`}
-              onClick={() => setTime(s.time)}>{fmtClock(s.time)}</button>
-          ))}
-        </div>
-      )}
+      <NextSlots serviceId={appt.specialtyId} siteId={siteId} professionalId={professionalId}
+        value={time && { date, time }} onSelect={(x) => { setDate(x.date); setTime(x.time); }} />
       <div className="wizard-nav">
         <button className="btn btn-ghost" onClick={onBack} disabled={busy}>Volver</button>
         <button className="btn" disabled={busy || !time}

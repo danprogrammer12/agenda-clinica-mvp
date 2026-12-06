@@ -61,7 +61,6 @@ test('el personal exporta CSV y registra festivos; el paciente cambia de sede', 
   await page.getByRole('button', { name: 'Continuar' }).click();
   await page.getByRole('button', { name: 'Cambiar fecha u hora' }).click();
   await page.getByLabel('Sede').selectOption({ label: siteName });
-  await page.getByRole('option').nth(5).click();
   await page.locator('.slot').first().click();
   await page.getByRole('button', { name: 'Confirmar cambio' }).click();
   await expect(page.getByText('El horario cambió.')).toBeVisible();
