@@ -150,8 +150,8 @@ export async function pushConfirmed({ client, settings, limit = 10 }) {
   return out;
 }
 
-/** Copia los turnos ocupados de citas01 a external_busy_slots (ventana: hoy … hoy + bookingWindowDays). */
-export async function pullBusySlots({ client, days = config.bookingWindowDays, serviceMinutes = 15 }) {
+/** Copia los turnos ocupados de citas01 a external_busy_slots (ventana: hoy … hoy + calendarWindowDays). */
+export async function pullBusySlots({ client, days = config.calendarWindowDays, serviceMinutes = 15 }) {
   const { rows: codes } = await query('SELECT professional_id, code FROM professional_external_codes WHERE active');
   if (!codes.length) return { fetched: 0, removed: 0 };
   const byCode = new Map(codes.map((c) => [c.code, c.professional_id]));

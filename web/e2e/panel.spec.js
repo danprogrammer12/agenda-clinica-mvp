@@ -50,3 +50,22 @@ test('verificación en dos pasos: activación, códigos de recuperación e ingre
   await page.getByRole('button', { name: 'Verificar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible();
 });
+
+test('calendario: cambia a «un día por odontólogo» y navega entre días', async ({ page }) => {
+  await login(page, ADMISION);
+  await page.getByRole('link', { name: 'Calendario', exact: true }).click();
+  const vista = page.getByRole('group', { name: 'Tipo de vista' });
+  await expect(vista.getByRole('button', { name: 'Calendario' })).toHaveAttribute('aria-pressed', 'true');
+  await vista.getByRole('button', { name: 'Un día por odontólogo' }).click();
+  await expect(vista.getByRole('button', { name: 'Un día por odontólogo' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/vista=odontologos/);
+  const fecha = page.getByLabel('Fecha', { exact: true });
+  const hoy = await fecha.inputValue();
+  await page.getByRole('button', { name: 'Siguiente ›' }).click();
+  await expect(fecha).not.toHaveValue(hoy);
+  await page.getByRole('button', { name: 'Hoy' }).click();
+  await expect(fecha).toHaveValue(hoy);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await vista.getByRole('button', { name: 'Calendario' }).click();
+  await expect(page.locator('.fc')).toBeVisible();
+});

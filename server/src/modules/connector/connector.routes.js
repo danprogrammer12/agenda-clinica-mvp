@@ -25,11 +25,11 @@ router.use(asyncHandler(async (req, _res, next) => {
   }
   next();
 }));
-router.use(express.json({ limit: '2mb' })); // después de autenticar: nadie anónimo envía cuerpos grandes
+router.use(express.json({ limit: '4mb' })); // después de autenticar: nadie anónimo envía cuerpos grandes
 
 const window_ = () => {
   const today = localDate();
-  return { desde: today.replaceAll('-', ''), hasta: addDays(today, config.bookingWindowDays).replaceAll('-', '') };
+  return { desde: today.replaceAll('-', ''), hasta: addDays(today, config.calendarWindowDays).replaceAll('-', '') };
 };
 const touch = () => query(
   "UPDATE settings SET value = value || jsonb_build_object('lastSeen', now()) WHERE key = 'saludsystem_connector'");

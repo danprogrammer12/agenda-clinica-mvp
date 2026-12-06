@@ -1226,3 +1226,26 @@ td .chip, .perm-groups .chip, .profile-card .chip { display: inline-block; margi
   .toolbar { align-items: stretch; }
   .toolbar input[type="search"] { max-width: none; }
 }
+
+/* Vista de un día con una columna por odontólogo */
+.view-switch { display: inline-flex; gap: .25rem; margin: .25rem 0 .75rem; }
+.view-switch button { border: 1px solid var(--border); background: #fff; color: var(--blue-800); font-weight: 700; padding: .4rem .9rem; border-radius: 6px; cursor: pointer; }
+.view-switch button[aria-pressed="true"] { background: var(--blue-700); color: #fff; border-color: var(--blue-700); }
+.view-switch button:focus-visible { outline: 3px solid var(--focus-color); outline-offset: 2px; }
+.day-cols-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.day-cols-title { text-transform: capitalize; margin-left: .5rem; color: var(--blue-800); }
+.day-cols-scroll { overflow: auto; max-height: 75vh; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.day-cols-grid { display: grid; position: relative; }
+.day-cols-corner, .day-cols-head { position: sticky; top: 0; z-index: 3; background: #eef3f9; border-bottom: 1px solid var(--border); }
+.day-cols-head { padding: .45rem .5rem; font-weight: 700; font-size: .85rem; color: #33435a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 1px solid var(--border); }
+.day-cols-head span { display: block; font-weight: 400; font-size: .75rem; color: var(--muted); }
+.day-cols-hours { position: sticky; left: 0; z-index: 2; background: #fff; }
+.day-cols-hours span { position: absolute; right: .35rem; transform: translateY(-.5em); font-size: .75rem; color: var(--muted); }
+.day-cols-col { position: relative; border-left: 1px solid var(--border); }
+.day-cols-col i { position: absolute; left: 0; right: 0; border-top: 1px dotted var(--border); }
+.day-ev { position: absolute; box-sizing: border-box; padding: .15rem .35rem; border: 0; border-left: 3px solid rgba(255, 255, 255, .5); border-radius: 5px; color: #fff; text-align: left; font: inherit; font-size: .78rem; line-height: 1.2; overflow: hidden; cursor: pointer; }
+.day-ev:disabled { cursor: default; }
+.day-ev small { display: block; opacity: .85; font-size: .72rem; }
+.day-ev:focus-visible { outline: 3px solid var(--focus-color); outline-offset: 1px; z-index: 4; }
+.day-ev.closed { opacity: .55; text-decoration: line-through; }
+.day-ev.unconfirmed { background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, .24) 0 6px, transparent 6px 12px); }

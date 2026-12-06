@@ -8,6 +8,7 @@ import esLocale from '@fullcalendar/core/locales/es';
 import { api, errorText } from '../api.js';
 import { fmtClock, isoDate, STATUS, TZ, UNRESOLVED } from '../format.js';
 import { Alert, Drawer, Spinner } from '../ui.jsx';
+import DayByProfessional from './DayByProfessional.jsx';
 import RequestDetail from './RequestDetail.jsx';
 import { professionalsFor, useCatalog } from './useCatalog.js';
 
@@ -15,7 +16,10 @@ const ALL_STATUSES = Object.keys(STATUS).join(',');
 const CLOSED = ['CANCELADA', 'RECHAZADA'];
 
 export default function CalendarPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const columns = params.get('vista') === 'odontologos';
+  const [reloadKey, setReloadKey] = useState(0);
+  const setView = (v) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set('vista', v); else n.delete('vista'); return n; }, { replace: true });
   const { services, sites, professionals } = useCatalog();
   const calRef = useRef(null);
   const [filters, setFilters] = useState({ siteId: '', specialtyId: '', professionalId: '', status: '', channel: '' });
@@ -110,9 +114,16 @@ export default function CalendarPage() {
 
       <Alert>{error}</Alert>
 
+      <div className="view-switch" role="group" aria-label="Tipo de vista">
+        <button type="button" aria-pressed={!columns} onClick={() => setView(null)}>Calendario</button>
+        <button type="button" aria-pressed={columns} onClick={() => setView('odontologos')}>Un día por odontólogo</button>
+      </div>
+
       <div className="calendar-layout">
         <div className="panel calendar-panel">
-          <FullCalendar
+          {columns ? (
+            <DayByProfessional filters={filters} reloadKey={reloadKey} onRequest={setSelected} onExternal={(r) => r.patient && setExternal(r)} />
+          ) : <FullCalendar
             ref={calRef}
             plugins={[dayGridPlugin, timeGridPlugin, luxonPlugin]}
             locale={esLocale}
@@ -157,7 +168,7 @@ ${p.patient.docType} ${p.patient.document}
               }
               info.el.title = `${p.code} · ${STATUS[p.status]?.label}\n${p.patientName}\n${p.specialtyName} · ${p.professionalName}\n${p.siteName}`;
             }}
-          />
+          />}
         </div>
         <AvailabilityPanel services={services} sites={sites} professionals={professionals} />
       </div>
@@ -180,7 +191,7 @@ ${p.patient.docType} ${p.patient.document}
       {selected && (
         <Drawer title={`Solicitud ${selected.code}`} onClose={() => setSelected(null)}>
           <p className="small"><Link to={`/admisiones/solicitudes/${selected.id}`}>Abrir en página completa</Link></p>
-          <RequestDetail id={selected.id} embedded onChanged={() => calRef.current?.getApi().refetchEvents()} />
+          <RequestDetail id={selected.id} embedded onChanged={() => { calRef.current?.getApi().refetchEvents(); setReloadKey((k) => k + 1); }} />
         </Drawer>
       )}
     </div>

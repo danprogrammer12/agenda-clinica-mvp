@@ -69,6 +69,9 @@ test('los datos del paciente llegan cifrados, se ven en el calendario con audito
   await syncOnce({ salutis, readSlots: async () => slots });
   assert.equal((await pool.query('SELECT patient_sealed FROM external_busy_slots WHERE source_ref = $1', [slots[0].numero])).rows[0].patient_sealed, null);
   expect(await api('/staff/saludsystem/settings', { method: 'PUT', cookie: admin, body: { patientData: { enabled: true } } }), 200);
+  const cfg = await createSalutis({ url: apiBaseUrl(), llave: key }).config();
+  const dias = (new Date(`${cfg.hasta.slice(0, 4)}-${cfg.hasta.slice(4, 6)}-${cfg.hasta.slice(6)}T12:00:00Z`) - new Date(`${cfg.desde.slice(0, 4)}-${cfg.desde.slice(4, 6)}-${cfg.desde.slice(6)}T12:00:00Z`)) / 86400000;
+  assert.equal(dias, 180, 'el calendario recibe 180 días, más que la ventana de agendar (60)');
   expect(await api('/staff/saludsystem/connector/key', { method: 'DELETE', cookie: admin }), 200);
 });
 
