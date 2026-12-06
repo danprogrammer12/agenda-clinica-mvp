@@ -32,6 +32,46 @@ test('la llave autoriza al conector, entrega turnos y se puede anular', async ()
   await assert.rejects(createSalutis({ url: origin, llave: key }).config(), /401/);
 });
 
+test('los datos del paciente llegan cifrados, se ven en el calendario con auditoría y se pueden apagar', async () => {
+  const code = `P${Date.now() % 1e9}`;
+  expect(await api(`/staff/saludsystem/professionals/${fx.professional.id}/codes`, { method: 'PUT', cookie: admin, body: { codes: [{ code, isPrimary: true }] } }), 200);
+  const { key } = expect(await api('/staff/saludsystem/connector/key', { method: 'POST', cookie: admin }), 200);
+  const salutis = createSalutis({ url: apiBaseUrl(), llave: key });
+  const paciente = { nombre: 'ANA PRUEBA CALENDARIO', tipoDoc: 'CC', documento: '99887766', telefono: '3001112233', admin: 'ESS007', tipoCita: '1- PRIMERA VEZ' };
+  const fecha = day(3);
+  const slots = [
+    { numero: `P${code}-1`, codigoMed: code, fecha: fecha.replaceAll('-', ''), hora: '09:00', horaFin: null, paciente },
+    { numero: `P${code}-2`, codigoMed: code, fecha: fecha.replaceAll('-', ''), hora: '10:00', horaFin: null }, // sin procedimiento nuevo: solo el turno
+  ];
+  await syncOnce({ salutis, readSlots: async () => slots });
+
+  const sealed = (await pool.query('SELECT source_ref, patient_sealed FROM external_busy_slots WHERE source_ref = ANY($1)', [slots.map((s) => s.numero)])).rows;
+  assert.ok(sealed.find((r) => r.source_ref === slots[0].numero).patient_sealed, 'se guarda');
+  assert.ok(!JSON.stringify(sealed).includes('ANA PRUEBA') && !JSON.stringify(sealed).includes('99887766'), 'cifrado, nunca en claro');
+  assert.equal(sealed.find((r) => r.source_ref === slots[1].numero).patient_sealed, null);
+
+  const range = `/staff/saludsystem/busy?from=${day(2)}&to=${day(5)}&professionalId=${fx.professional.id}`;
+  const shown = expect(await api(range, { cookie: admin }), 200);
+  const withPatient = shown.find((r) => r.ref === slots[0].numero);
+  assert.equal(withPatient.patient.name, paciente.nombre);
+  assert.equal(withPatient.patient.document, paciente.documento);
+  assert.equal(withPatient.patient.phone, paciente.telefono);
+  assert.ok(!('sealed' in withPatient));
+  assert.equal(shown.find((r) => r.ref === slots[1].numero).patient, undefined);
+  const logged = await pool.query("SELECT 1 FROM audit_logs WHERE action = 'CONSULTAR_PACIENTES_SALUDSYSTEM'");
+  assert.ok(logged.rowCount >= 1, 'la consulta queda auditada');
+  assert.equal((await api(range)).status, 401, 'sin sesión no se ve nada');
+
+  // Apagado: el calendario deja de mostrar datos y lo que llegue ya no se guarda.
+  expect(await api('/staff/saludsystem/settings', { method: 'PUT', cookie: admin, body: { patientData: { enabled: false } } }), 200);
+  const hidden = expect(await api(range, { cookie: admin }), 200);
+  assert.equal(hidden.find((r) => r.ref === slots[0].numero).patient, undefined);
+  await syncOnce({ salutis, readSlots: async () => slots });
+  assert.equal((await pool.query('SELECT patient_sealed FROM external_busy_slots WHERE source_ref = $1', [slots[0].numero])).rows[0].patient_sealed, null);
+  expect(await api('/staff/saludsystem/settings', { method: 'PUT', cookie: admin, body: { patientData: { enabled: true } } }), 200);
+  expect(await api('/staff/saludsystem/connector/key', { method: 'DELETE', cookie: admin }), 200);
+});
+
 test('la pantalla local exige su clave y no reutiliza secretos hacia otro destino', async () => {
   const saved = { servidor: 'localhost', puerto: 1433, url: 'https://a.example', clave: 'c', llave: 'l' };
   const input = { servidor: 'localhost', usuario: 'u', url: 'https://a.example' };

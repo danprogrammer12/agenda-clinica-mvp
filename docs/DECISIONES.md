@@ -194,3 +194,11 @@ Si no se cumple, el mensaje queda `OMITIDO` con un motivo genérico (sin datos p
 - **Sede del turno** (SaludSystem12 no la informa): la del bloque semanal de ese día que contiene la hora de inicio; si no, la única sede de ese día; sin bloques ese día, la única sede del profesional. Con duda no se ofrece. El profesional debe conservar al menos un horario en Salutis (el catálogo lo exige para listarlo y es el respaldo).
 - **Recepción:** se descartan filas con día vacío, horas mal escritas, fin no posterior al inicio o de más de 240 minutos. Las horas no se corrigen (p. ej. `8:00`) porque la lectura de ocupados también las descarta: aceptarlas en un solo lado permitiría ofrecer un turno ya tomado. Se reemplazan solo los turnos de los profesionales que llegan con alguno válido; una lista vacía o un fallo no borra. Si en SaludSystem12 se le quitan **todos** los turnos a un profesional, los anteriores se siguen usando hasta cumplir `maxAgeHours`.
 - **Varias agendas:** se unen; con la misma hora de inicio gana la principal y luego el turno más largo. El envío de citas hacia SaludSystem12 (apagado) registra en la agenda principal y rechazaría un turno que solo exista en otra: resolver antes de activarlo.
+
+### D37. Pacientes en el calendario con las citas de SaludSystem12 (2026-12-06)
+- **Decisión del usuario:** mostrar nombre, tipo y número de documento, teléfono y convenio de cada cita programada en SaludSystem12.
+- Procedimiento nuevo `sp_salutis_citas_paciente` (solo lectura, `05_sp_salutis_citas_paciente.sql`); `salutis_puente` sigue sin leer tablas. Sin él, el conector usa el procedimiento anterior y no envía datos del paciente.
+- Los datos se guardan **cifrados** (AES-256-GCM) en `external_busy_slots.patient_sealed` (migración 020), nunca en claro. No se usan para ofrecer horarios ni para asignar.
+- Los ve quien tiene `appointments:read` dentro de su alcance; cada consulta con datos queda en la auditoría (`CONSULTAR_PACIENTES_SALUDSYSTEM`, solo el número de citas).
+- Interruptor: ajuste `saludsystem_patient_data.enabled` (por defecto encendido). Apagado, el servidor no guarda lo que llegue y el calendario muestra solo el turno.
+- Pendiente jurídico: incluir esta copia en la política de tratamiento de datos de la clínica (docs/PRIVACIDAD-Y-RETENCION.md).

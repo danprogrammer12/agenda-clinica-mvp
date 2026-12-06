@@ -2,6 +2,7 @@ import { withTransaction, query } from '../../db/pool.js';
 import { log } from '../../lib/logger.js';
 import { addDays, localDate, localTime, minutesToTime, timeToMinutes, toInstant } from '../../lib/time.js';
 import { config } from '../../config.js';
+import { seal } from '../../lib/secret-box.js';
 
 /**
  * Puente Salutis ↔ SaludSystem12.
@@ -29,6 +30,12 @@ export async function getSyncSettings(db = { query }) {
     maxAttempts: Math.min(Math.max(Number(v.maxAttempts) || 6, 1), 20),
     saludsystemUser: typeof v.saludsystemUser === 'string' && v.saludsystemUser.trim() ? v.saludsystemUser.trim().slice(0, 50) : 'SALUTIS',
   };
+}
+
+/** Ajuste `saludsystem_patient_data`: con enabled=false no se guardan ni se muestran datos de pacientes. */
+export async function getPatientDataSettings(db = { query }) {
+  const { rows } = await db.query("SELECT value FROM settings WHERE key = 'saludsystem_patient_data'");
+  return { enabled: rows[0]?.value?.enabled !== false };
 }
 
 const backoffMinutes = (attempts) => Math.min(2 ** Math.max(attempts - 1, 0), 60);
@@ -150,6 +157,7 @@ export async function pullBusySlots({ client, days = config.bookingWindowDays, s
   const byCode = new Map(codes.map((c) => [c.code, c.professional_id]));
   const today = localDate();
   const last = addDays(today, days);
+  const patientData = (await getPatientDataSettings()).enabled;
   const rows = await client.turnosOcupados({ codigos: [...byCode.keys()], desde: today.replaceAll('-', ''), hasta: last.replaceAll('-', '') });
 
   const slots = [];
@@ -160,18 +168,22 @@ export async function pullBusySlots({ client, days = config.bookingWindowDays, s
     const startMin = timeToMinutes(r.hora);
     let endMin = r.horaFin ? timeToMinutes(r.horaFin) : startMin + serviceMinutes;
     if (endMin <= startMin) endMin = startMin + serviceMinutes;
-    slots.push({ professionalId, startAt: toInstant(date, minutesToTime(startMin)), endAt: toInstant(date, minutesToTime(endMin)), ref: r.numero });
+    slots.push({
+      professionalId, startAt: toInstant(date, minutesToTime(startMin)), endAt: toInstant(date, minutesToTime(endMin)), ref: r.numero,
+      // Datos del paciente: solo si el ajuste lo permite, y siempre cifrados.
+      sealed: patientData && r.paciente?.nombre ? seal(JSON.stringify(r.paciente)) : null,
+    });
   }
   return withTransaction(async (db) => {
     // Una sola sentencia: con miles de turnos, ir uno por uno supera el tiempo de la petición.
     // citas01.numero no es único: gana el último, como antes.
     const unique = [...new Map(slots.map((s) => [s.ref, s])).values()];
     await db.query(
-      `INSERT INTO external_busy_slots (professional_id, start_at, end_at, source_ref, synced_at)
-       SELECT p, s, e, r, now() FROM unnest($1::int[], $2::timestamptz[], $3::timestamptz[], $4::text[]) AS t(p, s, e, r)
+      `INSERT INTO external_busy_slots (professional_id, start_at, end_at, source_ref, patient_sealed, synced_at)
+       SELECT p, s, e, r, k, now() FROM unnest($1::int[], $2::timestamptz[], $3::timestamptz[], $4::text[], $5::text[]) AS t(p, s, e, r, k)
        ON CONFLICT (source_ref) DO UPDATE SET professional_id = EXCLUDED.professional_id, start_at = EXCLUDED.start_at,
-         end_at = EXCLUDED.end_at, synced_at = now()`,
-      [unique.map((s) => s.professionalId), unique.map((s) => s.startAt), unique.map((s) => s.endAt), unique.map((s) => s.ref)],
+         end_at = EXCLUDED.end_at, patient_sealed = EXCLUDED.patient_sealed, synced_at = now()`,
+      [unique.map((s) => s.professionalId), unique.map((s) => s.startAt), unique.map((s) => s.endAt), unique.map((s) => s.ref), unique.map((s) => s.sealed)],
     );
     // Lo que ya no aparece en citas01 (cancelada o movida) deja de ocupar el turno.
     const { rowCount } = await db.query(

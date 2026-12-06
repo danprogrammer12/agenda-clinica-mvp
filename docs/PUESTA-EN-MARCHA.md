@@ -21,7 +21,8 @@ Estado: el código está probado contra clientes simulados. **Los scripts SQL Se
 1. Ejecutar `server/sql/saludsystem12/00_solo_lectura.sql` (con una clave propia).
 2. En el panel → SaludSystem12, poner el código de agenda de al menos un profesional.
 3. En el equipo del puente (sección 2): `npm run bridge -- --check` y luego `npm run bridge -- --solo-lectura`.
-4. Panel → Calendario: aparecen en gris, sin datos del paciente. `--solo-lectura` nunca envía citas.
+4. Panel → Calendario: aparecen en gris. `--solo-lectura` nunca envía citas.
+5. Para ver también al paciente (nombre, documento, teléfono y convenio): ejecutar `05_sp_salutis_citas_paciente.sql` en SSMS. El conector la usa sola en la vuelta siguiente; sin ella sigue mostrando solo el turno. Se apaga con `PUT /api/staff/saludsystem/settings {"patientData":{"enabled":false}}`.
 
 ## 2. Equipo del puente (dentro de la clínica)
 El portal en la nube no alcanza el SQL Server: el puente corre en un equipo de la clínica. El puerto 1433 no se abre a internet.

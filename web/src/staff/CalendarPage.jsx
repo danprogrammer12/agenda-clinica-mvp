@@ -22,6 +22,7 @@ export default function CalendarPage() {
   const filtersRef = useRef(filters);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null); // { id, code }
+  const [external, setExternal] = useState(null); // cita de SaludSystem12 con datos del paciente
 
   useEffect(() => {
     filtersRef.current = filters;
@@ -59,7 +60,7 @@ export default function CalendarPage() {
     if (f.specialtyId || f.channel || f.status) return success([]);
     api('/staff/saludsystem/busy', { params: { from: info.startStr, to: info.endStr, siteId: f.siteId, professionalId: f.professionalId } })
       .then((rows) => success(rows.map((r) => ({
-        id: `ss-${r.id}`, title: `SaludSystem12 · ${r.professionalName}`, start: r.startAt, end: r.endAt,
+        id: `ss-${r.id}`, title: r.patient ? `${r.patient.name} · ${r.professionalName}` : `SaludSystem12 · ${r.professionalName}`, start: r.startAt, end: r.endAt,
         backgroundColor: '#5b6470', borderColor: '#5b6470', extendedProps: { ...r, external: true },
       }))))
       .catch((e) => { setError(errorText(e)); failure(e); });
@@ -140,16 +141,41 @@ export default function CalendarPage() {
             eventTimeFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
             slotLabelFormat={{ hour: '2-digit', minute: '2-digit', hour12: false }}
             eventSources={[fetchEvents, fetchExternal]}
-            eventClick={(info) => !info.event.extendedProps.external && setSelected({ id: Number(info.event.id), code: info.event.extendedProps.code })}
+            eventClick={(info) => {
+              const p = info.event.extendedProps;
+              if (p.external) return p.patient && setExternal({ ...p, startAt: info.event.start });
+              setSelected({ id: Number(info.event.id), code: p.code });
+            }}
             eventDidMount={(info) => {
               const p = info.event.extendedProps;
-              if (p.external) { info.el.title = `Programada en SaludSystem12 · Nº ${p.ref}\n${p.professionalName}`; return; }
+              if (p.external) {
+                info.el.title = `Programada en SaludSystem12 · Nº ${p.ref}
+${p.patient ? `${p.patient.name}
+${p.patient.docType} ${p.patient.document}
+` : ''}${p.professionalName}`;
+                return;
+              }
               info.el.title = `${p.code} · ${STATUS[p.status]?.label}\n${p.patientName}\n${p.specialtyName} · ${p.professionalName}\n${p.siteName}`;
             }}
           />
         </div>
         <AvailabilityPanel services={services} sites={sites} professionals={professionals} />
       </div>
+
+      {external && (
+        <Drawer title="Cita en SaludSystem12" onClose={() => setExternal(null)}>
+          <dl className="summary">
+            <dt>Paciente</dt><dd>{external.patient.name}</dd>
+            <dt>Documento</dt><dd>{[external.patient.docType, external.patient.document].filter(Boolean).join(' ')}</dd>
+            <dt>Teléfono</dt><dd>{external.patient.phone || 'Sin teléfono'}</dd>
+            <dt>Convenio</dt><dd>{external.patient.payer || 'Sin convenio'}{external.patient.visit ? ` · ${external.patient.visit}` : ''}</dd>
+            <dt>Profesional</dt><dd>{external.professionalName}</dd>
+            <dt>Fecha y hora</dt><dd>{new Date(external.startAt).toLocaleString('es-CO', { timeZone: TZ, dateStyle: 'full', timeStyle: 'short' })}</dd>
+            <dt>Nº en SaludSystem12</dt><dd>{external.ref}</dd>
+          </dl>
+          <p className="muted small">Datos de solo lectura copiados de SaludSystem12; para cambiar la cita, hágalo allá.</p>
+        </Drawer>
+      )}
 
       {selected && (
         <Drawer title={`Solicitud ${selected.code}`} onClose={() => setSelected(null)}>

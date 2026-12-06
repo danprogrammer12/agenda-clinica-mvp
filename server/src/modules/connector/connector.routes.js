@@ -10,7 +10,7 @@ import { replaceAgenda } from '../catalog/real-agenda.js';
 
 /**
  * API del conector instalado en la clínica (/api/connector). Solo lectura de SaludSystem12: el conector pide los códigos de
- * agenda y entrega los turnos ocupados y los turnos definidos, sin datos de pacientes. Se autentica con una llave revocable; aquí solo se guarda su huella.
+ * agenda y entrega los turnos ocupados (con nombre, documento, teléfono y convenio del paciente, que se guardan cifrados) y los turnos definidos. Se autentica con una llave revocable; aquí solo se guarda su huella.
  */
 export const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 
@@ -44,6 +44,11 @@ const slot = z.object({
   numero: z.string().min(1).max(40), codigoMed: z.string().min(1).max(20),
   fecha: z.string().regex(/^\d{8}$/), hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   horaFin: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().optional().catch(null),
+  // Opcional: solo llega con el procedimiento 05_sp_salutis_citas_paciente.sql. Un dato mal formado no invalida el turno.
+  paciente: z.object({
+    nombre: z.string().max(150), tipoDoc: z.string().max(10), documento: z.string().max(30),
+    telefono: z.string().max(60), admin: z.string().max(20), tipoCita: z.string().max(40),
+  }).nullable().optional().catch(null),
 });
 
 router.post('/busy', asyncHandler(async (req, res) => {

@@ -98,7 +98,7 @@ const page = (k, c, status) => {
   const field = (name, label, value, type = 'text') => `<label>${label}<input name="${name}" type="${type}" value="${value}" autocomplete="off"></label>`;
   return `<!doctype html><html lang="es"><meta charset="utf-8"><title>Conector Salutis</title>
 <style>body{font:15px system-ui;max-width:520px;margin:24px auto;padding:0 12px}label{display:block;margin:10px 0}input:not([type=checkbox]){display:block;width:100%;padding:6px}button{padding:8px 14px;margin-right:8px}pre{white-space:pre-wrap;background:#f2f4f7;padding:10px}</style>
-<h1>Conector Salutis</h1><p>Solo lectura: copia a Salutis hora, profesional y número de las citas, y los turnos definidos. Nunca datos de pacientes.</p>
+<h1>Conector Salutis</h1><p>Solo lectura: copia a Salutis hora, profesional y número de las citas, y los turnos definidos. De los pacientes, solo nombre, documento, teléfono y convenio de las citas programadas, para el calendario del personal.</p>
 <form id="f">${field('servidor', 'Servidor SQL (ej. localhost o localhost\\NOMBRE)', v('servidor', 'localhost'))}
 ${field('puerto', 'Puerto (se ignora con instancia con nombre)', v('puerto', 1433))}${field('base', 'Base de datos', v('base', 'SDIVINA'))}
 ${field('usuario', 'Usuario SQL', v('usuario', 'salutis_puente'))}${field('clave', `Clave SQL${c ? ' (en blanco: se conserva)' : ''}`, '', 'password')}

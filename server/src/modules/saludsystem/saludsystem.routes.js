@@ -6,8 +6,9 @@ import { asyncHandler, badRequest, conflict, HttpError, notFound, parse } from '
 import { requireAuth, requirePermission } from '../../middleware/auth.js';
 import { queryId } from '../appointments/schemas.js';
 import { audit } from '../audit/audit.service.js';
+import { open } from '../../lib/secret-box.js';
 import { scopeCondition } from '../security/scope.js';
-import { getSyncSettings } from './sync.service.js';
+import { getPatientDataSettings, getSyncSettings } from './sync.service.js';
 import { hashToken } from '../connector/connector.routes.js';
 import { getAssignmentSettings } from '../assignment/assignment.js';
 import { getAgendaSettings } from '../catalog/real-agenda.js';
@@ -209,7 +210,7 @@ router.get('/status', requirePermission('appointments:read'), asyncHandler(async
         OR EXISTS (SELECT 1 FROM professional_sites ps WHERE ps.professional_id = p.id AND ps.site_id = ANY($4::int[])))`,
     [inst(req), scope.full, scope.professionalIds, scope.siteIds]);
   res.json({ sync: await getSyncSettings(), assignment: await getAssignmentSettings({ query }), counts, errors, manual, busySlots: busy,
-    agenda: { ...await getAgendaSettings({ query }), ...turns },
+    agenda: { ...await getAgendaSettings({ query }), ...turns }, patientData: await getPatientDataSettings(),
     connector: { hasKey: Boolean(conn?.value?.hash), lastSeen: conn?.value?.lastSeen ?? null } });
 }));
 
@@ -240,13 +241,13 @@ router.post('/manual/:id/resolve', requirePermission('appointments:update', 'app
   res.json({ ok: true });
 }));
 
-// ---- Turnos ya programados en SaludSystem12 (sin datos del paciente) para el calendario ----
+// ---- Citas ya programadas en SaludSystem12 para el calendario. Con el ajuste saludsystem_patient_data, traen los datos del paciente ----
 router.get('/busy', requirePermission('appointments:read'), asyncHandler(async (req, res) => {
   const when = z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/));
   const f = parse(z.object({ from: when, to: when, professionalId: queryId.optional(), siteId: queryId.optional() }), req.query);
   const { scope } = req.accessContext;
   const { rows } = await query(
-    `SELECT e.id, e.start_at AS "startAt", e.end_at AS "endAt", e.source_ref AS "ref", p.full_name AS "professionalName"
+    `SELECT e.id, e.start_at AS "startAt", e.end_at AS "endAt", e.source_ref AS "ref", p.full_name AS "professionalName", e.patient_sealed AS sealed
        FROM external_busy_slots e JOIN professionals p ON p.id = e.professional_id
       WHERE p.institution_id = $1 AND e.start_at < $3 AND e.end_at > $2
         AND ($4::boolean OR p.id = ANY($5::int[])
@@ -256,7 +257,24 @@ router.get('/busy', requirePermission('appointments:read'), asyncHandler(async (
         AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.saludsystem_ref = e.source_ref)
       ORDER BY e.start_at LIMIT 5000`,
     [inst(req), f.from, f.to, scope.full, scope.professionalIds, scope.siteIds, f.professionalId ?? null, f.siteId ?? null]);
-  res.json(rows);
+  const show = (await getPatientDataSettings()).enabled && rows.some((r) => r.sealed);
+  const payers = new Map();
+  if (show) {
+    const { rows: list } = await query('SELECT saludsystem_admin AS code, name FROM payers WHERE institution_id = $1 AND saludsystem_admin IS NOT NULL', [inst(req)]);
+    for (const x of list) payers.set(x.code, x.name);
+  }
+  let withPatient = 0;
+  const out = rows.map(({ sealed, ...r }) => {
+    if (!show || !sealed) return r;
+    try {
+      const d = JSON.parse(open(sealed));
+      withPatient += 1;
+      return { ...r, patient: { name: d.nombre, docType: d.tipoDoc, document: d.documento, phone: d.telefono,
+        payer: payers.get(d.admin) ?? d.admin, visit: d.tipoCita } };
+    } catch { return r; } // un dato ilegible (llave cambiada) no impide ver el resto
+  });
+  if (withPatient) await audit(req, { action: 'CONSULTAR_PACIENTES_SALUDSYSTEM', module: 'saludsystem', entity: 'external_busy_slots', detail: { citas: withPatient } });
+  res.json(out);
 }));
 
 // ---- Llave del conector de la clínica: se muestra una sola vez; generar otra anula la anterior ----
@@ -283,6 +301,7 @@ router.put('/settings', requirePermission('settings:manage'), requireFullScope, 
     }).partial().optional(),
     assignment: z.object({ mode: z.enum(['EQUITATIVO', 'PRIMER_LIBRE']), keepSameProfessionalOnControl: z.boolean() }).partial().optional(),
     agenda: z.object({ enabled: z.boolean(), maxAgeHours: z.number().int().min(1).max(720) }).partial().optional(),
+    patientData: z.object({ enabled: z.boolean() }).optional(),
   }), req.body);
   await withTransaction(async (db) => {
     if (b.sync) {
@@ -302,6 +321,11 @@ router.put('/settings', requirePermission('settings:manage'), requireFullScope, 
       await db.query(`INSERT INTO settings (key, value, updated_by) VALUES ('saludsystem_agenda', $1, $2)
                       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
         [JSON.stringify({ ...cur, ...b.agenda }), req.user.id]);
+    }
+    if (b.patientData) {
+      await db.query(`INSERT INTO settings (key, value, updated_by) VALUES ('saludsystem_patient_data', $1, $2)
+                      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [JSON.stringify(b.patientData), req.user.id]);
     }
     await audit(req, { action: 'CAMBIAR_AJUSTES_SALUDSYSTEM12', module: 'settings', entity: 'settings', detail: b }, db);
   });

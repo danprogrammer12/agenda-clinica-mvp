@@ -24,13 +24,23 @@ async function withSql(c, work) {
 }
 
 const reader = (c) => ({ codigos, desde, hasta }) => withSql(c, async (pool) => {
-  const r = await pool.request()
+  const run = (proc) => pool.request()
     .input('codigos', sql.VarChar(500), codigos.join(',')).input('desde', sql.Char(8), desde).input('hasta', sql.Char(8), hasta)
-    .execute('dbo.sp_salutis_turnos_ocupados');
+    .execute(proc);
+  // Con 05_sp_salutis_citas_paciente.sql instalado llegan también nombre, documento, teléfono y convenio; si no, solo el turno.
+  let r;
+  try { r = await run('dbo.sp_salutis_citas_paciente'); } catch (err) {
+    if (!agendaNotInstalled(err)) throw err;
+    r = await run('dbo.sp_salutis_turnos_ocupados');
+  }
+  const text = (v) => String(v ?? '').trim();
   // Las horas mal escritas en citas01 se descartan: una sola invalidaría todo el envío.
   return r.recordset.map((x) => ({
     numero: String(x.numero), codigoMed: String(x.codigo_med).trim(), fecha: String(x.fecha), hora: String(x.hora).trim(),
     horaFin: x.hora_fin ? String(x.hora_fin).trim() : null,
+    ...(x.paciente === undefined ? {} : {
+      paciente: { nombre: text(x.paciente), tipoDoc: text(x.tipo_doc), documento: text(x.documento), telefono: text(x.telefono), admin: text(x.admin), tipoCita: text(x.tipo_cita) },
+    }),
   })).filter((x) => /^([01]\d|2[0-3]):[0-5]\d$/.test(x.hora));
 });
 
